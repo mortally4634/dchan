@@ -307,6 +307,13 @@ p.intro a.nametag {
 	margin-left: 0;
 }
 
+/* A capcoded poster's name matches the capcode. !important beats theme name and
+   email-link colours; an inline name style from custom_capcode still wins. Themes
+   with their own capcode colour repeat this selector. */
+.intro :has(> span.capcode) span.name:not([style]) {
+	color: #F00000 !important;
+}
+
 .intro a {
 	margin-left: 8px;
 }

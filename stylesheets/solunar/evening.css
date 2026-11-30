@@ -98,6 +98,10 @@ div.post.op {
     color: #DC143C;
 }
 
+.intro :has(> span.capcode) span.name:not([style]) {
+    color: #DC143C !important;
+}
+
 /* Form tables with sunset gradient */
 form table tr th {
     background: linear-gradient(to right, #FF4500, #FF69B4);

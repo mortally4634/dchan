@@ -231,6 +231,10 @@ function capcode($cap) {
 		$capcode['cap'] = sprintf($config['capcode'], $cap);
 	}
 
+	// An inline capcode colour also applies to the name, unless a name style is configured.
+	if (!isset($capcode['name']) && preg_match('/style="(?:[^"]*;)?\s*color\s*:\s*([^;"]+)/i', $capcode['cap'], $matches))
+		$capcode['name'] = 'color:' . trim($matches[1]);
+
 	return $capcode;
 }
 

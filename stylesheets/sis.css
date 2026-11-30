@@ -50,6 +50,9 @@ hr {
 .capcode {
         color: #FF66CC !important;
 }
+.intro :has(> span.capcode) span.name:not([style]) {
+        color: #FF66CC !important;
+}
 input, textarea {
         background-color: #e3adff;
         border: 1px #CCC;

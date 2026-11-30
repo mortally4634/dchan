@@ -35,6 +35,9 @@ p.intro span.capcode, p.intro a.capcode, p.intro a.nametag {
         color: #F33;
         margin-left: 0;
 }
+.intro :has(> span.capcode) span.name:not([style]) {
+        color: #F33 !important;
+}
 form table tr th {
 	background: #383838;
 	color: #CCC;

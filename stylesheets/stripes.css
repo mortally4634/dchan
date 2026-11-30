@@ -46,6 +46,9 @@ hr {
 .capcode {
 	color: #FF66CC !important;
 }
+.intro :has(> span.capcode) span.name:not([style]) {
+	color: #FF66CC !important;
+}
 input, textarea {
 	background: url('img/stripes_textarea.png');
 	border: 1px #CCC;

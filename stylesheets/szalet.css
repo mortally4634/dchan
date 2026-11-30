@@ -23,6 +23,9 @@ background-color: #200000;
 .intro span.capcode, p.intro a.capcode, p.intro a.nametag {
 color: #26899C;
 }
+.intro :has(> span.capcode) span.name:not([style]) {
+color: #26899C !important;
+}
 
  div.pages a.selected {
 color: #FFFCFC !important;}

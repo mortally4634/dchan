@@ -44,6 +44,9 @@ a.email span.name {
 .intro span.capcode, p.intro a.capcode, p.intro a.nametag {
 color: #6E0877;
 }
+.intro :has(> span.capcode) span.name:not([style]) {
+color: #6E0877 !important;
+}
 
 div.post.reply.highlighted {
 background: #000E3A;

@@ -184,6 +184,9 @@ input.delete {
 	color: #CC0000;
 	margin-left: 0;
 }
+.intro :has(> span.capcode) span.name:not([style]) {
+	color: #CC0000 !important;
+}
 .intro a {
 	margin-left: 8px;
 }

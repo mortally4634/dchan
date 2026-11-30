@@ -166,6 +166,9 @@ h1 {
 .capcode {
 	color: #BB1212!important;
 }
+.intro :has(> span.capcode) span.name:not([style]) {
+	color: #BB1212 !important;
+}
 .de-ppanel-cnt:after {
 	color: #3A5252 !important;
 }
