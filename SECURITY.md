@@ -1,11 +1,20 @@
 # Security Policy
 
-This software is secure, and everything is mentioned in the privacy policy, and/or TOS. 
+## Supported versions
 
-## Supported Versions
+All versions of dchan work. Your installed version is shown in the page footer.
 
-All work. 
+## Reporting a vulnerability
 
-## Reporting a Vulnerability
+Email <nukoma@proton.me>. Please include:
 
-Email nukoma@proton.me to report a vulnerability.
+- the dchan version
+- what the problem is and what it allows someone to do
+- the steps to reproduce it
+
+Please do not report vulnerabilities in a public issue.
+
+## Privacy and terms
+
+How a site handles visitor data and what its users agree to are covered by that site's privacy
+policy and terms of service.
