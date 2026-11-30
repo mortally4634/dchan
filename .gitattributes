@@ -3,3 +3,6 @@
 *.sh    text eol=lf
 *.sql   text eol=lf
 docker/php/bootstrap.sh text eol=lf
+
+# Vendored userscript: keep the exact bytes Greasy Fork published.
+js/threadwatcher/threadwatcher.user.js -text

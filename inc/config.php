@@ -1168,6 +1168,7 @@
 	$config['additional_javascript'][] = 'js/options/user-css.js';  // User CSS tab
 	$config['additional_javascript'][] = 'js/local-time.js';        // General: Show relative time
 	$config['additional_javascript'][] = 'js/image-hover.js';       // General: Image hover options
+	$config['additional_javascript'][] = 'js/threadwatcher/loader.js'; // General: Thread watcher (opt-in)
 	// ajax.js enables ajax posting and MUST load before file-selector.js: the
 	// drag/drop uploader removes the plain file input and hands its queued files
 	// to the post via ajax.js's "ajax_before_post" hook. Without ajax.js the form
