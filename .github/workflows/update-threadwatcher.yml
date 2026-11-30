@@ -1,8 +1,6 @@
 name: Update thread watcher
 
-# Opens a pull request when a newer thread watcher userscript is on Greasy Fork. Merging stays
-# manual. Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull
-# requests".
+# Needs the repo setting "Allow GitHub Actions to create and approve pull requests".
 on:
   schedule:
     - cron: '23 5 * * *'
@@ -17,7 +15,7 @@ concurrency:
 
 jobs:
   update:
-    # dchan is a template: copies of it must not run this.
+    # Copies of this template must not run it.
     if: github.repository == 'mortally4634/dchan'
     runs-on: ubuntu-latest
     steps:

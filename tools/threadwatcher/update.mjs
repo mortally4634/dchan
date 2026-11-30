@@ -1,6 +1,4 @@
-// Pull a newer release of the thread watcher userscript into the repo and bump the dchan
-// version. Run from the repo root: node tools/threadwatcher/update.mjs [--file <download>]
-// The release is only syntax-checked here, never executed.
+// Downloaded releases are syntax-checked, never executed.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,7 +31,7 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-// dchan's rule: the patch number stops at 9, then the next minor starts.
+// The patch number stops at 9.
 export function bumpVersion(version) {
   let [major, minor, patch] = version.split('.').map(Number);
   if (++patch >= 10) {
@@ -74,7 +72,6 @@ export function apply({ root, download }) {
   const error = syntaxError(download);
   if (error) return reject(`syntax check failed: ${error}`);
 
-  // Work out every new file before writing any of them.
   let dchanVersion;
   const writes = Object.entries(VERSION_LINES).map(([name, pattern]) => {
     const file = path.join(root, name);

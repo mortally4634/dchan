@@ -1,4 +1,3 @@
-// node --test tools/threadwatcher/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,7 +5,6 @@ import vm from 'node:vm';
 
 const loader = new URL('../../js/threadwatcher/loader.js', import.meta.url);
 
-// Run loader.js against just enough of the page: storage, script injection and the Options panel.
 function run({ stored, inMod = false, options = true, general = true } = {}) {
   const storage = stored === undefined ? {} : { threadwatcher: stored };
   const injected = [];
@@ -31,7 +29,6 @@ function run({ stored, inMod = false, options = true, general = true } = {}) {
   if (options) {
     context.Options = {
       get_tab: (id) => (general && id === 'general' ? {} : undefined),
-      // Like options.js: extending a tab that was never added throws.
       extend_tab: (id) => { if (!general) throw new TypeError(`no tab ${id}`); tabs.push(id); },
     };
   }

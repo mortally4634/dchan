@@ -1,4 +1,3 @@
-// publish.sh against a local bare "origin" and a stand-in for the GitHub CLI.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -39,7 +38,6 @@ function world() {
   for (const name of [SCRIPT, 'inc/instance-config.php', 'README.md']) write(name, 'old\n');
   commit('base');
 
-  // One scheduled run: a fresh checkout of main with the updated files in the working tree.
   const run = () => {
     git(work, 'switch', '-f', 'main');
     for (const name of [SCRIPT, 'inc/instance-config.php', 'README.md']) write(name, 'new\n');

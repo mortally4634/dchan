@@ -1,17 +1,6 @@
-/*
- * Opt-in thread watcher: adds a checkbox to Options > General and, when it is ticked, loads
- * threadwatcher.user.js. That file is the unmodified Greasy Fork release and is replaced by
- * .github/workflows/update-threadwatcher.yml, so site-specific behaviour belongs here.
- *
- * Usage:
- *   $config['additional_javascript'][] = 'js/jquery.min.js';
- *   $config['additional_javascript'][] = 'js/options.js';
- *   $config['additional_javascript'][] = 'js/options/general.js';
- *   $config['additional_javascript'][] = 'js/threadwatcher/loader.js';
- */
+// threadwatcher.user.js is overwritten by CI; site-specific behaviour belongs here.
 +function () {
-	// Only readable while this file is executing. Reusing our ?v= means a rebuilt site
-	// never serves a stale cached copy of the watcher.
+	// currentScript is only set while this file executes.
 	var version = new URL(document.currentScript.src).search;
 	var loaded = false;
 

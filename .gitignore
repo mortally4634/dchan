@@ -1,6 +1,7 @@
 ﻿# static html and json
 /*/*.html
 /*/*.json
+/.claude/
 /*/res
 /*/src
 /*/thumb

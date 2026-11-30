@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Offer the files changed by update.mjs as one pull request. Run from a checkout of main by
-# .github/workflows/update-threadwatcher.yml with OLD, NEW and DCHAN set. Never merges.
 set -euo pipefail
 
 branch=threadwatcher-update
@@ -12,13 +10,12 @@ Review the change to \`$script\` before merging: it runs in the browser of every
 
 prs=$(gh pr list --head "$branch" --state all --limit 100 --json state,title --jq '.[] | .state + "\t" + .title')
 
-# Closing a pull request unmerged declines that version.
+# Closed unmerged = declined.
 if grep -qF "$(printf 'CLOSED\tUpdate thread watcher to %s (' "$NEW")" <<<"$prs"; then
 	echo "Version $NEW was closed without merging; leaving it."
 	exit 0
 fi
 
-# Leave the branch alone if it already holds this release on top of the current main.
 pushed=
 if ! { git ls-remote --exit-code --heads origin "$branch" >/dev/null &&
 	git fetch --quiet origin "$branch" &&
