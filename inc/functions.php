@@ -919,9 +919,8 @@ function post(array $post) {
 	$query->bindValue(':is_vpn', !empty($post['is_vpn']) ? 1 : 0, PDO::PARAM_INT);
 	$query->bindValue(':show_poster_id', !empty($post['show_poster_id']) ? 1 : 0, PDO::PARAM_INT);
 
-	// Posting mod's account id - recorded only when a mod posts as staff, so the
-	// staff-board SID can show their user id instead of an IP hash.
-	if (!empty($post['mod']) && isset($post['mod_id'])) {
+	// Posting staff member's account id (set by post.php only), for the staff-board SID.
+	if (isset($post['mod_id'])) {
 		$query->bindValue(':mod_id', $post['mod_id'], PDO::PARAM_INT);
 	} else {
 		$query->bindValue(':mod_id', null, PDO::PARAM_NULL);

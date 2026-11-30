@@ -1579,21 +1579,14 @@ div.mix {
 .poster_id::before {
   content: " ID: ";
 }
-/* Staff ID (SID): the span text already reads "SID: …", so drop the generic
-   "ID: " prefix, and always show it in a colored box (independent of the
-   opt-in "Color IDs" toggle). */
 .poster_id.sid::before {
   content: none;
 }
-.poster_id.sid {
-  background: #9988EE;
-  color: #fff;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid #6a4fc0;
-}
+/* Staff ID: reads as part of the name, in the theme's text colour. */
+.poster_id.sid,
 .poster_id.sid:hover {
-  color: #fff!important;
+  color: inherit!important;
+  font-weight: bold;
 }
 
 pre {

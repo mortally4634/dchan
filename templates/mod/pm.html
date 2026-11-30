@@ -2,7 +2,9 @@
 	<table>
 		<tr>
 			<th>{% trans 'From' %}</th>
-			{% if username %}
+			{% if sender == 0 %}
+				<td>{% trans 'Site' %}</td>
+			{% elseif username %}
 				<td><a href="?/new_PM/{{ username|e }}">{{ username|e }}</a></td>
 			{% else %}
 				<td><em>{% trans 'deleted?' %}</em></td>
@@ -33,7 +35,7 @@
 		<li style="padding:5px 0">
 			<input type="submit" name="delete" value="{% trans 'Delete forever' %}">
 		</li>
-		{% if mod|hasPermission(config.mod.create_pm) %}
+		{% if sender != 0 and mod|hasPermission(config.mod.create_pm) %}
 			<li style="padding:5px 0">
 				<a href="?/PM/{{ id }}/reply">
 					{% trans 'Reply with quote' %}

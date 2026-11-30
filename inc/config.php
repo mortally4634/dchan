@@ -1722,6 +1722,12 @@
 	// Moderator capcodes.
 	$config['capcode'] = ' <span class="capcode">## %s</span>';
 
+	// Staff role capcodes; the colour also applies to the name.
+	$config['custom_capcode']['Mod']     = '<span class="capcode" style="color:purple"> ## %s</span>';
+	$config['custom_capcode']['Admin']   = '<span class="capcode" style="color:red"> ## %s</span>';
+	$config['custom_capcode']['Manager'] = '<span class="capcode" style="color:orange"> ## %s</span>';
+	$config['custom_capcode']['Root']    = '<span class="capcode" style="color:maroon"> ## %s</span>';
+
 	// "## Custom" becomes lightgreen, italic and bold:
 	//$config['custom_capcode']['Custom'] ='<span class="capcode" style="color:lightgreen;font-style:italic;font-weight:bold"> ## %s</span>';
 
@@ -1790,6 +1796,9 @@
 		MANAGER		=> true,  // Imgboard: Manager may use any capcode (as Admin)
 		ROOT		=> true   // Imgboard: Root may use any capcode
 	];
+
+	// Who gets the Capcode box in the post form; it posts their own role's capcode.
+	$config['mod']['capcode_box'] = MOD;
 
 	// Example: Allow mods to post with "## Moderator" as well
 	// $config['mod']['capcode'][MOD][] = 'Moderator';

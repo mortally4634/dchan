@@ -23,6 +23,7 @@ if (!headers_sent()) {
 $ctx = Vichan\build_context($config);
 
 check_login($ctx, true);
+if ($mod) imgboard_deliver_role_guide($mod);
 
 $query = isset($_SERVER['QUERY_STRING']) ? rawurldecode($_SERVER['QUERY_STRING']) : '';
 

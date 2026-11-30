@@ -103,6 +103,7 @@ $config['mod']['edit_pages_content'] = 30;  // Admins only
 $config['mod']['steg'] = 5;
 $config['mod']['custom_pages']['/steg/(\%b)/([0-9A-Za-z][0-9A-Za-z._-]*)'] = 'steg';
 require_once __DIR__ . '/steg.php';
+require_once __DIR__ . '/staff-roles.php';
 $config['mod']['custom_pages']['/edit-rules'] = 'secure_POST edit_rules';
 $config['mod']['custom_pages']['/edit-news']  = 'secure_POST edit_news';
 $config['mod']['custom_pages']['/edit-tos']     = 'secure_POST edit_tos';
@@ -341,6 +342,7 @@ function imgboard_pending_queue(string $where, string $approve_action, string $k
 			$build_row['approved_link'] = 1;
 			$po = $build_row['thread'] ? new Post($build_row, '?/', $mod) : new Thread($build_row, '?/', $mod, false);
 			$post['built'] = $po->build(true);
+			$post['link'] = $po->link();
 
 			$post['approve_action'] = $approve_action;
 			$post['approve_token']  = make_secure_link_token($b['uri'] . '/' . $approve_action . '/' . $post['id']);
@@ -1471,9 +1473,9 @@ function imgboard_setting_set(string $name, string $value): void {
 // [ ['n' => 1, 'text' => '...'], ... ] from the top-level ordered list of the
 // (admin-editable) rules HTML. Cached per request.
 // shortcut: top-level <ol> only; nested sub-points fold into their parent's text.
-function imgboard_rules_list(): array {
-	static $cache = null;
-	if ($cache !== null) return $cache;
+function imgboard_rules_list(int $max = 200): array {
+	static $cache = [];
+	if (isset($cache[$max])) return $cache[$max];
 	$html = imgboard_setting_get('rules', IMGBOARD_DEFAULT_RULES);
 	$out = [];
 	if (trim($html) !== '') {
@@ -1486,13 +1488,17 @@ function imgboard_rules_list(): array {
 			$n = 0;
 			foreach ($ol->childNodes as $li) {
 				if (strtolower($li->nodeName) !== 'li') continue;
-				$text = trim(preg_replace('/\s+/u', ' ', $li->textContent));
+				// Keep nested sub-points apart once the tags are gone.
+				foreach ($li->getElementsByTagName('li') as $i => $sub) {
+					$sub->insertBefore($d->createTextNode($i ? '; ' : ' '), $sub->firstChild);
+				}
+				$text = trim(preg_replace([ '/\s+/u', '/\.? ?; /' ], [ ' ', '; ' ], $li->textContent));
 				if ($text === '') continue;
-				$out[] = ['n' => ++$n, 'text' => mb_substr($text, 0, 200)];
+				$out[] = ['n' => ++$n, 'text' => mb_substr($text, 0, $max)];
 			}
 		}
 	}
-	return $cache = $out;
+	return $cache[$max] = $out;
 }
 
 // Default page content (shown until an admin edits it).

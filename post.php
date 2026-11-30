@@ -783,6 +783,9 @@ if (isset($_POST['delete'])) {
 				error($config['error']['noaccess']);
 			if ($post['raw'] && !hasPermission($config['mod']['rawhtml'], $board['uri']))
 				error($config['error']['noaccess']);
+		} elseif ($mod && function_exists('imgboard_is_staff_board') && imgboard_is_staff_board($board['uri'])) {
+			// Staff posting from a staff board's public page still get their account id as SID.
+			$post['mod_id'] = (int) $mod['id'];
 		}
 
 		if ($config['robot_enable'] && $config['robot_mute']) {
@@ -944,7 +947,7 @@ if (isset($_POST['delete'])) {
 				$config['mod']['capcode'][$mod['type']] === true ||
 				(is_array($config['mod']['capcode'][$mod['type']]) &&
 					in_array($cap, $config['mod']['capcode'][$mod['type']])
-				))) {
+				)) && hasPermission(null, $board['uri']) && !imgboard_capcode_outranks($cap, (int)$mod['type'])) {
 			$post['capcode'] = utf8tohtml($cap);
 		}
 
@@ -954,6 +957,11 @@ if (isset($_POST['delete'])) {
 		// capcode entry) from falling through to generate_tripcode() and rendering
 		// as a "!!" secure tripcode instead of a capcode.
 		$post['name'] = $name;
+	}
+
+	if ($mod && !empty($_POST['capcode']) && hasPermission($config['mod']['capcode_box'], $board['uri'])
+			&& ($role_cap = imgboard_role_capcode((int)$mod['type'])) !== null) {
+		$post['capcode'] = $role_cap;
 	}
 
 	$trip = generate_tripcode($post['name']);

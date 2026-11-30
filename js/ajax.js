@@ -75,6 +75,7 @@ $(window).ready(function() {
 							$(form).find('input[type="submit"]').removeAttr('disabled');
 						}
 					} else if (post_response.redirect && post_response.id) {
+						$(form).find('input[name="capcode"]').prop('checked', false);
 						if (!$(form).find('input[name="thread"]').length
 							|| (!settings.get('always_noko_replies', true) && !post_response.noko)) {
 							document.location = post_response.redirect;

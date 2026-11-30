@@ -4,13 +4,16 @@
 	<a class="email" href="mailto:{{ post.email }}">
 {% endif %}
 	<span {% if capcode.name %}style="{{ capcode.name }}" {% endif %} class="name">{{ post.name|bidi_cleanup }}</span>
-	{% if post.trip|length > 0 %}
+	{%- if post.trip|length > 0 %}
 		<span {% if capcode.trip %}style="{{ capcode.trip }}" {% endif %} class="trip">{{ post.trip }}</span>
-	{% endif %}
-{% if post.email|length > 0 and (config.hide_sage!=true or post.email!='sage') and config.hide_email!=true %}
-	{# end email #}
+	{%- endif %}
+{%- if post.email|length > 0 and (config.hide_sage!=true or post.email!='sage') and config.hide_email!=true -%}
 	</a>
-{% endif %}
+{%- endif -%}
+{# Staff ID, written against the name with no gap. Staff posts show the account id from Manage users. #}
+{%- if config.imgboard_sids -%}
+	<span class="poster_id sid" title="Staff ID">#{{ post.mod_id ?: post.ip|poster_id(board.uri) }}</span>
+{%- endif %}
 {% if capcode %}
         {{ capcode.cap }}
 {% endif %}

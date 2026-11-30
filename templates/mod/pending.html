@@ -62,7 +62,7 @@
 				<fieldset>
 					<legend>
 						/{{ post.board }}/ - post
-						<a href="?/{{ post.board }}/res/{{ post.thread ? post.thread : post.id }}.html#{{ post.id }}">#{{ post.id }}</a>
+						<a href="{{ post.link }}">#{{ post.id }}</a>
 						&nbsp;
 						<a class="approve-link" href="?/{{ post.board }}/{{ post.approve_action }}/{{ post.id }}/{{ post.approve_token }}">[Approve]</a>
 						<a class="reject-link" style="color:#b00" href="?/{{ post.board }}/{{ post.reject_action }}/{{ post.id }}/{{ post.reject_token }}" onclick="return confirm('Reject (delete) this post?')">[Reject]</a>

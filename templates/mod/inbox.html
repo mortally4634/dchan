@@ -16,7 +16,9 @@
 					</a>
 				</td>
 				<td class="minimal">
-					{% if message.username %}
+					{% if message.sender == 0 %}
+						{% trans 'Site' %}
+					{% elseif message.username %}
 						<a href="?/new_PM/{{ message.username|e }}">{{ message.username|e }}</a>
 					{% else %}
 						<em>{% trans 'deleted?' %}</em>

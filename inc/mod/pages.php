@@ -169,14 +169,16 @@ function mod_dashboard(Context $ctx) {
 		}
 	}
 
-	if ($args['unread_pms'] = $ctx->get(CacheDriver::class)->get('pm_unreadcount_' . $mod['id']) === false) {
+	$unread = $ctx->get(CacheDriver::class)->get('pm_unreadcount_' . $mod['id']);
+	if ($unread === null || $unread === false) {
 		$query = prepare('SELECT COUNT(*) FROM ``pms`` WHERE `to` = :id AND `unread` = 1');
 		$query->bindValue(':id', $mod['id']);
 		$query->execute() or error(db_error($query));
-		$args['unread_pms'] = $query->fetchColumn();
+		$unread = $query->fetchColumn();
 
-		$ctx->get(CacheDriver::class)->set('pm_unreadcount_' . $mod['id'], $args['unread_pms']);
+		$ctx->get(CacheDriver::class)->set('pm_unreadcount_' . $mod['id'], $unread);
 	}
+	$args['unread_pms'] = $unread;
 
 	$query = query('SELECT COUNT(*) FROM ``reports``') or error(db_error($query));
 	$args['reports'] = $query->fetchColumn();

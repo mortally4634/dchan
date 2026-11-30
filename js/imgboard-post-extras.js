@@ -75,16 +75,16 @@
 			var ele = e.target.parentElement.parentElement;
 			var $ele = $(ele);
 			var $parent = $ele.parent();
-			var threadId = ($parent.attr('id') || '').replace('thread_', '');
 			var boardId = $parent.data('board') || $ele.data('board');
-			var postId = $ele.find('.post_no').not('[id]').text();
 
-			/* Permalink to the post */
-			var postUrl;
-			if (boardId && threadId) {
-				postUrl = window.location.origin + '/' + boardId + '/res/' + threadId + '.html#' + postId;
-			} else {
-				postUrl = window.location.href.split('#')[0] + (postId ? ('#' + postId) : '');
+			/* Permalink to the post, from its "No." link so it follows the configured thread path */
+			var href = $ele.find('a.post_no[id]').first().attr('href');
+			var postUrl = window.location.href;
+			if (href) {
+				// Archivers need the public, full thread: not mod.php?/ or the +50 view.
+				href = href.replace(/^[^#]*\?\//, typeof configRoot !== 'undefined' ? configRoot : '/')
+					.replace(/\+50(?=\.html)/, '');
+				postUrl = new URL(href, window.location.href).href;
 			}
 			var enc = encodeURIComponent(postUrl);
 
