@@ -46,7 +46,7 @@
             "inc/context.php"
         ]
     },
-    "license": "Tinyboard + vichan",
+    "license": "Apache-2.0",
     "authors": [
         {
             "name": "savetheinternet",

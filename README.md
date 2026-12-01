@@ -239,8 +239,8 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.3.1 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.3.2 — this fork. <https://github.com/mortally4634/dchan>
 
-Licenses: dchan is under the GNU General Public License version 3 ([LICENSE.md](LICENSE.md)).
+Licenses: dchan is under the Apache License 2.0 ([LICENSE.md](LICENSE.md)).
 The Tinyboard and vichan code it is built on keeps its own terms
 ([LICENSE.Tinyboard.md](LICENSE.Tinyboard.md)), and those notices must stay.
