@@ -205,6 +205,10 @@
 	$config['cookies']['expire'] = 60 * 60 * 24 * 30; // 30 days, enforced server-side too
 	$config['mod']['lock_ip']    = getenv('VICHAN_LOCK_IP') === '1';
 
+	// Must be set here, not only in pending.php: the openBoard reload resets it to true, which
+	// makes check_login look for __Host-mod while the cookie was issued as __Secure-mod.
+	$config['cookies']['jail'] = false;
+
 	// Recompile a Twig template whenever its source changes. config.php sets this false and
 	// re-runs on every openBoard(), while pending.php (require_once) sets it true only once -
 	// so after any openBoard() it was reverting to false, and edited templates (header.html,
@@ -231,7 +235,7 @@
 	// a blank vichan version before/without install. Pin the upstream vichan
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.2';
-	$config['imgboard_dchan_version']     = '1.3.2';
+	$config['imgboard_dchan_version']     = '1.3.3';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
