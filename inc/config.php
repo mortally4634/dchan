@@ -885,6 +885,9 @@
 		$config['allowed_ext_files'][] = $imgboard_ext;
 	}
 
+	// Downloadable files only admins and up may attach (OpenPGP keys and signatures).
+	$config['allowed_ext_files_admin'] = ['asc', 'gpg', 'pgp', 'sig'];
+
 	// An alternative function for generating image filenames, instead of the default UNIX timestamp.
 	// $config['filename_func'] = function($post) {
 	//	  return sprintf("%s", time() . substr(microtime(), 2, 3));

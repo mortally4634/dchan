@@ -777,6 +777,9 @@ if (isset($_POST['delete'])) {
 			$post['locked'] = $post['op'] && isset($_POST['lock']);
 			$post['raw'] = isset($_POST['raw']);
 
+			if ($mod['type'] >= ADMIN)
+				$config['allowed_ext_files'] = array_merge($config['allowed_ext_files'], $config['allowed_ext_files_admin']);
+
 			if ($post['sticky'] && !hasPermission($config['mod']['sticky'], $board['uri']))
 				error($config['error']['noaccess']);
 			if ($post['locked'] && !hasPermission($config['mod']['lock'], $board['uri']))

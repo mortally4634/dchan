@@ -201,6 +201,7 @@ New sensitive features should pick an explicit level in `inc/instance-config.php
 - Cloudflare Turnstile on new threads, image-captcha fallback, country flags from
   Cloudflare's header.
 - Extra upload types: WebM (with audio) and JPEG XL, AVIF, HEIC/HEIF, TIFF, ICO, MP4, all validated by ffmpeg or ImageMagick and thumbnailed. Ctrl+Enter submits the post form and quick reply.
+- Admins and up can also attach OpenPGP files (`.asc`, `.gpg`, `.pgp`, `.sig`), offered as downloads.
 - URL embeds (YouTube, Vimeo, Dailymotion, Rumble and more), polls, Tegaki and wPaint
   drawing, MathJax, themed effects, ImgOps link.
 - Many optional client scripts: quick reply, inline expanding, hover previews, thread
@@ -239,7 +240,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.3.4 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.3.5 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.
