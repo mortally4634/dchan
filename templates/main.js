@@ -361,8 +361,45 @@ function citeReply(id, with_link) {
 	return false;
 }
 
+// Post options kept in this browser for every board. The tripcode is only kept while its box is ticked.
+function savePostOption(el) {
+	if (el.name == 'user_flag') {
+		localStorage.user_flag = el.value;
+	} else if (el.name == 'no_country') {
+		localStorage.no_country = el.checked ? '1' : '';
+	} else if (el.name == 'use_tripcode' || el.name == 'tripcode') {
+		let use = el.form.elements['use_tripcode'];
+		localStorage.use_tripcode = use.checked ? '1' : '';
+		if (use.checked) {
+			localStorage.tripcode = el.form.elements['tripcode'].value;
+		} else {
+			localStorage.removeItem('tripcode');
+		}
+	}
+}
+document.addEventListener('input', function(e) { if (e.target.form) savePostOption(e.target); });
+document.addEventListener('change', function(e) { if (e.target.form) savePostOption(e.target); });
+
+function restorePostOptions(form) {
+	let flag = form.elements['user_flag'];
+	if (flag && localStorage.user_flag) {
+		flag.value = localStorage.user_flag;
+		if (flag.selectedIndex < 0) flag.value = '';
+	}
+	if (form.elements['no_country']) {
+		form.elements['no_country'].checked = !!localStorage.no_country;
+	}
+	if (form.elements['use_tripcode'] && localStorage.use_tripcode) {
+		form.elements['use_tripcode'].checked = true;
+		form.elements['tripcode'].value = localStorage.tripcode || '';
+		form.elements['tripcode'].style.display = '';
+	}
+}
+
 function rememberStuff() {
 	if (document.forms.post) {
+		restorePostOptions(document.forms.post);
+
 		if (document.forms.post.password) {
 			if (!localStorage.password) {
 				localStorage.password = generatePassword();
