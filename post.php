@@ -320,12 +320,7 @@ if (isset($_GET['Newsgroups']) && $config['nntpchan']['enabled']) {
 	$_POST['subject'] = isset($_GET['Subject']) ? ($_GET['Subject'] == 'None' ? '' : $_GET['Subject']) : '';
 	$_POST['board'] = $xboard;
 
-	if (isset ($_GET['From'])) {
-		list($name, $mail) = explode(" <", $_GET['From'], 2);
-		$mail = preg_replace('/>\s+$/', '', $mail);
-
-		$_POST['name'] = $name;
-		//$_POST['email'] = $mail;
+	if (isset($_GET['From'])) {
 		$_POST['email'] = '';
 	}
 
@@ -603,9 +598,6 @@ if (isset($_POST['delete'])) {
 		error("Board is locked");
 	}
 
-	if (!isset($_POST['name']))
-		$_POST['name'] = $config['anonymous'];
-
 	if (!isset($_POST['email']))
 		$_POST['email'] = '';
 
@@ -834,9 +826,6 @@ if (isset($_POST['delete'])) {
 	}
 
 	if (!hasPermission($config['mod']['bypass_field_disable'], $board['uri'])) {
-		if ($config['field_disable_name'])
-			$_POST['name'] = $config['anonymous']; // "forced anonymous"
-
 		if ($config['field_disable_email'])
 			$_POST['email'] = '';
 
@@ -876,7 +865,7 @@ if (isset($_POST['delete'])) {
 		}
 	}
 
-	$post['name'] = $_POST['name'] != '' ? $_POST['name'] : $config['anonymous'];
+	$post['name'] = $config['anonymous'];
 	$post['subject'] = $_POST['subject'];
 	$post['email'] = str_replace(' ', '%20', htmlspecialchars($_POST['email']));
 	$post['body'] = $_POST['body'];
@@ -942,35 +931,16 @@ if (isset($_POST['delete'])) {
 
 	$post['capcode'] = false;
 
-	if ($mod && preg_match('/^((.+) )?## (.+)$/', $post['name'], $matches)) {
-		$name = $matches[2] != '' ? $matches[2] : $config['anonymous'];
-		$cap = $matches[3];
-
-		if (isset($config['mod']['capcode'][$mod['type']]) && (
-				$config['mod']['capcode'][$mod['type']] === true ||
-				(is_array($config['mod']['capcode'][$mod['type']]) &&
-					in_array($cap, $config['mod']['capcode'][$mod['type']])
-				)) && hasPermission(null, $board['uri']) && !imgboard_capcode_outranks($cap, (int)$mod['type'])) {
-			$post['capcode'] = utf8tohtml($cap);
-		}
-
-		// Imgboard: a staff "Name ## Capcode" is always a capcode attempt, so
-		// strip the "## Capcode" from the name whether or not the capcode was
-		// permitted. This stops an unrecognised capcode (e.g. a staff role with no
-		// capcode entry) from falling through to generate_tripcode() and rendering
-		// as a "!!" secure tripcode instead of a capcode.
-		$post['name'] = $name;
-	}
-
 	if ($mod && !empty($_POST['capcode']) && hasPermission($config['mod']['capcode_box'], $board['uri'])
 			&& ($role_cap = imgboard_role_capcode((int)$mod['type'])) !== null) {
 		$post['capcode'] = $role_cap;
 	}
 
-	$trip = generate_tripcode($post['name']);
-	$post['name'] = $trip[0];
-	if ($config['disable_tripcodes'] && !$mod) {
-		$post['trip'] = '';
+	$trip = '';
+	if (!$config['field_disable_name'] && !empty($_POST['use_tripcode']) && is_string($_POST['tripcode'] ?? null)
+			&& $_POST['tripcode'] !== '' && ($mod || !$config['disable_tripcodes'])) {
+		// "secret" gives !trip, "#secret" gives the secure !!trip
+		$trip = generate_tripcode('#' . $_POST['tripcode'])[1] ?? '';
 	}
 
 	// example.com nameroll: on boards with no name field, a non-staff post gets a random name
@@ -980,7 +950,7 @@ if (isset($_POST['delete'])) {
 		if ($rolled !== null) $post['name'] = $rolled;
 	}
 	else {
-		$post['trip'] = isset($trip[1]) ? $trip[1] : ''; // XX: Dropped posts and tripcodes
+		$post['trip'] = $trip;
 	}
 
 	$noko = false;

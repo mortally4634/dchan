@@ -269,7 +269,14 @@
 								.after($('<td class="spoiler"></td>').append(this, ' ', $('<label for="q-spoiler-image">').text(_('Spoiler Image'))));
 						} else if ($(this).attr('name') == 'no_country') {
 							$td.find('label,input[type="checkbox"]').remove();
-						} else {
+						} else if ($(this).attr('name') == 'use_tripcode') {
+							// keep only the tripcode controls of the Flags row
+							var $trip = $(this).parent();
+							$trip.find('input').removeAttr('id');
+							$trip.find('label').removeAttr('for');
+							$td.empty().append($trip);
+							return false;
+						} else if ($td.find('input[name="use_tripcode"]').length == 0) {
 							$(tr).remove();
 						}
 					});

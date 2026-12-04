@@ -726,7 +726,7 @@ function mod_news(Context $ctx, $page_no = 1) {
 		$news_body = $_POST['body'];
 
 		$query = prepare('INSERT INTO ``news`` VALUES (NULL, :name, :time, :subject, :body)');
-		$query->bindValue(':name', isset($_POST['name']) && hasPermission($config['mod']['news_custom']) ? $_POST['name'] : $mod['username']);
+		$query->bindValue(':name', $mod['username']);
 		$query->bindvalue(':time', time());
 		$query->bindValue(':subject', $_POST['subject']);
 		$query->bindValue(':body', $news_body);
@@ -917,7 +917,7 @@ function mod_view_board(Context $ctx, $boardName, $page_no = 1) {
 	$page['pages'][$page_no - 1]['selected'] = true;
 	$page['btn'] = getPageButtons($page['pages'], true);
 	$page['mod'] = true;
-	$page['config'] = $config;
+	$page['config'] = $GLOBALS['config']; // with this board's overrides
 	$page['pm'] = create_pm_header();
 
 	echo Element($config['file_board_index'], $page);
@@ -1832,7 +1832,7 @@ function mod_edit_post(Context $ctx, $board, $edit_raw_html, $postID) {
 	if (!$post = $query->fetch(PDO::FETCH_ASSOC))
 		error($config['error']['404']);
 
-	if (isset($_POST['name'], $_POST['email'], $_POST['subject'], $_POST['body'])) {
+	if (isset($_POST['email'], $_POST['subject'], $_POST['body'])) {
 		// Remove any modifiers they may have put in
 		// Escaping afterwards stops nested tags from re-forming a modifier once the inner one is removed.
 		$_POST['body'] = escape_markup_modifiers((string)remove_modifiers($_POST['body']));
@@ -1844,11 +1844,10 @@ function mod_edit_post(Context $ctx, $board, $edit_raw_html, $postID) {
 		}
 
 		if ($edit_raw_html)
-			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `name` = :name, `email` = :email, `subject` = :subject, `body` = :body, `body_nomarkup` = :body_nomarkup WHERE `id` = :id', $board));
+			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `email` = :email, `subject` = :subject, `body` = :body, `body_nomarkup` = :body_nomarkup WHERE `id` = :id', $board));
 		else
-			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `name` = :name, `email` = :email, `subject` = :subject, `body_nomarkup` = :body WHERE `id` = :id', $board));
+			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `email` = :email, `subject` = :subject, `body_nomarkup` = :body WHERE `id` = :id', $board));
 		$query->bindValue(':id', $postID);
-		$query->bindValue(':name', $_POST['name']);
 		$query->bindValue(':email', htmlspecialchars($_POST['email'], ENT_QUOTES, 'UTF-8', false));
 		$query->bindValue(':subject', $_POST['subject']);
 		$query->bindValue(':body', $_POST['body']);
@@ -2087,7 +2086,7 @@ function mod_user(Context $ctx, $uid) {
 	if (!imgboard_can_manage_user($mod, $user))
 		error($config['error']['noaccess']);
 
-	if (hasPermission($config['mod']['editusers']) && isset($_POST['username'], $_POST['password'])) {
+	if (hasPermission($config['mod']['editusers']) && isset($_POST['password'])) {
 		if (isset($_POST['allboards'])) {
 			$boards = array('*');
 		} else {
@@ -2107,6 +2106,11 @@ function mod_user(Context $ctx, $uid) {
 			if (!hasPermission($config['mod']['deleteusers']))
 				error($config['error']['noaccess']);
 
+			if (preg_match('/^([a-z]+)(\d+)$/i', $user['username'], $m)) {
+				$seq = 'staff_seq_' . strtolower($m[1]);
+				imgboard_setting_set($seq, (string)max((int)$m[2], (int)imgboard_setting_get($seq, '0')));
+			}
+
 			$query = prepare('DELETE FROM ``mods`` WHERE `id` = :id');
 			$query->bindValue(':id', $uid);
 			$query->execute() or error(db_error($query));
@@ -2118,19 +2122,10 @@ function mod_user(Context $ctx, $uid) {
 			return;
 		}
 
-		if ($_POST['username'] == '')
-			error(sprintf($config['error']['required'], 'username'));
-
-		$query = prepare('UPDATE ``mods`` SET `username` = :username, `boards` = :boards WHERE `id` = :id');
+		$query = prepare('UPDATE ``mods`` SET `boards` = :boards WHERE `id` = :id');
 		$query->bindValue(':id', $uid);
-		$query->bindValue(':username', $_POST['username']);
 		$query->bindValue(':boards', implode(',', $boards));
 		$query->execute() or error(db_error($query));
-
-		if ($user['username'] !== $_POST['username']) {
-			// account was renamed
-			modLog('Renamed user "' . utf8tohtml($user['username']) . '" <small>(#' . $user['id'] . ')</small> to "' . utf8tohtml($_POST['username']) . '"');
-		}
 
 		if ($_POST['password'] != '') {
 			if (function_exists('imgboard_require_strong_password'))
@@ -2143,10 +2138,10 @@ function mod_user(Context $ctx, $uid) {
 			$query->bindValue(':version', $version);
 			$query->execute() or error(db_error($query));
 
-			modLog('Changed password for ' . utf8tohtml($_POST['username']) . ' <small>(#' . $user['id'] . ')</small>');
+			modLog('Changed password for ' . utf8tohtml($user['username']) . ' <small>(#' . $user['id'] . ')</small>');
 
 			if ($uid == $mod['id']) {
-				login($_POST['username'], $_POST['password']);
+				login($user['username'], $_POST['password']);
 				setCookies();
 			}
 		}
@@ -2215,9 +2210,7 @@ function mod_user_new(Context $ctx) {
 	if (!hasPermission($config['mod']['createusers']))
 		error($config['error']['noaccess']);
 
-	if (isset($_POST['username'], $_POST['password'], $_POST['type'])) {
-		if ($_POST['username'] == '')
-			error(sprintf($config['error']['required'], 'username'));
+	if (isset($_POST['password'], $_POST['type'])) {
 		if ($_POST['password'] == '')
 			error(sprintf($config['error']['required'], 'password'));
 
@@ -2248,8 +2241,14 @@ function mod_user_new(Context $ctx) {
 			imgboard_require_strong_password($_POST['password']);
 		list($version, $password) = crypt_password($_POST['password']);
 
+		$role = $config['mod']['groups'][$type];
+		$seq = 'staff_seq_' . strtolower($role);
+		$names = query("SELECT `username` FROM ``mods``") or error(db_error());
+		list($username, $number) = imgboard_next_staff_name($role, $names->fetchAll(PDO::FETCH_COLUMN), (int)imgboard_setting_get($seq, '0'));
+		imgboard_setting_set($seq, (string)$number);
+
 		$query = prepare('INSERT INTO ``mods`` VALUES (NULL, :username, :password, :version, :type, :boards)');
-		$query->bindValue(':username', $_POST['username']);
+		$query->bindValue(':username', $username);
 		$query->bindValue(':password', $password);
 		$query->bindValue(':version', $version);
 		$query->bindValue(':type', $type);
@@ -2262,9 +2261,9 @@ function mod_user_new(Context $ctx) {
 		if (function_exists('imgboard_enforce_singleton_role'))
 			imgboard_enforce_singleton_role($type, (int)$userID);
 
-		modLog('Created a new user: ' . utf8tohtml($_POST['username']) . ' <small>(#' . $userID . ')</small>');
+		modLog('Created a new user: ' . utf8tohtml($username) . ' <small>(#' . $userID . ')</small>');
 
-		header('Location: ?/users', true, $config['redirect_http']);
+		header('Location: ?/users/created/' . $userID, true, $config['redirect_http']);
 		return;
 	}
 
@@ -2281,7 +2280,7 @@ function mod_user_new(Context $ctx) {
 }
 
 
-function mod_users(Context $ctx) {
+function mod_users(Context $ctx, $created_id = null) {
 	global $mod;
 	$config = $ctx->get('config');
 
@@ -2304,7 +2303,7 @@ function mod_users(Context $ctx) {
 		$user['demote_token'] = make_secure_link_token("users/{$user['id']}/demote");
 	}
 
-	mod_page(sprintf('%s (%d)', _('Manage users'), count($users)), $config['file_mod_users'], [ 'users' => $users ], $mod);
+	mod_page(sprintf('%s (%d)', _('Manage users'), count($users)), $config['file_mod_users'], [ 'users' => $users, 'created_id' => $created_id ], $mod);
 }
 
 function mod_user_promote(Context $ctx, $uid, $action) {

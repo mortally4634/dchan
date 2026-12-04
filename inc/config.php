@@ -615,9 +615,9 @@
 
 	// With the following, you can disable certain superfluous fields or enable "forced anonymous".
 
-	// When true, all names will be set to $config['anonymous'].
+	// All posts are named $config['anonymous']. When false, the post form offers a Tripcode box.
 	// Imgboard: boards have no name field by default (forced-anon). A board
-	// can opt back in to the name field per-board via ?/board-names, which is
+	// can offer the Tripcode box per-board via ?/board-names, which is
 	// applied in inc/instance-config.php -> imgboard_apply_board_overrides().
 	$config['field_disable_name'] = true;
 	// When true, there will be no email field.
@@ -1953,8 +1953,6 @@
 	$config['mod']['themes'] = ADMIN;
 	// Post news entries
 	$config['mod']['news'] = ADMIN;
-	// Custom name when posting news
-	$config['mod']['news_custom'] = ADMIN;
 	// Delete news entries
 	$config['mod']['news_delete'] = ADMIN;
 	// Execute un-filtered SQL queries on the database (?/debug/sql)

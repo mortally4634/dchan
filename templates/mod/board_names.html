@@ -2,8 +2,8 @@
 	{% if saved %}<p style="color:#070;"><strong>Saved.</strong> Boards were rebuilt to reflect the new settings.</p>{% endif %}
 
 	<p>
-		Boards are forced-anonymous by default (no name field), and posters show as
-		<strong>{{ default_anon }}</strong>. Per board you can show the name field,
+		Boards are forced-anonymous by default (no tripcode box), and posters show as
+		<strong>{{ default_anon }}</strong>. Per board you can offer the tripcode box,
 		set a different default name, and turn on country flags or Poster IDs for
 		every post on that board.
 	</p>
@@ -14,7 +14,7 @@
 		<table class="modlog" style="width:100%;">
 			<tr>
 				<th>Board</th>
-				<th>Show name field</th>
+				<th>Tripcode box</th>
 				<th>Default name (blank = {{ default_anon }})</th>
 				<th>Country flags</th>
 				<th>Poster IDs</th>

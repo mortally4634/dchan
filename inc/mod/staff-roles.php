@@ -33,7 +33,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 	if ($type <= 30) {
 		$anon = $type < 20
 			? [ 'Your role has no capcode. Never say or hint on public boards that you are staff unless a Manager or Root tells you to.' ]
-			: [ 'Post as an ordinary user: leave the Capcode box unticked and type no capcode unless a Manager or Root tells you to.',
+			: [ 'Post as an ordinary user: leave the Capcode box unticked unless a Manager or Root tells you to.',
 				"When told to, tick Capcode under Flags in the post form (in the mod panel). It posts ## $role." ];
 		$title = 'Stay anonymous';
 	} else {
@@ -155,13 +155,12 @@ function imgboard_deliver_role_guide(array $mod): bool {
 	return true;
 }
 
-// True if a typed capcode names a role ranked above $type.
-function imgboard_capcode_outranks(string $cap, int $type): bool {
-	// Full-width letters, invisible characters and blank fillers must not hide a role name.
-	$plain = (string)preg_replace('/[\p{C}\p{Z}\p{M}\s\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}]+/u', '',
-		mb_convert_kana($cap, 'a', 'UTF-8'));
-	foreach (IMGBOARD_ROLE_RANKS as $name => $rank) {
-		if (strcasecmp($plain, $name) === 0) return $rank > $type;
+// The account name for a new staff member: the role plus the next number for it.
+// $last is the highest number ever issued, so a deleted account's name is not reused.
+function imgboard_next_staff_name(string $role, array $names, int $last): array {
+	$prefix = strtolower($role);
+	foreach ($names as $name) {
+		if (preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/i', $name, $m)) $last = max($last, (int)$m[1]);
 	}
-	return false;
+	return [ $prefix . ($last + 1), $last + 1 ];
 }

@@ -7,16 +7,12 @@
 <form action="{{ action }}" method="post">
 	<input type="hidden" name="token" value="{{ token }}">
 	<table>
+		{% if not new %}
 		<tr>
 			<th>{% trans 'Username' %}</th>
-			<td>
-				{% if new or mod|hasPermission(config.mod.editusers) %}
-					<input size="20" maxlength="30" type="text" name="username" value="{{ user.username|e }}" autocomplete="off">
-				{% else %}
-					{{ user.username|e }}
-				{% endif %}
-			</td>
+			<td>{{ user.username|e }}</td>
 		</tr>
+		{% endif %}
 		<tr>
 			<th>{% trans 'Password' %}{% if not new %} <small style="font-weight:normal">({% trans 'new; optional' %})</small>{% endif %}</th>
 			<td>

@@ -46,6 +46,7 @@ $pages = [
 	'/users'				=> 'users',			// manage users
 	'/users/(\d+)/(promote|demote)'		=> 'secure user_promote',	// prmote/demote user
 	'/users/(\d+)'				=> 'secure_POST user',		// edit user
+	'/users/created/(\d+)'			=> 'users',
 	'/users/new'				=> 'secure_POST user_new',	// create a new user
 
 	'/new_PM/([^/]+)'			=> 'secure_POST new_pm',	// create a new pm

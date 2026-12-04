@@ -76,6 +76,8 @@ $(window).ready(function() {
 						}
 					} else if (post_response.redirect && post_response.id) {
 						$(form).find('input[name="capcode"]').prop('checked', false);
+						$(form).find('input[name="use_tripcode"]').prop('checked', false);
+						$(form).find('input[name="tripcode"]').val('').hide();
 						if (!$(form).find('input[name="thread"]').length
 							|| (!settings.get('always_noko_replies', true) && !post_response.noko)) {
 							document.location = post_response.redirect;

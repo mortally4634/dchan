@@ -315,9 +315,6 @@ function generatePassword() {
 }
 
 function doPost(form) {
-	if (form.elements['name']) {
-		localStorage.name = form.elements['name'].value.replace(/( |^)## .+$/, '');
-	}
 	if (form.elements['password']) {
 		localStorage.password = form.elements['password'].value;
 	}
@@ -373,9 +370,6 @@ function rememberStuff() {
 			document.forms.post.password.value = localStorage.password;
 		}
 
-		if (localStorage.name && document.forms.post.elements['name']) {
-			document.forms.post.elements['name'].value = localStorage.name;
-		}
 		if (localStorage.email && document.forms.post.elements['email']) {
 			document.forms.post.elements['email'].value = localStorage.email;
 		}

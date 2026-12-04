@@ -29,14 +29,11 @@ $config = ['mod' => ['capcode' => [20 => ['Mod'], 30 => true, 35 => true, 40 => 
 chk(imgboard_role_capcode(20) === 'Mod' && imgboard_role_capcode(30) === 'Admin', 'mod and admin');
 chk(imgboard_role_capcode(35) === 'Manager' && imgboard_role_capcode(40) === 'Root', 'manager and root');
 chk(imgboard_role_capcode(5) === null && imgboard_role_capcode(10) === null && imgboard_role_capcode(99) === null, 'no box below Mod');
-chk(imgboard_capcode_outranks('Root', 30), 'admin cannot type Root');
-chk(imgboard_capcode_outranks(" r o\u{200B}ot ", 35), 'spacing and case do not help');
-chk(!imgboard_capcode_outranks('Mod', 30) && !imgboard_capcode_outranks('Admin', 30), 'own rank and below');
-chk(!imgboard_capcode_outranks('Developer', 30), 'other capcodes untouched');
-foreach (["\u{034F}", "\u{FE0F}", "\u{115F}", "\u{3164}", "\u{FFA0}", "\u{2800}"] as $hidden) {
-	chk(imgboard_capcode_outranks("Ro{$hidden}ot", 30), 'invisible character U+' . dechex(mb_ord($hidden)));
-}
-chk(imgboard_capcode_outranks("\u{FF32}\u{FF4F}\u{FF4F}\u{FF54}", 30), 'full-width letters');
+
+// account names
+chk(imgboard_next_staff_name('Mod', [], 0) === ['mod1', 1], 'first of a role');
+chk(imgboard_next_staff_name('Mod', ['admin', 'Mod2', 'mod1', 'moderator9'], 0) === ['mod3', 3], 'follows the highest');
+chk(imgboard_next_staff_name('Janitor', ['mod7'], 4) === ['janitor5', 5], 'deleted numbers are not reused');
 
 // role guides
 $rules = [['n' => 1, 'text' => 'No <b>x</b> & y']];

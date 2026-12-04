@@ -1789,7 +1789,7 @@ function imgboard_pending_count(string $type): int {
  *  Boards are forced-anon by default (inc/config.php). An admin can, per board,
  *  show the name field and/or set a custom default (anonymous) name from the
  *  ?/board-names page. Settings are stored in imgboard_settings:
- *    board_<uri>_name_field : '1' = show the name field, '0' = forced anon
+ *    board_<uri>_name_field : '1' = offer the tripcode box, '0' = forced anon
  *    board_<uri>_anon_name  : custom default name (blank = use the global one)
  * ----------------------------------------------------------------------- */
 
@@ -2220,7 +2220,7 @@ function imgboard_board_options_save(string $uri, array $post): void {
 	imgboard_setting_set('board_' . $uri . '_country_flags', $cf);
 	imgboard_setting_set('board_' . $uri . '_poster_ids', $pid);
 	imgboard_flush_board_config($uri);
-	modLog('Set display options for /' . $uri . '/: name field ' . ($nf ? 'on' : 'off') .
+	modLog('Set display options for /' . $uri . '/: tripcode box ' . ($nf ? 'on' : 'off') .
 		', country flags ' . ($cf ? 'on' : 'off') . ', poster IDs ' . ($pid ? 'on' : 'off'));
 
 	// Post Pending approval is a separate (ppa_toggle) permission and lives in the
