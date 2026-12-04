@@ -6,6 +6,71 @@
 		MD5 {{ report.md5 }}<br>SHA-1 {{ report.sha1 }}
 	</p>
 
+	{% if planes_ok %}
+		<style>
+			.steg-viewer { display: flex; flex-direction: column; height: 100vh; min-height: 320px; box-sizing: border-box; padding: 4px 0; }
+			.steg-viewer p { margin: 3px 0; }
+			.steg-viewer a[data-ch], .steg-viewer a[data-bit] { display: inline-block; padding: 1px 7px; border: 1px solid transparent; }
+			.steg-viewer a.on { font-weight: bold; text-decoration: none; border-color: currentColor; }
+			.steg-viewer input { width: 100%; max-width: 480px; vertical-align: middle; }
+			.steg-viewer img { flex: 1; min-height: 0; width: 100%; object-fit: contain; image-rendering: pixelated; border: 1px solid #888; box-sizing: border-box; }
+		</style>
+		<div class="steg-viewer" id="steg-viewer" data-base="{{ base }}" data-ch="{{ view_channel }}" data-bit="{{ view_bit }}">
+			<p><strong>Bit-plane viewer</strong> - white = the bit is set. Look for noise in the top-left or patterns in bits 0&ndash;2.</p>
+			<p>
+				Channel:
+				{% for ch in ['RGB', 'R', 'G', 'B'] %}
+					<a href="{{ base }}&v={{ ch }}&b={{ view_bit }}" data-ch="{{ ch }}"{% if ch == view_channel %} class="on"{% endif %}>{{ ch }}</a>
+				{% endfor %}
+				&nbsp; Bit:
+				{% for b in 0..7 %}
+					<a href="{{ base }}&v={{ view_channel }}&b={{ b }}" data-bit="{{ b }}"{% if b == view_bit %} class="on"{% endif %}>{{ b }}</a>
+				{% endfor %}
+			</p>
+			<p><input type="range" min="0" max="7" step="1" value="{{ view_bit }}" aria-label="bit"> <small>&larr;/&rarr; bit, C channel</small></p>
+			<img src="{{ plane_url }}" alt="bit plane">
+		</div>
+		<script>
+		(function () {
+			var box = document.getElementById('steg-viewer'), img = box.querySelector('img'), range = box.querySelector('input');
+			var channels = ['RGB', 'R', 'G', 'B'], ch = box.getAttribute('data-ch'), bit = +box.getAttribute('data-bit'), cache = {};
+			function url(c, b) { return box.getAttribute('data-base') + '&plane=' + c + '&bit=' + b; }
+			function show(c, b) {
+				ch = c; bit = Math.max(0, Math.min(7, b));
+				img.src = url(ch, bit);
+				range.value = bit;
+				[].forEach.call(box.querySelectorAll('a'), function (a) {
+					a.className = a.getAttribute('data-ch') === ch || a.getAttribute('data-bit') === String(bit) ? 'on' : '';
+				});
+			}
+			// Fetch the neighbouring bits ahead so stepping is instant.
+			function preload() {
+				[bit - 1, bit + 1].forEach(function (b) {
+					if (b >= 0 && b <= 7 && !cache[url(ch, b)]) (cache[url(ch, b)] = new Image()).src = url(ch, b);
+				});
+			}
+			img.addEventListener('load', preload);
+			if (img.complete) preload();
+			box.addEventListener('click', function (e) {
+				if (e.target.tagName !== 'A') return;
+				e.preventDefault();
+				var b = e.target.getAttribute('data-bit');
+				show(e.target.getAttribute('data-ch') || ch, b === null ? bit : +b);
+			});
+			range.addEventListener('input', function () { show(ch, +range.value); });
+			document.addEventListener('keydown', function (e) {
+				if (e.ctrlKey || e.altKey || e.metaKey || /^(TEXTAREA|SELECT)$/.test(e.target.tagName) || (e.target.tagName === 'INPUT' && e.target !== range)) return;
+				if (e.key === 'ArrowLeft') show(ch, bit - 1);
+				else if (e.key === 'ArrowRight') show(ch, bit + 1);
+				else if (e.key.toLowerCase() === 'c') show(channels[(channels.indexOf(ch) + 1) % 4], bit);
+				else return;
+				e.preventDefault();
+			});
+			box.scrollIntoView();
+		})();
+		</script>
+	{% endif %}
+
 	<h3>Findings</h3>
 	{% if report.flags %}
 		<ul>
@@ -66,22 +131,6 @@
 				<p>No readable text or file header found in the lowest bit.</p>
 			{% endif %}
 		{% endif %}
-	{% endif %}
-
-	{% if planes_ok %}
-		<h3>Bit-plane viewer</h3>
-		<p>White = the bit is set. Hidden messages often show as noise in the top-left or as a pattern in bit 0&ndash;2.</p>
-		<p>
-			Channel:
-			{% for ch in ['RGB', 'R', 'G', 'B'] %}
-				{% if ch == view_channel %}<strong>[{{ ch }}]</strong>{% else %}<a href="{{ base }}&v={{ ch }}&b={{ view_bit }}">{{ ch }}</a>{% endif %}
-			{% endfor %}
-			&nbsp; Bit:
-			{% for b in 0..7 %}
-				{% if b == view_bit %}<strong>[{{ b }}]</strong>{% else %}<a href="{{ base }}&v={{ view_channel }}&b={{ b }}">{{ b }}</a>{% endif %}
-			{% endfor %}
-		</p>
-		<p><img src="{{ plane_url }}" alt="bit plane" style="max-width:100%;image-rendering:pixelated;border:1px solid #888;"></p>
 	{% endif %}
 
 	{% if report.strings %}
