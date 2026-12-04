@@ -30,18 +30,6 @@
 			</td>
 		</tr>
 		{% if mod|hasPermission(config.mod.edit_board_names) %}
-		<tr>
-			<th>Tripcodes</th>
-			<td><label><input type="checkbox" name="opt_name_field" value="1"{% if opts.name_field %} checked{% endif %}> Let posters add a tripcode on this board</label></td>
-		</tr>
-		<tr>
-			<th>Country flags</th>
-			<td><label><input type="checkbox" name="opt_country_flags" value="1"{% if opts.country_flags %} checked{% endif %}> Show a country flag next to names (with [VPN/Proxy], [Tor] or [I2P] where it applies)</label></td>
-		</tr>
-		<tr>
-			<th>Poster IDs</th>
-			<td><label><input type="checkbox" name="opt_poster_ids" value="1"{% if opts.poster_ids %} checked{% endif %}> Show a poster ID on every post</label></td>
-		</tr>
 		{% if mod|hasPermission(config.mod.ppa_toggle) %}
 		<tr>
 			<th>Pending approval</th>

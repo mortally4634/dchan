@@ -116,7 +116,7 @@ $config['mod']['custom_pages']['/news']  = 'view_news';
 
 // Per-board name settings (default anon name + whether the name field shows).
 $config['mod']['edit_board_names'] = 30;  // Admins only
-$config['mod']['custom_pages']['/board-names'] = 'secure_POST board_names';
+$config['mod']['custom_pages']['/boards'] = 'secure_POST boards';
 $config['mod']['custom_pages']['/nameroll']     = 'secure_POST nameroll';  // same permission as board names
 
 // Site killswitch: JSID (permanent, Owner only) and Temp-JSID (temporary, any
@@ -1788,7 +1788,7 @@ function imgboard_pending_count(string $type): int {
  *
  *  Boards are forced-anon by default (inc/config.php). An admin can, per board,
  *  show the name field and/or set a custom default (anonymous) name from the
- *  ?/board-names page. Settings are stored in imgboard_settings:
+ *  ?/boards page. Settings are stored in imgboard_settings:
  *    board_<uri>_name_field : '1' = offer the tripcode box, '0' = forced anon
  *    board_<uri>_anon_name  : custom default name (blank = use the global one)
  * ----------------------------------------------------------------------- */
@@ -1817,6 +1817,10 @@ function imgboard_apply_board_overrides(): void {
 		$pids = imgboard_setting_get('board_' . $uri . '_poster_ids', '');
 		if ($pids !== '') {
 			$config['poster_ids'] = ($pids === '1');
+		}
+		$opts = imgboard_setting_get('board_' . $uri . '_thread_opts', '');
+		if ($opts !== '') {
+			$config['thread_opts'] = explode(',', $opts);
 		}
 		// Board-wide permanent Staff IDs (SIDs): same ID for a poster across every
 		// thread on the board. Enabling SIDs implies showing the ID.
@@ -2185,16 +2189,9 @@ function imgboard_flush_board_config(string $uri): void {
 	@unlink('tmp/cache/cache_config.php');
 }
 
-// The three per-board display options (name field, country flags, poster IDs), shared by the
-// new/edit board forms and ?/board-names. They live in the same imgboard_settings keys, so the
-// two places always agree.
+// The options the new/edit board forms read. Display options are set on ?/boards only.
 function imgboard_board_options_get(string $uri): array {
-	return [
-		'name_field'    => imgboard_setting_get('board_' . $uri . '_name_field', '0') === '1',
-		'country_flags' => imgboard_setting_get('board_' . $uri . '_country_flags', '0') === '1',
-		'poster_ids'    => imgboard_setting_get('board_' . $uri . '_poster_ids', '0') === '1',
-		'ppa'           => imgboard_ppa_enabled($uri),
-	];
+	return [ 'ppa' => imgboard_ppa_enabled($uri) ];
 }
 
 // Is this a country-flag board? Cached per request: it is asked once per post while pages render.
@@ -2208,20 +2205,10 @@ function imgboard_flag_board($uri): bool {
 	return $cache[$uri];
 }
 
-// Save them from a submitted board form (checkbox absent = off). Only for staff who may edit
-// board names; anyone else leaves them untouched.
+// Save them from a submitted board form. Only for staff who may edit board names.
 function imgboard_board_options_save(string $uri, array $post): void {
 	global $config;
 	if (!hasPermission($config['mod']['edit_board_names'])) return;
-	$nf  = isset($post['opt_name_field'])    ? '1' : '0';
-	$cf  = isset($post['opt_country_flags']) ? '1' : '0';
-	$pid = isset($post['opt_poster_ids'])    ? '1' : '0';
-	imgboard_setting_set('board_' . $uri . '_name_field', $nf);
-	imgboard_setting_set('board_' . $uri . '_country_flags', $cf);
-	imgboard_setting_set('board_' . $uri . '_poster_ids', $pid);
-	imgboard_flush_board_config($uri);
-	modLog('Set display options for /' . $uri . '/: tripcode box ' . ($nf ? 'on' : 'off') .
-		', country flags ' . ($cf ? 'on' : 'off') . ', poster IDs ' . ($pid ? 'on' : 'off'));
 
 	// Post Pending approval is a separate (ppa_toggle) permission and lives in the
 	// shared ppa_boards list, so handle it here only when the saver may toggle it.
@@ -2257,7 +2244,7 @@ function imgboard_rebuild_board(string $uri): void {
 	}
 }
 
-function mod_board_names(Context $ctx) {
+function mod_boards(Context $ctx) {
 	global $mod, $config;
 	if (!hasPermission($config['mod']['edit_board_names']))
 		error($config['error']['noaccess']);
@@ -2274,10 +2261,12 @@ function mod_board_names(Context $ctx) {
 			imgboard_setting_set('board_' . $uri . '_anon_name', $an);
 			imgboard_setting_set('board_' . $uri . '_country_flags', $cf);
 			imgboard_setting_set('board_' . $uri . '_poster_ids', $pid);
+			$opts = array_filter(['ids', 'flags', 'trips'], fn($o) => isset($_POST['opt_' . $o . '_' . $uri]));
+			imgboard_setting_set('board_' . $uri . '_thread_opts', implode(',', $opts));
 			imgboard_flush_board_config($uri);
 			imgboard_rebuild_board($uri);
 		}
-		modLog('Updated per-board name settings');
+		modLog('Updated board settings');
 		$saved = true;
 	}
 
@@ -2290,14 +2279,15 @@ function mod_board_names(Context $ctx) {
 			'anon_name'     => imgboard_setting_get('board_' . $b['uri'] . '_anon_name', ''),
 			'country_flags' => imgboard_setting_get('board_' . $b['uri'] . '_country_flags', '0') === '1',
 			'poster_ids'    => imgboard_setting_get('board_' . $b['uri'] . '_poster_ids', '0') === '1',
+			'thread_opts'   => explode(',', imgboard_setting_get('board_' . $b['uri'] . '_thread_opts', '')),
 		];
 	}
 
-	echo mod_page('Board names', 'mod/board_names.html', [
+	echo mod_page('Boards', 'mod/boards.html', [
 		'boards'       => $boards,
 		'default_anon' => is_array($config['anonymous']) ? implode(', ', $config['anonymous']) : $config['anonymous'],
 		'saved'        => $saved,
-		'token'        => make_secure_link_token('board-names'),
+		'token'        => make_secure_link_token('boards'),
 	], $mod);
 }
 

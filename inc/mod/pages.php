@@ -601,7 +601,7 @@ function mod_new_board(Context $ctx) {
 
 		query($query) or error(db_error());
 
-		// Display options from the form (name field / country flags / poster IDs).
+		// Pending approval option from the form.
 		if (function_exists('imgboard_board_options_save')) imgboard_board_options_save($board['uri'], $_POST);
 
 		$cache = $ctx->get(CacheDriver::class);
@@ -620,7 +620,7 @@ function mod_new_board(Context $ctx) {
 		$config['file_mod_board'],
 		[
 			'new' => true,
-			'opts' => ['name_field' => false, 'country_flags' => false, 'poster_ids' => false],
+			'opts' => ['ppa' => false],
 			'token' => make_secure_link_token('new-board')
 		],
 		$mod

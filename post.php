@@ -793,7 +793,7 @@ if (isset($_POST['delete'])) {
 
 	//Check if thread exists
 	if (!$post['op']) {
-		$query = prepare(sprintf("SELECT `sticky`,`locked`,`cycle`,`sage`,`slug` FROM ``posts_%s`` WHERE `id` = :id AND `thread` IS NULL LIMIT 1", $board['uri']));
+		$query = prepare(sprintf("SELECT `sticky`,`locked`,`cycle`,`sage`,`slug`,`body_nomarkup` FROM ``posts_%s`` WHERE `id` = :id AND `thread` IS NULL LIMIT 1", $board['uri']));
 		$query->bindValue(':id', $post['thread'], PDO::PARAM_INT);
 		$query->execute() or error(db_error());
 
@@ -804,6 +804,17 @@ if (isset($_POST['delete'])) {
 	}
 	else {
 		$thread = false;
+	}
+
+	// Options the OP turned on for this thread.
+	$thread_opts = [];
+	if ($thread) {
+		$thread_opts = explode(',', extract_modifiers((string)$thread['body_nomarkup'])['thread opts'] ?? '');
+	} elseif ($post['op']) {
+		foreach ($config['thread_opts'] as $opt) {
+			if (!empty($_POST['thread_opt_' . $opt]) || ($opt === 'trips' && empty($_POST['mod']) && !empty($_POST['use_tripcode'])))
+				$thread_opts[] = $opt;
+		}
 	}
 
 
@@ -937,20 +948,19 @@ if (isset($_POST['delete'])) {
 	}
 
 	$trip = '';
-	if (!$config['field_disable_name'] && !empty($_POST['use_tripcode']) && is_string($_POST['tripcode'] ?? null)
-			&& $_POST['tripcode'] !== '' && ($mod || !$config['disable_tripcodes'])) {
+	$may_trip = ((!$config['field_disable_name'] || in_array('trips', $thread_opts)) && ($mod || !$config['disable_tripcodes']))
+		|| ($mod && hasPermission($config['mod']['tripcode_box'], $board['uri']));
+	if ($may_trip && !empty($_POST['use_tripcode']) && is_string($_POST['tripcode'] ?? null) && $_POST['tripcode'] !== '') {
 		// "secret" gives !trip, "#secret" gives the secure !!trip
 		$trip = generate_tripcode('#' . $_POST['tripcode'])[1] ?? '';
 	}
 
 	// example.com nameroll: on boards with no name field, a non-staff post gets a random name
 	// from the list (?/nameroll) unless it contains a ">" anywhere.
-	if (!$mod && $config['field_disable_name'] && function_exists('imgboard_nameroll_pick')) {
+	$post['trip'] = $trip;
+	if (!$mod && $config['field_disable_name'] && $trip === '' && function_exists('imgboard_nameroll_pick')) {
 		$rolled = imgboard_nameroll_pick((string)$post['body'], $board['uri']);
 		if ($rolled !== null) $post['name'] = $rolled;
-	}
-	else {
-		$post['trip'] = $trip;
 	}
 
 	$noko = false;
@@ -1035,7 +1045,7 @@ if (isset($_POST['delete'])) {
 	}
 
 	if (!$dropped_post)
-	if (($config['country_flags'] && !$config['allow_no_country']) || ($config['country_flags'] && $config['allow_no_country'] && !isset($_POST['no_country']))) {
+	if (($config['country_flags'] || in_array('flags', $thread_opts)) && !($config['allow_no_country'] && isset($_POST['no_country']))) {
 		// example.com sits behind Cloudflare, which stamps the client's country
 		// in the CF-IPCountry header - use that instead of a GeoIP database.
 		$country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
@@ -1059,6 +1069,10 @@ if (isset($_POST['delete'])) {
 
 		$post['body'] .= "\n<tinyboard flag>" . strtolower($user_flag) . "</tinyboard>" .
 			"\n<tinyboard flag alt>" . $flag_alt . "</tinyboard>";
+	}
+
+	if ($post['op'] && $thread_opts) {
+		$post['body'] .= "\n<tinyboard thread opts>" . implode(',', $thread_opts) . "</tinyboard>";
 	}
 
 	if ($config['allowed_tags'] && $post['op'] && isset($_POST['tag']) && isset($config['allowed_tags'][$_POST['tag']])) {
@@ -1413,9 +1427,9 @@ if (isset($_POST['delete'])) {
 			'fp_hash' => $post['fp_hash'], 'stable_hash' => $post['fp_hash'], 'board' => $board['uri']]);
 	}
 
-	// VPN/proxy flag (shown next to the IP for mods) + per-post Poster ID opt-in.
+	// VPN/proxy flag (shown next to the IP for mods) + per-post Poster ID.
 	$post['is_vpn'] = (function_exists('imgboard_ip_is_vpn') && imgboard_ip_is_vpn($_SERVER['REMOTE_ADDR'])) ? 1 : 0;
-	$post['show_poster_id'] = isset($_POST['show_id']) ? 1 : 0;
+	$post['show_poster_id'] = isset($_POST['show_id']) || in_array('ids', $thread_opts) ? 1 : 0;
 
 	// Remove board directories before inserting them into the database.
 	if ($post['has_file']) {

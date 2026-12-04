@@ -1,14 +1,15 @@
-<div class="board-names">
+<div class="boards">
 	{% if saved %}<p style="color:#070;"><strong>Saved.</strong> Boards were rebuilt to reflect the new settings.</p>{% endif %}
 
 	<p>
 		Boards are forced-anonymous by default (no tripcode box), and posters show as
 		<strong>{{ default_anon }}</strong>. Per board you can offer the tripcode box,
 		set a different default name, and turn on country flags or Poster IDs for
-		every post on that board.
+		every post on that board. The last three columns let whoever starts a thread
+		turn that option on for their thread only.
 	</p>
 
-	<form action="?/board-names" method="post">
+	<form action="?/boards" method="post">
 		<input type="hidden" name="token" value="{{ token }}">
 		<input type="hidden" name="save" value="1">
 		<table class="modlog" style="width:100%;">
@@ -18,6 +19,9 @@
 				<th>Default name (blank = {{ default_anon }})</th>
 				<th>Country flags</th>
 				<th>Poster IDs</th>
+				<th>Thread opt-in: IDs</th>
+				<th>Thread opt-in: flags</th>
+				<th>Thread opt-in: tripcodes</th>
 			</tr>
 			{% for b in boards %}
 				<tr>
@@ -34,6 +38,11 @@
 					<td style="text-align:center;">
 						<input type="checkbox" name="poster_ids_{{ b.uri }}" value="1"{% if b.poster_ids %} checked{% endif %}>
 					</td>
+					{% for o in ['ids', 'flags', 'trips'] %}
+					<td style="text-align:center;">
+						<input type="checkbox" name="opt_{{ o }}_{{ b.uri }}" value="1"{% if o in b.thread_opts %} checked{% endif %}>
+					</td>
+					{% endfor %}
 				</tr>
 			{% endfor %}
 		</table>

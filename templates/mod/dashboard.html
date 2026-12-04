@@ -127,7 +127,7 @@
 			<li><a href="?/edit_news">Edit news</a></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_board_names) %}
-			<li><a href="?/board-names">Board names</a></li>
+			<li><a href="?/boards">Boards</a></li>
 			<li><a href="?/nameroll">Nameroll</a></li>
 		{% endif %}
 		{% if config.ban_appeals and mod|hasPermission(config.mod.view_ban_appeals) %}

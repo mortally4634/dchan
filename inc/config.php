@@ -617,7 +617,7 @@
 
 	// All posts are named $config['anonymous']. When false, the post form offers a Tripcode box.
 	// Imgboard: boards have no name field by default (forced-anon). A board
-	// can offer the Tripcode box per-board via ?/board-names, which is
+	// can offer the Tripcode box per-board via ?/boards, which is
 	// applied in inc/instance-config.php -> imgboard_apply_board_overrides().
 	$config['field_disable_name'] = true;
 	// When true, there will be no email field.
@@ -993,7 +993,7 @@
 
 	// The default name (ie. Anonymous). Can be an array - in that case it's picked randomly from the array.
 	// Example: $config['anonymous'] = array('Bernd', 'Senpai', 'Jonne', 'ChanPro');
-	// example.com default anon name; overridable per-board via ?/board-names.
+	// example.com default anon name; overridable per-board via ?/boards.
 	$config['anonymous'] = 'Anonymous';
 
 	// Number of reports you can create at once.
@@ -1028,6 +1028,8 @@
 
 	// Assign each poster in a thread a unique ID, shown by "ID: xxxxx" before the post number.
 	$config['poster_ids'] = false;
+	// What an OP may turn on for their own thread: 'ids', 'flags', 'trips'. Set per board via ?/boards.
+	$config['thread_opts'] = [];
 	// Number of characters in the poster ID (maximum is 40).
 	$config['poster_id_length'] = 5;
 
@@ -1802,6 +1804,8 @@
 
 	// Who gets the Capcode box in the post form; it posts their own role's capcode.
 	$config['mod']['capcode_box'] = MOD;
+	// Who gets the Tripcode box on every board, whatever the board's setting.
+	$config['mod']['tripcode_box'] = ADMIN;
 
 	// Example: Allow mods to post with "## Moderator" as well
 	// $config['mod']['capcode'][MOD][] = 'Moderator';
