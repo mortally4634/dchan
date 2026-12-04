@@ -195,25 +195,30 @@
 		{% set thread_opts = id ? thread.modifiers['thread opts']|default('')|split(',') : [] %}
 		{% set may_tripcode = ((not config.field_disable_name or 'trips' in thread_opts or (not id and 'trips' in config.thread_opts)) and (mod or not config.disable_tripcodes)) or (mod and post.mod|hasPermission(config.mod.tripcode_box, board.uri)) %}
 		{% set may_hide_flag = config.allow_no_country and (config.country_flags or 'flags' in thread_opts or (not id and 'flags' in config.thread_opts)) %}
-		{% if not id and config.thread_opts %}
-		<tr>
-			<th>{% trans %}Thread{% endtrans %}</th>
-			<td>
-				{% if 'ids' in config.thread_opts and not config.poster_ids %}<label><input type="checkbox" name="thread_opt_ids" value="1"> {% trans %}Poster IDs{% endtrans %}</label>{% endif %}
-				{% if 'flags' in config.thread_opts and not config.country_flags %}<label><input type="checkbox" name="thread_opt_flags" value="1"> {% trans %}Country flags{% endtrans %}</label>{% endif %}
-				{% if 'trips' in config.thread_opts and config.field_disable_name %}<label><input type="checkbox" name="thread_opt_trips" value="1"> {% trans %}Tripcodes{% endtrans %}</label>{% endif %}
-			</td>
-		</tr>
-		{% endif %}
-		{% if may_tripcode or may_hide_flag or mod and (may_capcode or (not id and post.mod|hasPermission(config.mod.sticky, board.uri)) or (not id and post.mod|hasPermission(config.mod.lock, board.uri)) or post.mod|hasPermission(config.mod.rawhtml, board.uri)) %}
+		{% set opt_ids = not id and 'ids' in config.thread_opts and not config.poster_ids %}
+		{% set opt_flags = not id and 'flags' in config.thread_opts and not config.country_flags %}
+		{% set opt_trips = not id and 'trips' in config.thread_opts and config.field_disable_name %}
+		{% if opt_ids or opt_flags or opt_trips or may_tripcode or may_hide_flag or mod and (may_capcode or (not id and post.mod|hasPermission(config.mod.sticky, board.uri)) or (not id and post.mod|hasPermission(config.mod.lock, board.uri)) or post.mod|hasPermission(config.mod.rawhtml, board.uri)) %}
 		<tr>
 			<th>
-				{% trans %}Flags{% endtrans %}
+				{% trans %}Options{% endtrans %}
 			</th>
 			<td>
+				{% if opt_ids %}<div class="center">
+					<label for="thread_opt_ids">{% trans %}Poster IDs{% endtrans %}</label><br>
+					<input type="checkbox" name="thread_opt_ids" id="thread_opt_ids" value="1">
+				</div>{% endif %}
+				{% if opt_flags %}<div class="center">
+					<label for="thread_opt_flags">{% trans %}Country flags{% endtrans %}</label><br>
+					<input type="checkbox" name="thread_opt_flags" id="thread_opt_flags" value="1">
+				</div>{% endif %}
+				{% if opt_trips %}<div class="center">
+					<label for="thread_opt_trips">{% trans %}Thread tripcodes{% endtrans %}</label><br>
+					<input type="checkbox" name="thread_opt_trips" id="thread_opt_trips" value="1">
+				</div>{% endif %}
 				{% if mod and not id and post.mod|hasPermission(config.mod.sticky, board.uri) %}<div class="center">
-					<label for="sticky">{% trans %}Sticky{% endtrans %}</label>
-					<input title="{% trans %}Sticky{% endtrans %}" type="checkbox" name="sticky" id="sticky"><br>
+					<label for="sticky">{% trans %}Sticky{% endtrans %}</label><br>
+					<input title="{% trans %}Sticky{% endtrans %}" type="checkbox" name="sticky" id="sticky">
 				</div>{% endif %}
 				{% if mod and not id and post.mod|hasPermission(config.mod.lock, board.uri) %}<div class="center">
 					<label for="lock">{% trans %}Lock{% endtrans %}</label><br>
