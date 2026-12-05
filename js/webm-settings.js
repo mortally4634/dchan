@@ -8,7 +8,7 @@ if (typeof _ == 'undefined') {
 var defaultSettings = {
     "videoexpand": true,
     "videohover": false,
-    "videovolume": 0.2
+    "videovolume": 0.5
 };
 
 // Non-persistent settings for when localStorage is absent/disabled

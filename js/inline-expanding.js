@@ -15,7 +15,7 @@
 $(document).ready(function(){
 	'use strict';
 
-	var DEFAULT_MAX = 1;  // default maximum image loads
+	var DEFAULT_MAX = 5;  // default maximum image loads
 	var inline_expand_post = function() {
 		var link = this.getElementsByTagName('a');
 
