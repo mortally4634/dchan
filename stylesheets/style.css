@@ -1410,8 +1410,7 @@ div.mix {
    All client-side and reversible; server render is unaffected. */
 
 /* General: Strip filenames - hide the poster-supplied original filename. */
-.strip-filenames .sfn-link,
-.strip-filenames .sfn-sep {
+.strip-filenames .filename-wrap {
   display: none;
 }
 

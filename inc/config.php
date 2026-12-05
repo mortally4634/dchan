@@ -932,6 +932,8 @@
 	$config['show_ratio'] = false;
 	// Display the file's original filename.
 	$config['show_filename'] = true;
+	// Hide original filenames from everyone below $config['mod']['view_filename']. Rebuild after changing.
+	$config['strip_filenames'] = true;
 
 	// WebM Settings
 	$config['webm'] = [
@@ -1834,6 +1836,8 @@
 	$config['mod']['edit_ban'] = &$config['mod']['ban'];
 	// Delete file (and keep post)
 	$config['mod']['deletefile'] = JANITOR;
+	// See original filenames when $config['strip_filenames'] is on
+	$config['mod']['view_filename'] = JANITOR;
 	// Delete all posts by IP
 	$config['mod']['deletebyip'] = MOD;
 	// Delete all posts by IP across all boards
