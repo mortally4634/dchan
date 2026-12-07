@@ -1919,6 +1919,30 @@
 	$config['mod']['vote_delete']          = MEDIATOR;
 	$config['mod']['vote_ban']             = MEDIATOR;
 	$config['mod']['approve_mod_requests'] = JANITOR;
+
+	// Imgboard: Pass system (inc/mod/pass.php, /pass.php, ?/passes).
+	//   manage_passes : approve/reject applications, revoke/restore passes, rename the
+	//                   pass and make pass-only boards (Admin+).
+	$config['mod']['manage_passes'] = ADMIN;
+	$config['pass'] = [
+		'enabled'               => true,
+		// Name used until an admin renames it on ?/passes.
+		'default_name'          => 'Pass',
+		// Pass holders' files skip Media Pending Approval (links still go through LPA).
+		'skip_file_approval'    => true,
+		// Pass holders' posts also skip Post Pending approval on boards that hold posts.
+		// Hidden-service (Tor/I2P) posts are held regardless.
+		'skip_ppa'              => false,
+		// Pass holders skip the captcha / Turnstile (never on hidden services).
+		'skip_captcha'          => true,
+		// Every flood filter's wait is multiplied by this for pass holders (0.25 = 4x faster).
+		'flood_multiplier'      => 0.25,
+		// How long a pass login lasts.
+		'session_days'          => 30,
+		// Abuse limits for the public pages.
+		'applications_per_hour' => 3,   // per IP
+		'max_login_fails'       => 10,  // per IP per 15 minutes
+	];
 	// List/manage users
 	$config['mod']['manageusers'] = MOD;
 	// Promote/demote users

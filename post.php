@@ -594,6 +594,10 @@ if (isset($_POST['delete'])) {
 	if (!openBoard($post['board']))
 		error($config['error']['noboard']);
 
+	// Imgboard: pass holder (inc/mod/pass.php)? Drives the pass perks below.
+	$pass_user = (!$dropped_post && function_exists('imgboard_pass_current')) ? imgboard_pass_current() : null;
+	$pass_skip_captcha = $pass_user && !empty($config['pass']['skip_captcha']) && !imgboard_is_hs();
+
 	if ((!isset($_POST['mod']) || !$_POST['mod']) && $config['board_locked']) {
 		error("Board is locked");
 	}
@@ -632,6 +636,14 @@ if (isset($_POST['delete'])) {
 			}
 		}
 
+		// Imgboard: pass-only boards only accept posts from pass holders and staff.
+		if (function_exists('imgboard_is_pass_board') && imgboard_is_pass_board($board['uri']) && !$pass_user) {
+			check_login($context, false);
+			if (!$mod) {
+				error('This board is for ' . utf8tohtml(imgboard_pass_name()) . ' users only.');
+			}
+		}
+
 		// example.com killswitch: while the site is down, only staff may post
 		// (JSID: only the owner, Root). Public posting is blocked.
 		if (function_exists('imgboard_killswitch_mode') && ($ks_mode = imgboard_killswitch_mode()) !== 'none') {
@@ -644,7 +656,8 @@ if (isset($_POST['delete'])) {
 
 		// Check for CAPTCHA right after opening the board so the "return" link is in there.
 		try {
-			$provider = $config['captcha']['provider'];
+			// Pass holders skip it (no provider = neither branch below runs).
+			$provider = $pass_skip_captcha ? false : $config['captcha']['provider'];
 			$new_thread_capt = $config['captcha']['native']['new_thread_capt'];
 			$dynamic = $config['captcha']['dynamic'];
 
@@ -699,7 +712,7 @@ if (isset($_POST['delete'])) {
 		// Imgboard: no-JS image captcha (see captcha.php). Required to start a
 		// NEW THREAD only (not for replies); mods (mod=1) are exempt, like
 		// Turnstile. The answer is matched case-insensitively; each image allows one guess.
-		if ((!empty($config['imgboard_captcha']) || imgboard_is_hs()) && $post['op'] && empty($_POST['mod'])) {
+		if ((!empty($config['imgboard_captcha']) || imgboard_is_hs()) && $post['op'] && empty($_POST['mod']) && !$pass_skip_captcha) {
 			$cid = isset($_COOKIE['imgboard_captcha_id']) ? (string)$_COOKIE['imgboard_captcha_id'] : '';
 			$ans = isset($_POST['captcha_text']) ? trim((string)$_POST['captcha_text']) : '';
 			$ok = false;
@@ -732,7 +745,7 @@ if (isset($_POST['delete'])) {
 
 		// Imgboard: Cloudflare Turnstile - required to start a NEW THREAD only
 		// (not for replies). Enabled when both Turnstile keys are configured.
-		if ($post['op'] && empty($_POST['mod'])
+		if ($post['op'] && empty($_POST['mod']) && !$pass_skip_captcha
 				&& function_exists('imgboard_turnstile_enabled') && imgboard_turnstile_enabled()) {
 			$tstoken = $_POST['cf-turnstile-response'] ?? '';
 			if ($tstoken === '' || !imgboard_turnstile_verify($tstoken, $_SERVER['REMOTE_ADDR'])) {
@@ -1160,6 +1173,11 @@ if (isset($_POST['delete'])) {
 	if (!hasPermission($config['mod']['bypass_filters'], $board['uri']) && !$dropped_post) {
 		require_once 'inc/filters.php';
 
+		// Pass holders post faster: shorter flood waits (also applies to the OCR re-check).
+		if ($pass_user) {
+			imgboard_pass_soften_filters();
+		}
+
 		do_filters($post);
 	}
 
@@ -1456,6 +1474,9 @@ if (isset($_POST['delete'])) {
 
 	$post['num_files'] = sizeof($post['files']);
 
+	// Pass holder: post() publishes their files without Media Pending Approval.
+	$post['pass'] = ($pass_user && !empty($config['pass']['skip_file_approval'])) ? (int)$pass_user['id'] : 0;
+
 	// example.com Post Pending approval: when enabled, hold a non-staff post for
 	// staff approval instead of publishing it. The uploaded files are already on
 	// disk; imgboard_ppa_hold() stashes the post, shows the poster an "awaiting
@@ -1463,7 +1484,8 @@ if (isset($_POST['delete'])) {
 	// Hidden-service (Tor/I2P) posts are ALWAYS held: the source is unbannable, so
 	// pre-moderation is the only way to keep illegal content from going public.
 	if (empty($post['mod']) && function_exists('imgboard_ppa_enabled')
-			&& (imgboard_ppa_enabled($board['uri']) || imgboard_is_hs())) {
+			&& ((imgboard_ppa_enabled($board['uri']) && !($pass_user && !empty($config['pass']['skip_ppa'])))
+				|| imgboard_is_hs())) {
 		imgboard_ppa_hold($board['uri'], $post);
 	}
 
@@ -1473,7 +1495,7 @@ if (isset($_POST['delete'])) {
 	// Imgboard: if this non-staff post entered the approval queue (a file -> MPA, or an
 	// external link -> LPA), notify staff (offline push; open tabs poll it themselves).
 	if (empty($post['mod']) && function_exists('imgboard_notify_pending')
-			&& (!empty($post['has_file'])
+			&& ((!empty($post['has_file']) && empty($post['pass']))
 				|| (function_exists('imgboard_post_has_link') && imgboard_post_has_link($post)))) {
 		imgboard_notify_pending($board['uri']);
 	}

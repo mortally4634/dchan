@@ -104,6 +104,8 @@ $config['mod']['steg'] = 5;
 $config['mod']['custom_pages']['/steg/(\%b)/([0-9A-Za-z][0-9A-Za-z._-]*)'] = 'steg';
 require_once __DIR__ . '/steg.php';
 require_once __DIR__ . '/staff-roles.php';
+// Pass system (poster accounts, pass-only boards): ?/passes, /pass.php.
+require_once __DIR__ . '/pass.php';
 $config['mod']['custom_pages']['/edit-rules'] = 'secure_POST edit_rules';
 $config['mod']['custom_pages']['/edit-news']  = 'secure_POST edit_news';
 $config['mod']['custom_pages']['/edit-tos']     = 'secure_POST edit_tos';
@@ -629,7 +631,8 @@ function imgboard_topbar_catalog(string $root, $mod = false): array {
 	$cat['sep']       = ['type' => 'sep', 'label' => '- group break -', 'html' => ''];
 
 	foreach (listBoards() as $b) {
-		if (function_exists('imgboard_is_staff_board') && imgboard_is_staff_board($b['uri'])) {
+		// Staff-only and pass-only boards never go in the public bar.
+		if (function_exists('imgboard_is_hidden_board') ? imgboard_is_hidden_board($b['uri']) : imgboard_is_staff_board($b['uri'])) {
 			continue;
 		}
 		$cat['board:' . $b['uri']] = [
@@ -1841,11 +1844,15 @@ function imgboard_is_staff_board(string $uri): bool {
 }
 
 // Boards a given viewer may see: everyone sees normal boards; only logged-in
-// staff see staff-only boards.
+// staff see staff-only boards; staff and pass holders see pass-only boards.
 function imgboard_visible_boards($mod): array {
 	$out = [];
 	foreach (listBoards() as $b) {
 		if (imgboard_is_staff_board($b['uri']) && !$mod) {
+			continue;
+		}
+		if (!$mod && function_exists('imgboard_is_pass_board') && imgboard_is_pass_board($b['uri'])
+				&& !imgboard_pass_current()) {
 			continue;
 		}
 		$out[] = $b;
@@ -2191,7 +2198,10 @@ function imgboard_flush_board_config(string $uri): void {
 
 // The options the new/edit board forms read. Display options are set on ?/boards only.
 function imgboard_board_options_get(string $uri): array {
-	return [ 'ppa' => imgboard_ppa_enabled($uri) ];
+	return [
+		'ppa'       => imgboard_ppa_enabled($uri),
+		'pass_only' => function_exists('imgboard_is_pass_board') && imgboard_is_pass_board($uri),
+	];
 }
 
 // Is this a country-flag board? Cached per request: it is asked once per post while pages render.
@@ -2222,6 +2232,15 @@ function imgboard_board_options_save(string $uri, array $post): void {
 		imgboard_setting_set('ppa_boards', implode(',', array_values(array_unique($list))));
 		if ($want !== $had) {
 			modLog('Turned Post Pending approval ' . ($want ? 'ON' : 'OFF') . ' for /' . $uri . '/', $uri);
+		}
+	}
+
+	// Pass-only board (manage_passes, Admin+).
+	if (isset($post['opt_pass_only_present']) && function_exists('imgboard_pass_board_set')
+			&& hasPermission($config['mod']['manage_passes'] ?? 30)) {
+		$want = isset($post['opt_pass_only']);
+		if (imgboard_pass_board_set($uri, $want)) {
+			modLog('Made /' . $uri . '/ ' . ($want ? 'pass-only' : 'public (no longer pass-only)'), $uri);
 		}
 	}
 }

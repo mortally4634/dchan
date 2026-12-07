@@ -507,6 +507,7 @@ function mod_edit_board(Context $ctx, $boardName) {
 
 			// Delete entire board directory
 			rrmdir($board['uri'] . '/');
+			if (function_exists('imgboard_pass_board_forget')) imgboard_pass_board_forget($board['uri']);
 		} else {
 			$query = prepare('UPDATE ``boards`` SET `title` = :title, `subtitle` = :subtitle WHERE `uri` = :uri');
 			$query->bindValue(':uri', $board['uri']);
@@ -620,7 +621,7 @@ function mod_new_board(Context $ctx) {
 		$config['file_mod_board'],
 		[
 			'new' => true,
-			'opts' => ['ppa' => false],
+			'opts' => ['ppa' => false, 'pass_only' => false],
 			'token' => make_secure_link_token('new-board')
 		],
 		$mod

@@ -446,7 +446,11 @@ function setupBoard($array) {
 			$config['hide_email'],
 			$config['country_flags']
 		);
-		$json = json_encode($api->translateBoards(listBoards()));
+		// Staff-only and pass-only boards stay out of the public board list.
+		$public = function_exists('imgboard_is_hidden_board')
+			? array_values(array_filter(listBoards(), fn($b) => !imgboard_is_hidden_board($b['uri'])))
+			: listBoards();
+		$json = json_encode($api->translateBoards($public));
 		$jsonFilename = 'boards.json';
 		file_write($jsonFilename, $json);
 	}
@@ -929,7 +933,8 @@ function post(array $post) {
 	// File Pending approval: a post that carries a file starts unapproved
 	// (0) so its attachment shows the placeholder until a mod approves it.
 	// Posts without files, and posts made by moderators, are approved (1).
-	$query->bindValue(':approved', (!empty($post['has_file']) && empty($post['mod'])) ? 0 : 1, PDO::PARAM_INT);
+	// Pass holders' files skip it too ($post['pass'], set by post.php; see inc/mod/pass.php).
+	$query->bindValue(':approved', (!empty($post['has_file']) && empty($post['mod']) && empty($post['pass'])) ? 0 : 1, PDO::PARAM_INT);
 
 	// Link Pending approval: a post that links, or names a site, anywhere a reader can see it
 	// (body, subject, name, email, embed, filenames; plain or obfuscated) is held.

@@ -172,7 +172,10 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			// Imgboard: pending blocked-word/link suggestion counts for the dashboard.
 			new Twig\TwigFunction('imgboard_blocklist_suggested_count', 'imgboard_blocklist_suggested_count'),
 			// Imgboard: numbered rules from rules.php, for the ban / propose-ban rule picker.
-			new Twig\TwigFunction('imgboard_rules_list', 'imgboard_rules_list')
+			new Twig\TwigFunction('imgboard_rules_list', 'imgboard_rules_list'),
+			// Imgboard: pass system (name + pending application count for the dashboard).
+			new Twig\TwigFunction('imgboard_pass_name', 'imgboard_pass_name'),
+			new Twig\TwigFunction('imgboard_pass_pending_count', 'imgboard_pass_pending_count')
 		);
 	}
 

@@ -80,6 +80,11 @@ Notes:
 - Reset the database by stopping the stack and deleting `./local-instances/<INSTANCE>/db`;
   `install.sql` re-seeds on the next boot.
 
+## Upgrading to 1.4.6 (pass system)
+
+Run `docker compose restart web` so nginx picks up the pass-only board gate in
+`docker/nginx/vichan.conf`. The pass tables create themselves on first use.
+
 ## Upgrading from before 1.2.0
 
 Run `docker compose up -d --build` (the new image adds `exiftool`), `docker compose restart web`,
@@ -167,6 +172,22 @@ New sensitive features should pick an explicit level in `inc/instance-config.php
   ban applies only to a plain match: the word as written or spelled letter by letter, or the
   blocked name as a whole name in a link.
 - **Mediator proposals**: Mediators propose a deletion or ban, Janitors+ approve or deny.
+
+### Pass
+A poster account, separate from staff accounts. Admins rename it on `?/passes` (default "Pass").
+- People apply at `/pass.php?apply` with a username, password, reason and optional email.
+  Admin+ approve or reject on `?/passes`, and can revoke a pass (with a reason the holder sees
+  when they try to log in, and they are logged out at once), restore it, or delete the record.
+- Logged in at `/pass.php`, a holder's files skip Media Pending Approval (links still go
+  through LPA), every flood wait is cut to a quarter, and the captcha/Turnstile is skipped.
+  Tor/I2P posts are still held and still need the captcha.
+- **Pass-only boards**: tick "Pass only" on the new/edit board form (Admin+). The board drops
+  out of the public bar, board list, search, overboard and recent posts; staff and holders see
+  it on the homepage and on `/pass.php`. nginx serves its pages and files only after
+  `passcheck.php` confirms a pass or staff login (it looks for a `.pass_only` file in the
+  board's folder, so no nginx edit is needed per board).
+- Settings: `$config['pass']` in `inc/config.php` (multiplier, captcha, PPA, session length,
+  application and login limits); permission `$config['mod']['manage_passes']` (Admin).
 
 ### Moderation and visibility
 - Tiered identifier visibility: Mediators see only a super-hashed IP token, Janitors an

@@ -1,0 +1,77 @@
+{# /pass.php - see pass.php at the web root. #}
+<style>
+	.pass-page { max-width: 560px; margin: 16px auto; }
+	.pass-page table { width: 100%; }
+	.pass-page th { text-align: right; width: 32%; vertical-align: top; padding-right: 6px; }
+	.pass-page input[type=text], .pass-page input[type=password], .pass-page input[type=email], .pass-page textarea { width: 95%; }
+	.pass-page textarea { height: 110px; }
+	.pass-page .pass-error { color: #c0392b; font-weight: bold; text-align: center; }
+	.pass-page ul.perks { margin: 6px 0 6px 18px; }
+</style>
+<div class="pass-page">
+
+	{% if error %}<p class="pass-error">{{ error|e }}</p>{% endif %}
+
+	{% if view == 'status' %}
+		<p style="text-align:center">You're logged in to your {{ pass_name|e }} as <strong>{{ pass.username|e }}</strong>.</p>
+		<fieldset>
+			<legend>What you get</legend>
+			<ul class="perks">
+				{% if perks.files %}<li>Your images and files show up straight away, no approval wait.</li>{% endif %}
+				{% if perks.ppa %}<li>Your posts skip the approval queue on boards that hold posts.</li>{% endif %}
+				{% if perks.flood %}<li>Shorter waits between posts.</li>{% endif %}
+				{% if perks.captcha %}<li>No captcha.</li>{% endif %}
+				<li>Access to {{ pass_name|e }}-only boards.</li>
+			</ul>
+		</fieldset>
+		<fieldset>
+			<legend>{{ pass_name|e }}-only boards</legend>
+			{% if boards %}
+				<ul class="perks">
+				{% for b in boards %}
+					<li><a href="{{ config.root }}{{ b.uri }}/">/{{ b.uri }}/ - {{ b.title|e }}</a></li>
+				{% endfor %}
+				</ul>
+			{% else %}
+				<p class="unimportant">None yet.</p>
+			{% endif %}
+		</fieldset>
+		<form method="post" action="{{ config.root }}pass.php" style="text-align:center">
+			<input type="hidden" name="action" value="logout">
+			<input type="hidden" name="token" value="{{ token }}">
+			<input type="submit" value="Log out">
+		</form>
+
+	{% elseif view == 'applied' %}
+		<p style="text-align:center">Application sent. An admin will look at it soon.</p>
+		<p style="text-align:center">Once it's approved, <a href="{{ config.root }}pass.php">log in here</a> with the username and password you picked.</p>
+
+	{% elseif view == 'apply' %}
+		<p style="text-align:center">Apply for a {{ pass_name|e }}. Pick the username and password you'll log in with; an admin reads your reason and decides.</p>
+		<form method="post" action="{{ config.root }}pass.php?apply">
+			<input type="hidden" name="action" value="apply">
+			<table>
+				<tr><th>Username</th><td><input type="text" name="username" value="{{ form.username|e }}" maxlength="32" pattern="[A-Za-z0-9_]{3,32}" required autocomplete="username"><br><span class="unimportant">3-32 letters, numbers or _</span></td></tr>
+				<tr><th>Password</th><td><input type="password" name="password" minlength="8" maxlength="200" required autocomplete="new-password"></td></tr>
+				<tr><th>Password again</th><td><input type="password" name="password2" minlength="8" maxlength="200" required autocomplete="new-password"></td></tr>
+				<tr><th>Reason</th><td><textarea name="reason" minlength="10" maxlength="2000" required placeholder="Why do you want one?">{{ form.reason|e }}</textarea></td></tr>
+				<tr><th>Email <span class="unimportant">(optional)</span></th><td><input type="email" name="email" value="{{ form.email|e }}" maxlength="254" autocomplete="email"><br><span class="unimportant">Only admins see it.</span></td></tr>
+				<tr><th></th><td><input type="submit" value="Apply"></td></tr>
+			</table>
+		</form>
+		<p style="text-align:center">Already have one? <a href="{{ config.root }}pass.php">Log in</a></p>
+
+	{% else %}
+		{% if next %}<p style="text-align:center">That board is for {{ pass_name|e }} users only. Log in to see it.</p>{% endif %}
+		<form method="post" action="{{ config.root }}pass.php">
+			<input type="hidden" name="action" value="login">
+			<input type="hidden" name="next" value="{{ next|e }}">
+			<table>
+				<tr><th>Username</th><td><input type="text" name="username" value="{{ form.username|e }}" maxlength="32" required autocomplete="username"></td></tr>
+				<tr><th>Password</th><td><input type="password" name="password" maxlength="200" required autocomplete="current-password"></td></tr>
+				<tr><th></th><td><input type="submit" value="Log in"></td></tr>
+			</table>
+		</form>
+		<p style="text-align:center">No {{ pass_name|e }}? <a href="{{ config.root }}pass.php?apply">Apply for one</a></p>
+	{% endif %}
+</div>

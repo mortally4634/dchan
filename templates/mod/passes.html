@@ -1,0 +1,106 @@
+{# ?/passes - pass applications and holders (inc/mod/pass.php, mod_passes). #}
+<style>
+	.pass-admin { max-width: 1000px; margin: 0 auto; }
+	.pass-admin table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+	.pass-admin th, .pass-admin td { text-align: left; vertical-align: top; padding: 4px 6px; border-bottom: 1px solid rgba(0,0,0,.15); }
+	.pass-admin .reason { white-space: pre-wrap; word-break: break-word; max-width: 420px; }
+	.pass-admin form.inline { display: inline; margin: 0; }
+	.pass-admin input[name=reason] { width: 180px; }
+</style>
+<div class="pass-admin">
+
+<fieldset>
+	<legend>Name</legend>
+	<form method="post" action="?/passes">
+		<input type="hidden" name="token" value="{{ token }}">
+		<input type="hidden" name="action" value="rename">
+		The pass is called
+		<input type="text" name="pass_name" value="{{ pass_name|e }}" maxlength="40" size="20">
+		<input type="submit" value="Rename">
+		<br><span class="unimportant">Shown on the apply/login page (<a href="{{ config.root }}pass.php">{{ config.root }}pass.php</a>), the board form and here.</span>
+	</form>
+	<p class="unimportant">
+		{{ pass_name|e }} holders' files skip media approval, they post faster and can use
+		{{ pass_name|e }}-only boards:
+		{% if pass_boards %}{% for b in pass_boards %}<a href="?/{{ b }}/index.html">/{{ b }}/</a> {% endfor %}{% else %}none yet{% endif %}.
+		Make one by ticking &ldquo;{{ pass_name|e }} only&rdquo; on the <a href="?/new-board">new board</a> or board edit form.
+	</p>
+</fieldset>
+
+<fieldset>
+	<legend>Applications waiting ({{ groups.pending|length }})</legend>
+	{% if groups.pending %}
+	<table>
+		<tr><th>#</th><th>Username</th><th>Reason</th><th>Email</th><th>Applied</th><th></th></tr>
+		{% for p in groups.pending %}
+		<tr>
+			<td>{{ p.id }}</td>
+			<td>{{ p.username|e }}</td>
+			<td class="reason">{{ p.reason|e }}</td>
+			<td>{% if p.email %}{{ p.email|e }}{% else %}<span class="unimportant">none</span>{% endif %}</td>
+			<td>{{ p.applied_at|date(config.post_date) }}{% if p.applied_ip and mod|hasPermission(config.mod.show_ip) %}<br><a href="?/IP/{{ p.applied_ip }}">{{ p.applied_ip }}</a>{% endif %}</td>
+			<td>
+				<form class="inline" method="post" action="?/passes"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="approve"><input type="hidden" name="id" value="{{ p.id }}"><input type="submit" value="Approve"></form>
+				<form class="inline" method="post" action="?/passes" onsubmit="return confirm('Reject this application?');"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="reject"><input type="hidden" name="id" value="{{ p.id }}"><input type="submit" value="Reject"></form>
+			</td>
+		</tr>
+		{% endfor %}
+	</table>
+	{% else %}
+	<p class="unimportant">No applications are waiting.</p>
+	{% endif %}
+</fieldset>
+
+<fieldset>
+	<legend>Active ({{ groups.active|length }})</legend>
+	{% if groups.active %}
+	<table>
+		<tr><th>#</th><th>Username</th><th>Email</th><th>Approved</th><th>Last login</th><th>Revoke</th></tr>
+		{% for p in groups.active %}
+		<tr>
+			<td>{{ p.id }}</td>
+			<td>{{ p.username|e }}</td>
+			<td>{% if p.email %}{{ p.email|e }}{% else %}<span class="unimportant">none</span>{% endif %}</td>
+			<td>{% if p.decided_at %}{{ p.decided_at|date(config.post_date) }}{% if p.decided_by %} by {{ p.decided_by|e }}{% endif %}{% endif %}</td>
+			<td>{% if p.last_login %}{{ p.last_login|date(config.post_date) }}{% if p.last_ip and mod|hasPermission(config.mod.show_ip) %}<br><a href="?/IP/{{ p.last_ip }}">{{ p.last_ip }}</a>{% endif %}{% else %}<span class="unimportant">never</span>{% endif %}</td>
+			<td>
+				<form class="inline" method="post" action="?/passes" onsubmit="return confirm('Revoke {{ p.username|e('js') }}\'s {{ pass_name|e('js') }}? They are logged out straight away.');">
+					<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="{{ p.id }}">
+					<input type="text" name="reason" placeholder="reason (shown to them)" maxlength="1000" required>
+					<input type="submit" value="Revoke">
+				</form>
+			</td>
+		</tr>
+		{% endfor %}
+	</table>
+	{% else %}
+	<p class="unimportant">Nobody has an active {{ pass_name|e }} yet.</p>
+	{% endif %}
+</fieldset>
+
+<fieldset>
+	<legend>Revoked ({{ groups.revoked|length }}) and rejected ({{ groups.rejected|length }})</legend>
+	{% set closed = groups.revoked|merge(groups.rejected) %}
+	{% if closed %}
+	<table>
+		<tr><th>#</th><th>Username</th><th>Status</th><th>Reason given</th><th>When</th><th></th></tr>
+		{% for p in closed %}
+		<tr>
+			<td>{{ p.id }}</td>
+			<td>{{ p.username|e }}</td>
+			<td>{{ p.status }}</td>
+			<td class="reason">{% if p.status == 'revoked' %}{{ p.revoke_reason|e }}{% else %}<span class="unimportant">Applied: {{ p.reason|e }}</span>{% endif %}</td>
+			<td>{% if p.decided_at %}{{ p.decided_at|date(config.post_date) }}{% if p.decided_by %} by {{ p.decided_by|e }}{% endif %}{% endif %}</td>
+			<td>
+				<form class="inline" method="post" action="?/passes"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="restore"><input type="hidden" name="id" value="{{ p.id }}"><input type="submit" value="Restore"></form>
+				<form class="inline" method="post" action="?/passes" onsubmit="return confirm('Delete this record for good? The username becomes free again.');"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{ p.id }}"><input type="submit" value="Delete"></form>
+			</td>
+		</tr>
+		{% endfor %}
+	</table>
+	{% else %}
+	<p class="unimportant">Nothing here.</p>
+	{% endif %}
+</fieldset>
+
+</div>

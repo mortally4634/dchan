@@ -119,6 +119,10 @@
 			<li>{% if bw_pending > 0 %}<strong>{% endif %}<a href="?/blocked-words" title="Suggested blocked words awaiting approval">Blocked words{% if bw_pending > 0 %} ({{ bw_pending }}){% endif %}</a>{% if bw_pending > 0 %}</strong>{% endif %}</li>
 			<li>{% if bl_pending > 0 %}<strong>{% endif %}<a href="?/blocked-links" title="Suggested blocked links awaiting approval">Blocked links{% if bl_pending > 0 %} ({{ bl_pending }}){% endif %}</a>{% if bl_pending > 0 %}</strong>{% endif %}</li>
 		{% endif %}
+		{% if mod|hasPermission(config.mod.manage_passes) %}
+			{% set pass_pending = imgboard_pass_pending_count() %}
+			<li>{% if pass_pending > 0 %}<strong>{% endif %}<a href="?/passes">Manage {{ imgboard_pass_name()|e }}{% if pass_pending > 0 %} ({{ pass_pending }} pending){% endif %}</a>{% if pass_pending > 0 %}</strong>{% endif %}</li>
+		{% endif %}
 		{% if mod|hasPermission(config.mod.view_banlist) %}
 			<li><a href="?/bans">{% trans 'Ban list' %}</a></li>
 		{% endif %}
