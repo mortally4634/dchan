@@ -176,7 +176,7 @@ New sensitive features should pick an explicit level in `inc/instance-config.php
 ### Pass
 A poster account, separate from staff accounts. Admins rename it on `?/passes` (default "Pass").
 - People apply at `/pass.php?apply` with a username, password, reason and optional email.
-  Admin+ approve or reject on `?/passes`, and can revoke a pass (with a reason the holder sees
+  Mod+ approve or reject on `?/passes`, and can revoke a pass (with a reason the holder sees
   when they try to log in, and they are logged out at once), restore it, or delete the record.
 - Logged in at `/pass.php`, a holder's files skip Media Pending Approval (links still go
   through LPA), every flood wait is cut to a quarter, and the captcha/Turnstile is skipped.
@@ -186,8 +186,12 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   it on the homepage and on `/pass.php`. nginx serves its pages and files only after
   `passcheck.php` confirms a pass or staff login (it looks for a `.pass_only` file in the
   board's folder, so no nginx edit is needed per board).
+- The top bar links to `/pass.php`; move or hide the link on `?/topbar`.
+- `?/passes` lists addresses blocked by the login and application limits, with a button to lift each.
+- The default privacy text covers pass data. If you have edited your privacy page, add it yourself
+  (`?/edit-privacy`).
 - Settings: `$config['pass']` in `inc/config.php` (multiplier, captcha, PPA, session length,
-  application and login limits); permission `$config['mod']['manage_passes']` (Admin).
+  application and login limits); permissions `$config['mod']['manage_passes']` (Mod) and `admin_passes` (Admin).
 
 ### Moderation and visibility
 - Tiered identifier visibility: Mediators see only a super-hashed IP token, Janitors an
@@ -261,7 +265,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.4.5 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.4.8 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.

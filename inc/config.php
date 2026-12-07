@@ -1921,9 +1921,10 @@
 	$config['mod']['approve_mod_requests'] = JANITOR;
 
 	// Imgboard: Pass system (inc/mod/pass.php, /pass.php, ?/passes).
-	//   manage_passes : approve/reject applications, revoke/restore passes, rename the
-	//                   pass and make pass-only boards (Admin+).
-	$config['mod']['manage_passes'] = ADMIN;
+	//   manage_passes : approve/reject applications, revoke/restore/delete passes, lift limits (Mod+).
+	//   admin_passes  : rename the pass and make pass-only boards (Admin+).
+	$config['mod']['manage_passes'] = MOD;
+	$config['mod']['admin_passes'] = ADMIN;
 	$config['pass'] = [
 		'enabled'               => true,
 		// Name used until an admin renames it on ?/passes.

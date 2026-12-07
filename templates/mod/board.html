@@ -37,7 +37,7 @@
 		</tr>
 		{% endif %}
 		{% endif %}
-		{% if mod|hasPermission(config.mod.manage_passes) %}
+		{% if mod|hasPermission(config.mod.admin_passes) %}
 		<tr>
 			<th>{{ imgboard_pass_name()|e }} only</th>
 			<td><input type="hidden" name="opt_pass_only_present" value="1"><label><input type="checkbox" name="opt_pass_only" value="1"{% if opts.pass_only %} checked{% endif %}> For {{ imgboard_pass_name()|e }} users only (hidden from everyone else; staff can always see it)</label></td>

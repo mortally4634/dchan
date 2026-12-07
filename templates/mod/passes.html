@@ -9,6 +9,7 @@
 </style>
 <div class="pass-admin">
 
+{% if mod|hasPermission(config.mod.admin_passes) %}
 <fieldset>
 	<legend>Name</legend>
 	<form method="post" action="?/passes">
@@ -17,7 +18,7 @@
 		The pass is called
 		<input type="text" name="pass_name" value="{{ pass_name|e }}" maxlength="40" size="20">
 		<input type="submit" value="Rename">
-		<br><span class="unimportant">Shown on the apply/login page (<a href="{{ config.root }}pass.php">{{ config.root }}pass.php</a>), the board form and here.</span>
+		<br><span class="unimportant">Shown in the top bar (move or hide it under <a href="?/topbar">Edit top bar</a>), on the apply/login page (<a href="{{ config.root }}pass.php">{{ config.root }}pass.php</a>), the board form and here.</span>
 	</form>
 	<p class="unimportant">
 		{{ pass_name|e }} holders' files skip media approval, they post faster and can use
@@ -26,6 +27,7 @@
 		Make one by ticking &ldquo;{{ pass_name|e }} only&rdquo; on the <a href="?/new-board">new board</a> or board edit form.
 	</p>
 </fieldset>
+{% endif %}
 
 <fieldset>
 	<legend>Applications waiting ({{ groups.pending|length }})</legend>
@@ -50,6 +52,30 @@
 	<p class="unimportant">No applications are waiting.</p>
 	{% endif %}
 </fieldset>
+
+{% if mod|hasPermission(config.mod.show_ip) %}
+<fieldset>
+	<legend>Blocked by rate limits ({{ blocked|length }})</legend>
+	{% if blocked %}
+	<table>
+		<tr><th>IP</th><th>Blocked from</th><th>Attempts</th><th>Lifts on its own</th><th></th></tr>
+		{% for l in blocked %}
+		<tr>
+			<td><a href="?/IP/{{ l.ip }}">{{ l.ip }}</a></td>
+			<td>{% if l.type == 'login' %}logging in{% else %}applying{% endif %}</td>
+			<td>{{ l.count }}</td>
+			<td>{{ l.until|date(config.post_date) }}</td>
+			<td>
+				<form class="inline" method="post" action="?/passes"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="unblock"><input type="hidden" name="type" value="{{ l.type }}"><input type="hidden" name="ip" value="{{ l.ip }}"><input type="submit" value="Lift"></form>
+			</td>
+		</tr>
+		{% endfor %}
+	</table>
+	{% else %}
+	<p class="unimportant">Nobody is blocked from logging in or applying.</p>
+	{% endif %}
+</fieldset>
+{% endif %}
 
 <fieldset>
 	<legend>Active ({{ groups.active|length }})</legend>

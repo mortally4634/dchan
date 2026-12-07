@@ -628,6 +628,10 @@ function imgboard_topbar_catalog(string $root, $mod = false): array {
 	$cat['bans']      = ['type' => 'nav', 'label' => 'bans',      'html' => '<a href="' . $bans_href . '">bans</a>'];
 	$cat['search']    = ['type' => 'nav', 'label' => 'search',    'html' => '<a href="' . $root . 'search.php">search</a>'];
 	$cat['overboard'] = ['type' => 'nav', 'label' => 'overboard', 'html' => '<a href="' . $overboard_href . '">overboard</a>'];
+	if (function_exists('imgboard_pass_name') && ($config['pass']['enabled'] ?? true)) {
+		$label = mb_strtolower(imgboard_pass_name());
+		$cat['pass'] = ['type' => 'nav', 'label' => $label, 'html' => '<a href="' . $root . 'pass.php">' . utf8tohtml($label) . '</a>'];
+	}
 	$cat['sep']       = ['type' => 'sep', 'label' => '- group break -', 'html' => ''];
 
 	foreach (listBoards() as $b) {
@@ -674,6 +678,11 @@ function imgboard_topbar_order(array $valid): array {
 		if (in_array($t, $valid, true) && !in_array($t, $final, true)) {
 			$final[] = $t;
 		}
+	}
+	// A layout saved before the pass link existed gets it with the nav links, not after the boards.
+	$after = array_search('overboard', $final, true);
+	if ($after !== false && in_array('pass', $valid, true) && !in_array('pass', $final, true)) {
+		array_splice($final, $after + 1, 0, 'pass');
 	}
 	// Append any catalog item the saved order didn't mention (e.g. a new board),
 	// but never auto-insert a group break the admin didn't place.
@@ -1565,14 +1574,15 @@ const IMGBOARD_DEFAULT_TOS = <<<'HTML'
 HTML;
 
 const IMGBOARD_DEFAULT_PRIVACY = <<<'HTML'
-<p class="unimportant">Last updated: November 2026</p>
-<p>This describes what example.com collects and who can see it. There are no accounts for ordinary users.</p>
+<p class="unimportant">Last updated: December 2026</p>
+<p>This describes what example.com collects and who can see it. You do not need an account to post. A pass is an optional account you can apply for.</p>
 <h4>What is collected</h4>
 <ul>
 	<li><b>What you post:</b> the text, name, files, file names and file hashes you submit, and the deletion password you choose.</li>
 	<li><b>Your IP address,</b> stored with each post and used to moderate and stop abuse.</li>
 	<li><b>Cookies:</b> a random ID that is stamped on your posts, a short-lived captcha cookie, and on the Tor and I2P mirrors a random cookie that stands in for an IP address. Staff use a login cookie.</li>
 	<li><b>Device information:</b> the technical headers your browser sends (such as its name, language and the page you came from), recorded when you post and when scripts report back. When scripts are enabled we also collect a detailed browser and device fingerprint: screen, graphics, fonts, audio, media devices, time zone, hardware, battery, network type, permission states, installed browser extensions and desktop apps we test for, timing of typing and mouse movement (never what you type), and network addresses your browser reveals over WebRTC, which can include your real address when you use a VPN or proxy. This is collected when you load pages, whether or not you post, and used to identify visitors who break the rules.</li>
+	<li><b>Pass accounts:</b> if you apply for one, the username you choose, your password (stored only as a hash), the reason you give, your email address if you add one, the IP address you applied from and the one you last logged in from, and when you applied and logged in. Logging in sets a cookie. IP addresses of failed logins are recorded to limit password guessing. Applications and accounts are kept until staff delete them.</li>
 </ul>
 <h4>Who can see it</h4>
 <p>Only staff. What a staff member can see depends on their rank: lower ranks see only scrambled identifiers; higher ranks see IP addresses and fingerprint details. Your IP address and device details are not shown to other users.</p>
@@ -2235,9 +2245,9 @@ function imgboard_board_options_save(string $uri, array $post): void {
 		}
 	}
 
-	// Pass-only board (manage_passes, Admin+).
+	// Pass-only board (admin_passes, Admin+).
 	if (isset($post['opt_pass_only_present']) && function_exists('imgboard_pass_board_set')
-			&& hasPermission($config['mod']['manage_passes'] ?? 30)) {
+			&& hasPermission($config['mod']['admin_passes'] ?? 30)) {
 		$want = isset($post['opt_pass_only']);
 		if (imgboard_pass_board_set($uri, $want)) {
 			modLog('Made /' . $uri . '/ ' . ($want ? 'pass-only' : 'public (no longer pass-only)'), $uri);

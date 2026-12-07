@@ -5,7 +5,7 @@
  *  -----------
  *  A "Pass" (the name is set by admins on ?/passes) is a poster account, separate from
  *  staff accounts. People apply on /pass.php with a username, password, a reason and an
- *  optional email; an Admin or higher approves or rejects the application on ?/passes,
+ *  optional email; a Mod or higher approves or rejects the application on ?/passes,
  *  and can revoke (with a reason) or restore a pass later.
  *
  *  While logged in to an active pass, a poster:
@@ -75,6 +75,12 @@ function imgboard_pass_tables(): void {
 		`time` int(10) unsigned NOT NULL,
 		KEY `ip_time` (`ip`, `time`)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4") or error(db_error());
+
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``pass_apply_lifts`` (
+		`ip` varchar(39) CHARACTER SET ascii NOT NULL,
+		`time` int(10) unsigned NOT NULL,
+		PRIMARY KEY (`ip`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4") or error(db_error());
 }
 
 /* ----------------------------------------------------------------------- *
@@ -87,8 +93,11 @@ function imgboard_pass_cfg(string $key, $default = null) {
 }
 
 // The admin-chosen name of the pass ("Pass", "Gold Account", ...).
-function imgboard_pass_name(): string {
+function imgboard_pass_name(?string $renamed = null): string {
 	static $name = null;
+	if ($renamed !== null) {
+		$name = $renamed;
+	}
 	if ($name === null) {
 		$name = imgboard_setting_get('pass_name', (string)imgboard_pass_cfg('default_name', 'Pass'));
 	}
@@ -151,6 +160,54 @@ function imgboard_pass_board_forget(string $uri): void {
 }
 
 /* ----------------------------------------------------------------------- *
+ *  Rate limits
+ * ----------------------------------------------------------------------- */
+
+const IMGBOARD_PASS_LOGIN_WINDOW = 15 * 60;
+const IMGBOARD_PASS_APPLY_WINDOW = 60 * 60;
+
+// IPs currently locked out of logging in or applying, with when each block ends.
+function imgboard_pass_blocked(): array {
+	$out = [];
+	$sources = [
+		'login' => ["SELECT `ip`, `time` AS `t` FROM ``pass_login_fails`` WHERE `time` > :since ORDER BY `time`",
+			IMGBOARD_PASS_LOGIN_WINDOW, (int)imgboard_pass_cfg('max_login_fails', 10)],
+		'apply' => ["SELECT p.`applied_ip` AS `ip`, p.`applied_at` AS `t` FROM ``passes`` p
+			LEFT JOIN ``pass_apply_lifts`` l ON l.`ip` = p.`applied_ip`
+			WHERE p.`applied_at` > :since AND (l.`time` IS NULL OR p.`applied_at` > l.`time`) ORDER BY p.`applied_at`",
+			IMGBOARD_PASS_APPLY_WINDOW, (int)imgboard_pass_cfg('applications_per_hour', 3)],
+	];
+	foreach ($sources as $type => [$sql, $window, $max]) {
+		$q = prepare($sql);
+		$q->bindValue(':since', time() - $window, PDO::PARAM_INT);
+		$q->execute() or error(db_error($q));
+		$hits = [];
+		foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+			$hits[(string)$r['ip']][] = (int)$r['t'];
+		}
+		foreach ($hits as $ip => $times) {
+			if ($ip !== '' && count($times) >= $max) {
+				$out[] = ['type' => $type, 'ip' => (string)$ip, 'count' => count($times),
+					'until' => $times[count($times) - $max] + $window];
+			}
+		}
+	}
+	return $out;
+}
+
+function imgboard_pass_unblock(string $type, string $ip): void {
+	if ($type === 'login') {
+		$q = prepare("DELETE FROM ``pass_login_fails`` WHERE `ip` = :ip");
+	} else {
+		// Applications are kept; the limit just stops counting the ones before now.
+		$q = prepare("REPLACE INTO ``pass_apply_lifts`` (`ip`, `time`) VALUES (:ip, :t)");
+		$q->bindValue(':t', time(), PDO::PARAM_INT);
+	}
+	$q->bindValue(':ip', $ip);
+	$q->execute() or error(db_error($q));
+}
+
+/* ----------------------------------------------------------------------- *
  *  Sessions
  * ----------------------------------------------------------------------- */
 
@@ -203,7 +260,7 @@ function imgboard_pass_cookie_clear(): void {
 function imgboard_pass_login(string $username, string $password): ?string {
 	imgboard_pass_tables();
 	$ip = $_SERVER['REMOTE_ADDR'];
-	$window = 15 * 60;
+	$window = IMGBOARD_PASS_LOGIN_WINDOW;
 
 	$q = prepare("SELECT COUNT(*) FROM ``pass_login_fails`` WHERE `ip` = :ip AND `time` > :t");
 	$q->bindValue(':ip', $ip);
@@ -310,9 +367,11 @@ function imgboard_pass_apply(string $username, string $password, string $passwor
 	}
 
 	$ip = $_SERVER['REMOTE_ADDR'];
-	$q = prepare("SELECT COUNT(*) FROM ``passes`` WHERE `applied_ip` = :ip AND `applied_at` > :t");
+	$q = prepare("SELECT COUNT(*) FROM ``passes`` WHERE `applied_ip` = :ip AND `applied_at` > :t
+		AND `applied_at` > COALESCE((SELECT `time` FROM ``pass_apply_lifts`` WHERE `ip` = :lip), 0)");
 	$q->bindValue(':ip', $ip);
-	$q->bindValue(':t', time() - 3600, PDO::PARAM_INT);
+	$q->bindValue(':lip', $ip);
+	$q->bindValue(':t', time() - IMGBOARD_PASS_APPLY_WINDOW, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	if ((int)$q->fetchColumn() >= (int)imgboard_pass_cfg('applications_per_hour', 3)) {
 		return 'Too many applications from your connection. Try again later.';
@@ -385,7 +444,7 @@ function imgboard_pass_soften_filters(): void {
 
 function mod_passes(Context $ctx) {
 	global $mod, $config;
-	if (!hasPermission($config['mod']['manage_passes'] ?? 30)) {
+	if (!hasPermission($config['mod']['manage_passes'] ?? 20)) {
 		error($config['error']['noaccess']);
 	}
 	imgboard_pass_tables();
@@ -397,12 +456,33 @@ function mod_passes(Context $ctx) {
 		$id = (int)($_POST['id'] ?? 0);
 
 		if ($action === 'rename') {
+			if (!hasPermission($config['mod']['admin_passes'])) {
+				error($config['error']['noaccess']);
+			}
 			$new = trim((string)($_POST['pass_name'] ?? ''));
 			if ($new === '' || mb_strlen($new) > 40) {
 				error('The name must be 1 to 40 characters.');
 			}
 			imgboard_setting_set('pass_name', $new);
 			modLog('Renamed the pass from "' . $hname . '" to "' . utf8tohtml($new) . '"');
+			// The top bar link carries the name and is baked into built pages.
+			if ($new !== $name && ($config['pass']['enabled'] ?? true)) {
+				imgboard_pass_name($new);
+				imgboard_topbar_rebuild_all();
+			}
+			header('Location: ?/passes', true, $config['redirect_http']);
+			return;
+		}
+
+		if ($action === 'unblock') {
+			$type = (string)($_POST['type'] ?? '');
+			$ip = (string)($_POST['ip'] ?? '');
+			if (!hasPermission($config['mod']['show_ip']) || !in_array($type, ['login', 'apply'], true)
+				|| !filter_var($ip, FILTER_VALIDATE_IP)) {
+				error($config['error']['noaccess']);
+			}
+			imgboard_pass_unblock($type, $ip);
+			modLog("Lifted the $hname " . ($type === 'login' ? 'login' : 'application') . ' limit for an address');
 			header('Location: ?/passes', true, $config['redirect_http']);
 			return;
 		}
@@ -483,6 +563,7 @@ function mod_passes(Context $ctx) {
 		'pass_name'   => $name,
 		'groups'      => $groups,
 		'pass_boards' => imgboard_pass_boards(),
+		'blocked'     => hasPermission($config['mod']['show_ip']) ? imgboard_pass_blocked() : [],
 		'token'       => make_secure_link_token('passes'),
 	], $mod);
 }

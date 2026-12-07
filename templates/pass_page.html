@@ -1,10 +1,15 @@
 {# /pass.php - see pass.php at the web root. #}
 <style>
-	.pass-page { max-width: 560px; margin: 16px auto; }
-	.pass-page table { width: 100%; }
-	.pass-page th { text-align: right; width: 32%; vertical-align: top; padding-right: 6px; }
-	.pass-page input[type=text], .pass-page input[type=password], .pass-page input[type=email], .pass-page textarea { width: 95%; }
-	.pass-page textarea { height: 110px; }
+	.pass-page { max-width: 480px; margin: 16px auto; padding: 0 8px; }
+	.pass-page form table { width: 100%; table-layout: fixed; border-spacing: 2px; }
+	.pass-page col.labels { width: 9em; }
+	.pass-page form table tr th { vertical-align: top; padding: 5px 6px; }
+	.pass-page form table tr td { vertical-align: top; }
+	.pass-page input[type=text], .pass-page input[type=password], .pass-page input[type=email], .pass-page textarea {
+		box-sizing: border-box; width: 100%; margin: 0; padding: 4px; border: 1px solid #a9a9a9; border-radius: 0; font: inherit;
+	}
+	.pass-page textarea { height: 110px; resize: vertical; display: block; }
+	.pass-page .hint { display: block; margin: 1px 0 3px; }
 	.pass-page .pass-error { color: #c0392b; font-weight: bold; text-align: center; }
 	.pass-page ul.perks { margin: 6px 0 6px 18px; }
 </style>
@@ -51,14 +56,16 @@
 		<form method="post" action="{{ config.root }}pass.php?apply">
 			<input type="hidden" name="action" value="apply">
 			<table>
-				<tr><th>Username</th><td><input type="text" name="username" value="{{ form.username|e }}" maxlength="32" pattern="[A-Za-z0-9_]{3,32}" required autocomplete="username"><br><span class="unimportant">3-32 letters, numbers or _</span></td></tr>
-				<tr><th>Password</th><td><input type="password" name="password" minlength="8" maxlength="200" required autocomplete="new-password"></td></tr>
+				<colgroup><col class="labels"><col></colgroup>
+				<tr><th>Username</th><td><input type="text" name="username" value="{{ form.username|e }}" maxlength="32" pattern="[A-Za-z0-9_]{3,32}" required autocomplete="username"><span class="unimportant hint">3-32 letters, numbers or _</span></td></tr>
+				<tr><th>Password</th><td><input type="password" name="password" minlength="8" maxlength="200" required autocomplete="new-password"><span class="unimportant hint">At least 8 characters</span></td></tr>
 				<tr><th>Password again</th><td><input type="password" name="password2" minlength="8" maxlength="200" required autocomplete="new-password"></td></tr>
 				<tr><th>Reason</th><td><textarea name="reason" minlength="10" maxlength="2000" required placeholder="Why do you want one?">{{ form.reason|e }}</textarea></td></tr>
-				<tr><th>Email <span class="unimportant">(optional)</span></th><td><input type="email" name="email" value="{{ form.email|e }}" maxlength="254" autocomplete="email"><br><span class="unimportant">Only admins see it.</span></td></tr>
-				<tr><th></th><td><input type="submit" value="Apply"></td></tr>
+				<tr><th>Email</th><td><input type="email" name="email" value="{{ form.email|e }}" maxlength="254" autocomplete="email"><span class="unimportant hint">Optional. Only admins see it.</span></td></tr>
+				<tr><td></td><td><input type="submit" value="Apply"></td></tr>
 			</table>
 		</form>
+		<p class="unimportant" style="text-align:center">What gets stored is described in the <a href="{{ config.root }}privacy.php">Privacy Policy</a>.</p>
 		<p style="text-align:center">Already have one? <a href="{{ config.root }}pass.php">Log in</a></p>
 
 	{% else %}
@@ -67,9 +74,10 @@
 			<input type="hidden" name="action" value="login">
 			<input type="hidden" name="next" value="{{ next|e }}">
 			<table>
+				<colgroup><col class="labels"><col></colgroup>
 				<tr><th>Username</th><td><input type="text" name="username" value="{{ form.username|e }}" maxlength="32" required autocomplete="username"></td></tr>
 				<tr><th>Password</th><td><input type="password" name="password" maxlength="200" required autocomplete="current-password"></td></tr>
-				<tr><th></th><td><input type="submit" value="Log in"></td></tr>
+				<tr><td></td><td><input type="submit" value="Log in"></td></tr>
 			</table>
 		</form>
 		<p style="text-align:center">No {{ pass_name|e }}? <a href="{{ config.root }}pass.php?apply">Apply for one</a></p>
