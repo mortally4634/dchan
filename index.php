@@ -24,10 +24,6 @@ if (imgboard_has_staff_cookie()) {
 // live page. shortcut: 30s staleness on the public homepage; fine for stats/news.
 if ($mod) {
 	echo imgboard_render_home($mod);
-} elseif (function_exists('imgboard_pass_current') && imgboard_pass_current()) {
-	// Pass holders see pass-only boards on the homepage, so never cache their copy
-	// (it would be served to everyone).
-	echo imgboard_render_home(false);
 } else {
 	$html = $config['cache']['enabled'] ? cache::get('imgboard_home_public') : false;
 	if (!$html) {

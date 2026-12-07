@@ -82,8 +82,7 @@ Notes:
 
 ## Upgrading to 1.4.6 (pass system)
 
-Run `docker compose restart web` so nginx picks up the pass-only board gate in
-`docker/nginx/vichan.conf`. The pass tables create themselves on first use.
+The pass tables create themselves on first use.
 
 ## Upgrading from before 1.2.0
 
@@ -181,11 +180,8 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 - Logged in at `/pass.php`, a holder's files skip Media Pending Approval (links still go
   through LPA), every flood wait is cut to a quarter, and the captcha/Turnstile is skipped.
   Tor/I2P posts are still held and still need the captcha.
-- **Pass-only boards**: tick "Pass only" on the new/edit board form (Admin+). The board drops
-  out of the public bar, board list, search, overboard and recent posts; staff and holders see
-  it on the homepage and on `/pass.php`. nginx serves its pages and files only after
-  `passcheck.php` confirms a pass or staff login (it looks for a `.pass_only` file in the
-  board's folder, so no nginx edit is needed per board).
+- **Pass-only boards**: tick "Pass only" on the new/edit board form (Admin+). Anyone can read
+  the board; only pass holders and staff can post on it.
 - The top bar links to `/pass.php`; move or hide the link on `?/topbar`.
 - `?/passes` lists addresses blocked by the login and application limits, with a button to lift each.
 - The default privacy text covers pass data. If you have edited your privacy page, add it yourself
@@ -265,7 +261,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.4.8 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.4.9 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.

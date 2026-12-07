@@ -63,8 +63,7 @@ function createBoardlist($mod=false) {
 		     . '<a href="' . $root . 'o/">overboard</a> ]';
 		$items = array();
 		foreach (listBoards() as $b) {
-			if (function_exists('imgboard_is_hidden_board') ? imgboard_is_hidden_board($b['uri'])
-					: (function_exists('imgboard_is_staff_board') && imgboard_is_staff_board($b['uri']))) {
+			if (function_exists('imgboard_is_staff_board') && imgboard_is_staff_board($b['uri'])) {
 				continue;
 			}
 			$items[] = '<a href="' . $root . $b['uri'] . '/">' . sprintf($config['board_abbreviation'], $b['uri']) . '</a>';

@@ -175,6 +175,7 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			new Twig\TwigFunction('imgboard_rules_list', 'imgboard_rules_list'),
 			// Imgboard: pass system (name + pending application count for the dashboard).
 			new Twig\TwigFunction('imgboard_pass_name', 'imgboard_pass_name'),
+			new Twig\TwigFunction('imgboard_is_pass_board', 'imgboard_is_pass_board'),
 			new Twig\TwigFunction('imgboard_pass_pending_count', 'imgboard_pass_pending_count')
 		);
 	}

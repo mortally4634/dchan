@@ -1,3 +1,4 @@
+{% if not mod and imgboard_is_pass_board(board.uri) %}<p style="text-align:center">Only {{ imgboard_pass_name()|e }} users can post here. <a href="{{ config.root }}pass.php">Log in</a></p>{% endif %}
 <form name="post" onsubmit="return doPost(this);" enctype="multipart/form-data" action="{{ config.post_url }}" method="post">
 {% if id %}<input type="hidden" name="thread" value="{{ id }}">{% endif %}
 <input type="hidden" name="board" value="{{ board.uri }}">

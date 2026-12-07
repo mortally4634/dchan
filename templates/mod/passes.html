@@ -21,7 +21,7 @@
 		<br><span class="unimportant">Shown in the top bar (move or hide it under <a href="?/topbar">Edit top bar</a>), on the apply/login page (<a href="{{ config.root }}pass.php">{{ config.root }}pass.php</a>), the board form and here.</span>
 	</form>
 	<p class="unimportant">
-		{{ pass_name|e }} holders' files skip media approval, they post faster and can use
+		{{ pass_name|e }} holders' files skip media approval, they post faster and can post on
 		{{ pass_name|e }}-only boards:
 		{% if pass_boards %}{% for b in pass_boards %}<a href="?/{{ b }}/index.html">/{{ b }}/</a> {% endfor %}{% else %}none yet{% endif %}.
 		Make one by ticking &ldquo;{{ pass_name|e }} only&rdquo; on the <a href="?/new-board">new board</a> or board edit form.

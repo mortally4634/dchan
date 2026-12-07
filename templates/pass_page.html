@@ -26,7 +26,7 @@
 				{% if perks.ppa %}<li>Your posts skip the approval queue on boards that hold posts.</li>{% endif %}
 				{% if perks.flood %}<li>Shorter waits between posts.</li>{% endif %}
 				{% if perks.captcha %}<li>No captcha.</li>{% endif %}
-				<li>Access to {{ pass_name|e }}-only boards.</li>
+				<li>Posting on {{ pass_name|e }}-only boards.</li>
 			</ul>
 		</fieldset>
 		<fieldset>
@@ -69,10 +69,8 @@
 		<p style="text-align:center">Already have one? <a href="{{ config.root }}pass.php">Log in</a></p>
 
 	{% else %}
-		{% if next %}<p style="text-align:center">That board is for {{ pass_name|e }} users only. Log in to see it.</p>{% endif %}
 		<form method="post" action="{{ config.root }}pass.php">
 			<input type="hidden" name="action" value="login">
-			<input type="hidden" name="next" value="{{ next|e }}">
 			<table>
 				<colgroup><col class="labels"><col></colgroup>
 				<tr><th>Username</th><td><input type="text" name="username" value="{{ form.username|e }}" maxlength="32" required autocomplete="username"></td></tr>

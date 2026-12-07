@@ -22,7 +22,7 @@
 				copy('templates/themes/recent/' . $settings['basecss'], $config['dir']['home'] . $settings['css']);
 			}*/
 			
-			$this->excluded = array_merge(explode(' ', $settings['exclude']), (function_exists('imgboard_hidden_board_uris') ? imgboard_hidden_board_uris() : ($config['imgboard_staff_boards'] ?? [])));
+			$this->excluded = array_merge(explode(' ', $settings['exclude']), $config['imgboard_staff_boards'] ?? []);
 			
 			if ($action == 'all' || $action == 'post' || $action == 'post-thread' || $action == 'post-delete')
 				file_write($config['dir']['home'] . $settings['xml'], $this->homepage($settings));

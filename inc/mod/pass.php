@@ -14,13 +14,10 @@
  *      $config['pass']['skip_ppa'] is on; hidden-service posts are always held),
  *    - posts faster: every flood filter's wait is multiplied by flood_multiplier,
  *    - skips the captcha / Turnstile (when skip_captcha is on; never on hidden services),
- *    - may view and post on pass-only boards.
+ *    - may post on pass-only boards.
  *
- *  Pass-only boards: ticked on the new/edit board form. The board is listed in the
- *  imgboard_settings row `pass_boards` and gets an empty `.pass_only` marker file in
- *  its directory. nginx checks for that file and sends every request for the board
- *  through passcheck.php (see docker/nginx/vichan.conf), so its static pages, JSON and
- *  uploads are only served to staff and logged-in pass holders.
+ *  Pass-only boards: ticked on the new/edit board form and listed in the imgboard_settings
+ *  row `pass_boards`. Anyone can read them; only pass holders and staff can post.
  *
  *  Settings live in $config['pass'] (inc/config.php). Loaded from inc/mod/pending.php.
  */
@@ -34,7 +31,6 @@ global $config;
 $config['mod']['custom_pages']['/passes'] = 'secure_POST passes';
 
 const IMGBOARD_PASS_COOKIE = 'imgboard_pass';
-const IMGBOARD_PASS_MARKER = '.pass_only';
 
 /* ----------------------------------------------------------------------- *
  *  Tables
@@ -121,33 +117,12 @@ function imgboard_is_pass_board(string $uri): bool {
 	return in_array($uri, imgboard_pass_boards(), true);
 }
 
-// Boards no static/public listing may show: staff-only and pass-only.
-function imgboard_hidden_board_uris(): array {
-	global $config;
-	return array_values(array_unique(array_merge($config['imgboard_staff_boards'] ?? [], imgboard_pass_boards())));
-}
-
-function imgboard_is_hidden_board(string $uri): bool {
-	return in_array($uri, imgboard_hidden_board_uris(), true);
-}
-
-// Turn pass-only on or off for a board: the settings list (for PHP) and the marker
-// file (for nginx). Returns true if it changed.
+// Turn pass-only posting on or off for a board. Returns true if it changed.
 function imgboard_pass_board_set(string $uri, bool $on): bool {
 	$list = imgboard_pass_boards();
 	$had = in_array($uri, $list, true);
 	$list = $on ? array_merge($list, [$uri]) : array_diff($list, [$uri]);
 	imgboard_setting_set('pass_boards', implode(',', array_values(array_unique($list))));
-
-	$marker = $uri . '/' . IMGBOARD_PASS_MARKER;
-	if ($on) {
-		if (is_dir($uri) && !file_exists($marker)) {
-			@file_put_contents($marker, "This board is pass-only. nginx gates it on this file.\n");
-		}
-	} elseif (file_exists($marker)) {
-		@unlink($marker);
-	}
-
 	imgboard_pass_boards(true);
 	return $had !== $on;
 }
@@ -241,8 +216,6 @@ function imgboard_pass_cookie_set(string $value, int $expires): void {
 		'path'     => '/',
 		'secure'   => imgboard_https(),
 		'httponly' => true,
-		// Lax, not Strict: a link into a pass-only board from another site must still
-		// carry the cookie, or nginx would bounce the holder to the login page.
 		'samesite' => 'Lax',
 	]);
 	$_COOKIE[IMGBOARD_PASS_COOKIE] = $value;

@@ -446,11 +446,7 @@ function setupBoard($array) {
 			$config['hide_email'],
 			$config['country_flags']
 		);
-		// Staff-only and pass-only boards stay out of the public board list.
-		$public = function_exists('imgboard_is_hidden_board')
-			? array_values(array_filter(listBoards(), fn($b) => !imgboard_is_hidden_board($b['uri'])))
-			: listBoards();
-		$json = json_encode($api->translateBoards($public));
+		$json = json_encode($api->translateBoards(listBoards()));
 		$jsonFilename = 'boards.json';
 		file_write($jsonFilename, $json);
 	}

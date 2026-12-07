@@ -5,7 +5,6 @@
  *    pass.php            status page when logged in, otherwise the login form
  *    pass.php?apply      application form (username, password, reason, optional email)
  *    POST action=login|logout|apply
- *  Also where nginx sends anyone who opens a pass-only board without a pass.
  */
 require_once 'inc/bootstrap.php';
 require_once 'inc/mod/auth.php';
@@ -36,11 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	if ($action === 'login') {
 		$error = imgboard_pass_login((string)($_POST['username'] ?? ''), (string)($_POST['password'] ?? ''));
 		if ($error === null) {
-			// Back to the pass-only board they were bounced from, if any (same-site paths only).
-			$next = (string)($_POST['next'] ?? '');
-			$to = (preg_match('#^/[A-Za-z0-9_$\-./]*$#', $next) && strpos($next, '//') === false)
-				? $next : $config['root'] . 'pass.php';
-			header('Location: ' . $to, true, 303);
+			header('Location: ' . $config['root'] . 'pass.php', true, 303);
 			exit;
 		}
 		$form['username'] = (string)($_POST['username'] ?? '');
@@ -76,9 +71,6 @@ if ($pass) {
 	}
 }
 
-// A request bounced here from a pass-only board (see docker/nginx/vichan.conf).
-$next = isset($_GET['next']) && is_string($_GET['next']) ? $_GET['next'] : '';
-
 echo Element('page.html', [
 	'config'              => $config,
 	'mod'                 => false,
@@ -95,7 +87,6 @@ echo Element('page.html', [
 		'boards'      => $boards,
 		'error'       => $error,
 		'form'        => $form,
-		'next'        => $next,
 		'token'       => $pass ? imgboard_pass_form_token() : '',
 		'perks'       => [
 			'files'   => !empty($config['pass']['skip_file_approval']),
