@@ -938,6 +938,10 @@ function imgboard_reject(string $board, $post, bool $hashban, bool $banlinks, bo
 	$row = $q->fetch(PDO::FETCH_ASSOC);
 	if ($row === false)
 		error($config['error']['invalidpost']);
+	// Rejecting deletes the post, so it must really be waiting in that queue; otherwise
+	// a Mediator could delete any post here, which only a proposal may do.
+	if ($is_link ? (int)$row['approved_link'] !== 0 : ((int)$row['approved'] !== 0 || (int)$row['num_files'] < 1))
+		error($config['error']['invalidpost']);
 
 	if ($hashban) {
 		$hashes = [];
@@ -1211,6 +1215,9 @@ function mod_modreq_deny(Context $ctx, $id) {
 	if ($req === null || $req['status'] !== 'pending') {
 		error('No such open request.');
 	}
+	if (!hasPermission($config['mod']['approve_mod_requests'], $req['board'])) {
+		error($config['error']['noaccess']);
+	}
 	imgboard_modreq_close($id, 'denied');
 	modLog("Denied a {$req['action']} proposal for post #{$req['post_id']} (proposed by {$req['requested_by']})", $req['board']);
 	header('Location: ?/mod-requests', true, $config['redirect_http']);
@@ -1297,11 +1304,11 @@ function mod_blocklist(Context $ctx, $type) {
 	// Suggest a single value (roles that may suggest but not edit the list).
 	if (!$can_edit && $can_suggest && isset($_POST['value']) && $_POST['value'] !== '') {
 		$q = prepare("INSERT INTO ``$table`` (`value`, `status`, `added_by`, `time`) VALUES (:v, 'suggested', :u, :t)");
-		$q->bindValue(':v', $_POST['value']);
+		$q->bindValue(':v', mb_substr((string)$_POST['value'], 0, 255));
 		$q->bindValue(':u', $mod['username']);
 		$q->bindValue(':t', time(), PDO::PARAM_INT);
 		$q->execute() or error(db_error($q));
-		modLog("Suggested a blocked " . rtrim($type, 's') . ": " . $_POST['value']);
+		modLog("Suggested a blocked " . rtrim($type, 's') . ": " . utf8tohtml((string)$_POST['value']));
 		cache_delete_blocklist($type);
 		header('Location: ?/blocked-' . $type, true, $config['redirect_http']);
 		return;
@@ -4035,6 +4042,8 @@ function mod_ppa_approve(Context $ctx, $id) {
 	$q->bindValue(':id', $id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	if ($row = $q->fetch(PDO::FETCH_ASSOC)) {
+		if (!hasPermission($config['mod']['ppa_approve'] ?? 10, $row['board']))
+			error($config['error']['noaccess']);
 		$post = json_decode($row['data'], true);
 		if (is_array($post)) {
 			imgboard_pending_commit($row['board'], $post);
@@ -4057,6 +4066,8 @@ function mod_ppa_reject(Context $ctx, $id) {
 	$q->bindValue(':id', $id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	if ($row = $q->fetch(PDO::FETCH_ASSOC)) {
+		if (!hasPermission($config['mod']['ppa_approve'] ?? 10, $row['board']))
+			error($config['error']['noaccess']);
 		// Delete the files that were already written to disk for the held post.
 		$post = json_decode($row['data'], true);
 		if (is_array($post) && !empty($post['files']) && is_array($post['files'])) {
@@ -4132,7 +4143,8 @@ function mod_notify_subscribe(Context $ctx) {
 	$ep = is_array($d) ? ($d['endpoint'] ?? '') : '';
 	$p  = is_array($d) ? ($d['keys']['p256dh'] ?? '') : '';
 	$a  = is_array($d) ? ($d['keys']['auth'] ?? '') : '';
-	if (!is_string($ep) || $ep === '' || !is_string($p) || $p === '' || !is_string($a) || $a === '') { echo '{"ok":0}'; return; }
+	// The server posts to this address later, so only a public https push-service URL is taken.
+	if (!is_string($ep) || strlen($ep) > 512 || !preg_match('~^https://[a-z0-9.-]+(?::\d+)?/~i', $ep) || !is_string($p) || $p === '' || !is_string($a) || $a === '') { echo '{"ok":0}'; return; }
 	imgboard_push_table();
 	$q = prepare("INSERT INTO ``imgboard_push_subs`` (`mod_id`,`endpoint`,`p256dh`,`auth`,`time`)
 		VALUES (:m,:e,:p,:a,:t)

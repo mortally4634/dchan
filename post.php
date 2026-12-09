@@ -975,7 +975,7 @@ if (isset($_POST['delete'])) {
 	$post['trip'] = $trip;
 	if (!$mod && $config['field_disable_name'] && $trip === '' && function_exists('imgboard_nameroll_pick')) {
 		$rolled = imgboard_nameroll_pick((string)$post['body'], $board['uri']);
-		if ($rolled !== null) $post['name'] = $rolled;
+		if ($rolled !== null) $post['name'] = htmlspecialchars($rolled, ENT_QUOTES);
 	}
 
 	$noko = false;
