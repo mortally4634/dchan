@@ -964,8 +964,10 @@ if (isset($_POST['delete'])) {
 	$may_trip = ((!$config['field_disable_name'] || in_array('trips', $thread_opts)) && ($mod || !$config['disable_tripcodes']))
 		|| ($mod && hasPermission($config['mod']['tripcode_box'], $board['uri']));
 	if ($may_trip && !empty($_POST['use_tripcode']) && is_string($_POST['tripcode'] ?? null) && $_POST['tripcode'] !== '') {
-		// "secret" gives !trip, "#secret" gives the secure !!trip
-		$trip = generate_tripcode('#' . $_POST['tripcode'])[1] ?? '';
+		// "#secret" gives the !trip, "##secret" gives the secure !!trip
+		if (!preg_match('/^##?[^#]/', $_POST['tripcode']))
+			error('The tripcode must start with # (normal) or ## (secure) followed by the password.');
+		$trip = generate_tripcode($_POST['tripcode'])[1] ?? '';
 	}
 
 	// example.com nameroll: on boards with no name field, a non-staff post gets a random name

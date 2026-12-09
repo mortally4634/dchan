@@ -236,7 +236,7 @@
 				{% if may_tripcode %}<div class="center">
 					<label for="use_tripcode">{% trans %}Tripcode{% endtrans %}</label><br>
 					<input title="{% trans %}Tripcode{% endtrans %}" type="checkbox" name="use_tripcode" id="use_tripcode" autocomplete="off" onchange="var t=this.form.elements['tripcode'];t.style.display=this.checked?'':'none';if(this.checked)t.focus();"><br>
-					<input type="password" name="tripcode" size="12" maxlength="64" autocomplete="new-password" aria-label="{% trans %}Tripcode{% endtrans %}" style="display:none">
+					<input type="password" name="tripcode" size="12" maxlength="64" autocomplete="new-password" aria-label="{% trans %}Tripcode{% endtrans %}" placeholder="#trip or ##secure" title="#password = normal tripcode, ##password = secure tripcode" style="display:none">
 				</div>{% endif %}
 				{% if may_hide_flag %}<div class="center">
 					<label for="no_country">{% trans %}Don't show my flag{% endtrans %}</label><br>
