@@ -908,7 +908,7 @@ function insertFloodPost(array $post) {
 
 function post(array $post) {
 	global $pdo, $board;
-	$query = prepare(sprintf("INSERT INTO ``posts_%s`` VALUES ( NULL, :thread, :subject, :email, :name, :trip, :capcode, :body, :body_nomarkup, :time, :time, :files, :num_files, :filehash, :password, :ip, :sticky, :locked, :cycle, 0, :embed, :slug, :approved, :approved_link, :cookie_id, :hwid, :is_vpn, :show_poster_id, :mod_id, :fp_hash)", $board['uri']));
+	$query = prepare(sprintf("INSERT INTO ``posts_%s`` VALUES ( NULL, :thread, :subject, :email, :name, :trip, :capcode, :body, :body_nomarkup, :time, :time, :files, :num_files, :filehash, :password, :ip, :sticky, :locked, :cycle, 0, :embed, :slug, :approved, :approved_link, :cookie_id, :hwid, :is_vpn, :show_poster_id, :mod_id, :fp_hash, :pass_id)", $board['uri']));
 
 	// Poster identification (shown next to the IP for mods): a persistent
 	// per-visitor cookie id, and a device fingerprint derived from headers.
@@ -924,6 +924,11 @@ function post(array $post) {
 		$query->bindValue(':mod_id', $post['mod_id'], PDO::PARAM_INT);
 	} else {
 		$query->bindValue(':mod_id', null, PDO::PARAM_NULL);
+	}
+	if (!empty($post['pass_id'])) {
+		$query->bindValue(':pass_id', $post['pass_id'], PDO::PARAM_INT);
+	} else {
+		$query->bindValue(':pass_id', null, PDO::PARAM_NULL);
 	}
 
 	// File Pending approval: a post that carries a file starts unapproved
@@ -2453,7 +2458,14 @@ function poster_id($ip, $thread) {
 		return $id;
 
 	// Confusing, hard to brute-force, but simple algorithm
-	return substr(sha1(sha1($ip . $config['secure_trip_salt'] . $thread) . $config['secure_trip_salt']), 0, $config['poster_id_length']);
+	$hash = sha1(sha1($ip . $config['secure_trip_salt'] . $thread) . $config['secure_trip_salt'], true);
+	return substr(str_replace(['+', '/', '='], '', base64_encode($hash)), 0, $config['poster_id_length']);
+}
+
+function poster_id_style($id) {
+	$color = substr(md5($id), 0, 6);
+	[$r, $g, $b] = sscanf($color, '%2x%2x%2x');
+	return 'background-color:#' . $color . ';color:' . ($r * 299 + $g * 587 + $b * 114 > 128000 ? '#000' : '#fff');
 }
 
 function generate_tripcode($name) {

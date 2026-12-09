@@ -40,6 +40,7 @@ $required = [
 	// positional, so a new column must be the final one on every board).
 	// Client browser fingerprint (js/imgboard-fp.js -> imgboard_fp cookie).
 	'fp_hash'        => "varchar(32) CHARACTER SET ascii DEFAULT NULL",
+	'pass_id'        => "int(10) unsigned DEFAULT NULL",
 ];
 foreach (listBoards() as $b) {
 	// A fresh database lists boards (install.sql) that have no posts table yet.

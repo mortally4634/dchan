@@ -1474,6 +1474,8 @@ if (isset($_POST['delete'])) {
 
 	$post['num_files'] = sizeof($post['files']);
 
+	$post['pass_id'] = $pass_user ? (int)$pass_user['id'] : null;
+
 	// Pass holder: post() publishes their files without Media Pending Approval.
 	$post['pass'] = ($pass_user && !empty($config['pass']['skip_file_approval'])) ? (int)$pass_user['id'] : 0;
 

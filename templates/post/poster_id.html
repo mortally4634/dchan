@@ -1,9 +1,5 @@
-{% if config.imgboard_sids %}
-	{# SIDs are shown beside the name (post/name.html). #}
-{% elseif config.poster_ids or post.show_poster_id %}
-	{% if post.thread %}
-		 <span class="poster_id">{{ post.ip|poster_id(post.thread) }}</span>
-	{% else %}
-		 <span class="poster_id">{{ post.ip|poster_id(post.id) }}</span>
-	{% endif %}
+{# Staff and pass IDs are shown beside the name (post/name.html). #}
+{% if not config.imgboard_sids and (config.poster_ids or post.show_poster_id) %}
+	{% set pid = post.ip|poster_id(post.thread ?: post.id) %}
+	 <span class="poster_id" style="{{ pid|poster_id_style }}">{{ pid }}</span>
 {% endif %}

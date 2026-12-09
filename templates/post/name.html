@@ -10,9 +10,9 @@
 {%- if post.email|length > 0 and (config.hide_sage!=true or post.email!='sage') and config.hide_email!=true -%}
 	</a>
 {%- endif -%}
-{# Staff ID, written against the name with no gap. Staff posts show the account id from Manage users. #}
+{# ID written against the name with no gap: the account id on staff boards, the pass number on pass-only boards. #}
 {%- if config.imgboard_sids -%}
-	<span class="poster_id sid" title="Staff ID">#{{ post.mod_id ?: post.ip|poster_id(board.uri) }}</span>
+	<span class="poster_id sid" title="{{ config.imgboard_pass_ids ? 'Pass ID' : 'Staff ID' }}">#{{ (config.imgboard_pass_ids ? post.pass_id : post.mod_id) ?: post.ip|poster_id(board.uri) }}</span>
 {%- endif %}
 {% if capcode %}
         {{ capcode.cap }}

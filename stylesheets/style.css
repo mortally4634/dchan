@@ -993,24 +993,6 @@ pre {
 	word-wrap: break-word;
 }
 
-.poster_id {
-	cursor: pointer;
-	display: inline-block;
-	-webkit-user-select: none;
-	-moz-user-select: none;
-	-ms-user-select: none;
-	-o-user-select: none;
-	user-select: none;
-}
-
-.poster_id:hover {
-	color: #800000 !important;
-}
-
-.poster_id::before {
-	content: " ID: ";
-}
-
 pre {
 	/* Better code tags */
 	max-width: inherit;
@@ -1572,14 +1554,12 @@ div.mix {
   display: inline-block;
   user-select: none;
 }
-.poster_id:hover {
-  color: #800000!important;
+.poster_id:not(.sid) {
+  padding: 0 4px;
+  border-radius: 4px;
 }
-.poster_id::before {
-  content: " ID: ";
-}
-.poster_id.sid::before {
-  content: none;
+.poster_id:not(.sid)::before {
+  content: "ID: ";
 }
 /* Staff ID: reads as part of the name, in the theme's text colour. */
 .poster_id.sid,

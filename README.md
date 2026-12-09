@@ -181,7 +181,8 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   through LPA), every flood wait is cut to a quarter, and the captcha/Turnstile is skipped.
   Tor/I2P posts are still held and still need the captcha.
 - **Pass-only boards**: tick "Pass only" on the new/edit board form (Admin+). Anyone can read
-  the board; only pass holders and staff can post on it.
+  the board; only pass holders and staff can post on it. Posts there show the poster's pass number
+  (`Anonymous#32`).
 - The top bar links to `/pass.php`; move or hide the link on `?/topbar`.
 - `?/passes` lists addresses blocked by the login and application limits, with a button to lift each.
 - The default privacy text covers pass data. If you have edited your privacy page, add it yourself
@@ -262,7 +263,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.5.2 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.5.3 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.

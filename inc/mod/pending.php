@@ -1380,6 +1380,7 @@ function mod_upgrade_db(Context $ctx) {
 		'mod_id'         => "int(11) DEFAULT NULL",
 		// Appended last to match posts.sql order (positional post INSERT).
 		'fp_hash'        => "varchar(32) CHARACTER SET ascii DEFAULT NULL",
+		'pass_id'        => "int(10) unsigned DEFAULT NULL",
 	];
 	$db = $config['db']['database'];
 	$report = [];
@@ -1840,6 +1841,10 @@ function imgboard_apply_board_overrides(): void {
 		if ($sids === '1') {
 			$config['imgboard_sids'] = true;
 			$config['poster_ids']  = true;
+		} elseif (function_exists('imgboard_is_pass_board') && imgboard_is_pass_board($uri)) {
+			$config['imgboard_sids'] = true;
+			$config['imgboard_pass_ids'] = true;
+			$config['poster_ids'] = true;
 		}
 	} catch (\Throwable $e) {
 		// DB not ready during an early config load - keep the global defaults.
@@ -2245,6 +2250,7 @@ function imgboard_board_options_save(string $uri, array $post): void {
 			&& hasPermission($config['mod']['admin_passes'] ?? 30)) {
 		$want = isset($post['opt_pass_only']);
 		if (imgboard_pass_board_set($uri, $want)) {
+			imgboard_flush_board_config($uri);
 			modLog('Turned pass-only posting ' . ($want ? 'ON' : 'OFF') . ' for /' . $uri . '/', $uri);
 		}
 	}
@@ -2253,7 +2259,8 @@ function imgboard_board_options_save(string $uri, array $post): void {
 // Rebuild a board's static pages so the post/reply forms reflect the new
 // name-field setting immediately.
 function imgboard_rebuild_board(string $uri): void {
-	global $config;
+	global $config, $board;
+	$board = null; // openBoard() would otherwise keep the settings loaded before the save
 	if (!openBoard($uri)) {
 		return;
 	}

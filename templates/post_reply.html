@@ -8,12 +8,13 @@
 	<label for="delete_{{ post.id }}">
 		{% include 'post/subject.html' %}
 		{% include 'post/name.html' %}
+		{% include 'post/poster_id.html' %}
 		{% include 'post/ip.html' %}
 		{% include 'post/flag.html' %}
 		{% include 'post/time.html' %}
 	</label>
 	{% apply spaceless %}
-	{% include 'post/poster_id.html' %}&nbsp;
+	&nbsp;
 	<a class="post_no" id="post_no_{{ post.id }}" onclick="highlightReply({{ post.id }})" href="{% if isnoko50 %}{{ post.link('', '50') }}{% else %}{{ post.link }}{% endif %}">No.</a>
 	<a class="post_no" onclick="citeReply({{ post.id }})" href="{% if isnoko50 %}{{ post.link('q', '50') }}{% else %}{{ post.link('q') }}{% endif %}">{{ post.id }}</a>
 	</p>

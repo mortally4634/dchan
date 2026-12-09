@@ -135,6 +135,7 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			new Twig\TwigFilter('flag_board', 'imgboard_flag_board'),
 			new Twig\TwigFilter('date', 'twig_date_filter'),
 			new Twig\TwigFilter('poster_id', 'poster_id'),
+			new Twig\TwigFilter('poster_id_style', 'poster_id_style'),
 			new Twig\TwigFilter('count', 'count'),
 			new Twig\TwigFilter('ago', 'Vichan\Functions\Format\ago'),
 			new Twig\TwigFilter('until', 'Vichan\Functions\Format\until'),

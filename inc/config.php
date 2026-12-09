@@ -1033,7 +1033,7 @@
 	// What an OP may turn on for their own thread: 'ids', 'flags', 'trips'. Set per board via ?/boards.
 	$config['thread_opts'] = [];
 	// Number of characters in the poster ID (maximum is 40).
-	$config['poster_id_length'] = 5;
+	$config['poster_id_length'] = 6;
 
 	// Show thread subject in page title.
 	$config['thread_subject_in_title'] = false;

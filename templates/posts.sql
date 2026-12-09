@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS ``posts_{{ board }}`` (
    `show_poster_id` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Poster opted to show a per-post Poster ID',
    `mod_id` int(11) DEFAULT NULL COMMENT 'Posting mod user id (used as the SID on staff boards)',
    `fp_hash` varchar(32) CHARACTER SET ascii DEFAULT NULL COMMENT 'Client browser fingerprint (imgboard_fp)',
+   `pass_id` int(10) unsigned DEFAULT NULL COMMENT 'Posting pass number (shown on pass-only boards)',
    UNIQUE KEY `id` (`id`),
    KEY `thread_id` (`thread`,`id`),
    KEY `filehash` (`filehash`(40)),
