@@ -191,7 +191,7 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 
 ### Moderation and visibility
 - Tiered identifier visibility: Mediators see only a super-hashed IP token, Janitors a
-  hashed IP, Mods the IP, Admins the full fingerprint breakdown. Staff from Janitor up get one `FP`
+  hashed IP, Mods the IP, Admins the full fingerprint breakdown. Staff from Janitor up get one
   hash per poster; clicking it lists that fingerprint's posts (plus bans, addresses and reports for Mods).
 - DTEG browser fingerprinting (`js/dteg/`: device and headless checks, WebRTC IP discovery, extension detection, input-cadence timing without keystroke content) with a trust score, an append-only history of every report and its request headers (also recorded for each post, with or without JavaScript), a per-visitor list and bulk export
   (Manager+ only), plus VPN/proxy detection (proxycheck.io) beside the IP.
@@ -262,7 +262,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.5.0 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.5.1 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.
