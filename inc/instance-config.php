@@ -48,9 +48,9 @@
 	// Tiered identifier visibility in the mod post view (templates/post/ip.html)
 	// and the ?/fp/ detail page. Linear permission model (type >= level):
 	//   fp_raw      (Admin, 30)    - full un-hashed fingerprint signal breakdown
-	//   show_ip     (Mod, 20)      - real IP + HWID + cookie + fp hash + ALT flag
-	//                                (set in config.php) plus a bare-bones ?/fp/ page
-	//   fp_hashed   (Janitor, 10)  - only an opaque hashed poster number
+	//   show_ip     (Mod, 20)      - real IP + fp tag + ALT flag (set in config.php);
+	//                                ?/fp/ adds addresses, cookies and sightings
+	//   fp_hashed   (Janitor, 10)  - hashed IP + fp tag; ?/fp/ shows posts only
 	//   fp_ip_token (Mediator, 5)  - only a super-hashed IP token, nothing else
 	$config['mod']['fp_raw']      = 30; // Admin
 	$config['mod']['fp_hashed']   = 10; // Janitor
@@ -154,8 +154,7 @@
 	$config['mod']['custom_pages']['/blocked-(words|links)/approve/(\d+)'] = 'secure blocklist_approve';
 	$config['mod']['custom_pages']['/blocked-(words|links)/delete/(\d+)']  = 'secure blocklist_delete';
 
-	// Browser-fingerprint detail: full un-hashed signal breakdown, trust score,
-	// detected spoof tells, and every sighting (IP / cookie / hwid) for a hash.
+	// Fingerprint activity page: everything on record for one fp, limited by rank.
 	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})']                 = 'imgboard_fp_view';
 
 	// User fingerprint data: every visitor (posters + lurkers) with their
@@ -235,7 +234,7 @@
 	// a blank vichan version before/without install. Pin the upstream vichan
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.2';
-	$config['imgboard_dchan_version']     = '1.4.9';
+	$config['imgboard_dchan_version']     = '1.5.0';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

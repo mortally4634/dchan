@@ -3197,17 +3197,6 @@ function mod_imgboard_viewas(Context $ctx, $to) {
 	header('Location: ?/dashboard', true, $config['redirect_http']);
 }
 
-// Janitor-tier poster number: a salted, non-reversible number derived from the
-// best identifier available (fingerprint, else cookie, else IP). Lets janitors
-// tell posters apart without exposing the fingerprint, cookie or IP itself.
-function imgboard_fp_jannie($value): string {
-	global $config;
-	$value = (string)$value;
-	if ($value === '') return '--------';
-	$h = sha1(($config['cookies']['salt'] ?? '') . '|jannie|' . $value);
-	return sprintf('%08u', hexdec(substr($h, 0, 7)) % 100000000);
-}
-
 // Mediator-tier super-hashed IP: a double, heavily salted hash of the IP, so a
 // mediator can recognise the same source across posts without seeing the
 // address. Deliberately distinct from every other identifier token.
@@ -3244,19 +3233,184 @@ function imgboard_fp_alt($hash) {
 	return $cache[$hash] = $res;
 }
 
+// The one identifier staff see for a poster: the device fingerprint, else the one this
+// cookie has been seen with, else the cookie. HWID is a header hash shared by every
+// identical browser, so it never links anyone.
+function imgboard_fp_key($fp_hash, $cookie_id = null): string {
+	static $cache = [];
+	list($cookie, $device) = imgboard_visitor_ids(['imgboard_uid' => $cookie_id, 'imgboard_fp' => $fp_hash]);
+	if ($device !== '' || $cookie === '') return $device;
+	if (isset($cache[$cookie])) return $cache[$cookie];
+
+	foreach (['SELECT `stable_hash` FROM ``imgboard_fp`` WHERE `cookie_id` = :c ORDER BY `last_seen` DESC LIMIT 1',
+		"SELECT `stable_hash` FROM ``imgboard_fp_log`` WHERE `cookie_id` = :c AND `stable_hash` <> '' ORDER BY `id` DESC LIMIT 1"] as $sql) {
+		try {
+			$q = prepare($sql);
+			$q->bindValue(':c', $cookie);
+			if ($q->execute() && ($hash = (string)$q->fetchColumn()) !== '') return $cache[$cookie] = $hash;
+		} catch (\Throwable $e) { /* table may not exist yet */ }
+	}
+	return $cache[$cookie] = $cookie;
+}
+
+// Short salted form of the key, shown on posts and the activity page.
+function imgboard_fp_tag($key): string {
+	global $config;
+	return substr(sha1(($config['cookies']['salt'] ?? '') . '|fp|' . $key), 0, 10);
+}
+
+// Cookie ids that belong to a key (the key itself covers visitors with no fingerprint).
+function imgboard_fp_cookies(string $key): array {
+	$cookies = [$key => true];
+	foreach (['``imgboard_fp``', '``imgboard_fp_log``'] as $table) {
+		try {
+			$q = prepare("SELECT DISTINCT `cookie_id` FROM $table WHERE (`stable_hash` = :h OR `fp_hash` = :h) AND `cookie_id` <> '' LIMIT 50");
+			$q->bindValue(':h', $key);
+			if ($q->execute()) {
+				foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $c) $cookies[$c] = true;
+			}
+		} catch (\Throwable $e) { /* table may not exist yet */ }
+	}
+	return array_map('strval', array_keys($cookies));
+}
+
+// Everything on record for a key that the current staff member may see, newest first.
+function imgboard_fp_activity(string $key): array {
+	global $config, $pdo;
+
+	$quoted = fn(array $values) => implode(',', array_map([$pdo, 'quote'], $values));
+	$cookies = imgboard_fp_cookies($key);
+	$mine = '(`fp_hash` = ' . $pdo->quote($key) . ' OR `cookie_id` IN (' . $quoted($cookies) . '))';
+	$mine_log = '(`stable_hash` = ' . $pdo->quote($key) . ' OR ' . substr($mine, 1);
+	$rows = function (string $sql): array {
+		try {
+			$q = query($sql);
+			return $q ? $q->fetchAll(PDO::FETCH_ASSOC) : [];
+		} catch (\Throwable $e) {
+			return [];
+		}
+	};
+
+	$events = []; $ips = []; $unclaimed = []; $oldest = [];
+	$counts = ['posts' => 0, 'removed' => 0, 'held' => 0, 'reports' => 0, 'bans' => 0, 'active_bans' => 0];
+	$add = function (string $type, $time, string $board, $ip, string $text, string $url = '') use (&$events, $config) {
+		$show = $ip && hasPermission($config['mod']['show_ip'], $board !== '' ? $board : null);
+		$events[] = ['type' => $type, 'time' => (int)$time, 'board' => $board, 'ip' => $show ? $ip : '',
+			'text' => mb_strimwidth(trim($text), 0, 200, '...'), 'url' => $url];
+	};
+
+	$boards = [];
+	foreach (listBoards() as $b) {
+		$uri = $b['uri'];
+		if (!hasPermission($config['mod']['fp_hashed'], $uri)) continue;
+		$boards[$uri] = true;
+		$posts = $rows(sprintf("SELECT `id`, `thread`, `subject`, `body_nomarkup`, `time`, `ip`, `num_files` FROM ``posts_%s`` WHERE %s ORDER BY `time` DESC LIMIT 200", $uri, $mine));
+		foreach ($posts as $p) {
+			$counts['posts']++;
+			if ($p['ip']) $ips[$p['ip']] = true;
+			$unclaimed[$uri][] = (int)$p['time'];
+			$text = trim($p['subject'] . ' ' . $p['body_nomarkup']);
+			if ($p['num_files']) $text = '[' . $p['num_files'] . ' file(s)] ' . $text;
+			$add($p['thread'] ? 'Reply' : 'Thread', $p['time'], $uri, $p['ip'], $text,
+				'?/' . sprintf($config['board_path'], $uri) . $config['dir']['res']
+				. sprintf($config['file_page'], $p['thread'] ?: $p['id']) . '#' . $p['id']);
+		}
+		if (count($posts) === 200) $oldest[$uri] = (int)end($posts)['time'];
+	}
+
+	foreach ($rows("SELECT `board`, `subject`, `body_preview`, `time`, `ip` FROM ``imgboard_pending_posts`` WHERE $mine ORDER BY `time` DESC LIMIT 100") as $p) {
+		$unclaimed[$p['board']][] = (int)$p['time'];
+		if (!hasPermission($config['mod']['ppa_approve'] ?? 10, $p['board'])) continue;
+		$counts['held']++;
+		if ($p['ip']) $ips[$p['ip']] = true;
+		$add('Held', $p['time'], $p['board'], $p['ip'], $p['subject'] . ' ' . $p['body_preview'], '?/pending-posts');
+	}
+
+	// The history keeps every submission, so one with no post left was deleted, pruned or refused.
+	foreach ($rows("SELECT `time`, `ip`, `board` FROM ``imgboard_fp_log`` WHERE `source` = 'post' AND $mine_log ORDER BY `id` DESC LIMIT 500") as $l) {
+		$uri = $l['board']; $time = (int)$l['time'];
+		if (!isset($boards[$uri])) continue;
+		if ($l['ip']) $ips[$l['ip']] = true;
+		foreach ($unclaimed[$uri] ?? [] as $i => $posted) {
+			// the history row is written after file processing, so it can trail the post time
+			if ($time - $posted >= -2 && $time - $posted <= 120) {
+				unset($unclaimed[$uri][$i]);
+				continue 2;
+			}
+		}
+		if (isset($oldest[$uri]) && $time < $oldest[$uri]) continue;
+		$counts['removed']++;
+		$add('Gone', $time, $uri, $l['ip'], 'Submitted, but not on the board (deleted, pruned or refused).');
+	}
+
+	$visits = $rows("SELECT COUNT(*) AS `n`, MIN(`time`) AS `first`, MAX(`time`) AS `last` FROM ``imgboard_fp_log`` WHERE `source` = 'fp' AND $mine_log")[0] ?? ['n' => 0, 'first' => null, 'last' => null];
+
+	foreach ($rows("SELECT DISTINCT `ip` FROM ``imgboard_fp`` WHERE `stable_hash` = " . $pdo->quote($key) . " LIMIT 100") as $r) {
+		if ($r['ip']) $ips[$r['ip']] = true;
+	}
+	$ips = array_slice(array_map('strval', array_keys($ips)), 0, 100);
+
+	if ($ips && hasPermission($config['mod']['show_ip'])) {
+		foreach ($rows('SELECT `time`, `ip`, `board`, `post`, `reason` FROM ``reports`` WHERE `ip` IN (' . $quoted($ips) . ') ORDER BY `time` DESC LIMIT 100') as $r) {
+			if (!hasPermission($config['mod']['show_ip'], $r['board'])) continue;
+			$counts['reports']++;
+			$add('Report', $r['time'], (string)$r['board'], $r['ip'], 'Reported post No.' . $r['post'] . ': ' . $r['reason']);
+		}
+	}
+
+	if (hasPermission($config['mod']['view_banlist'])) {
+		// bound, not quoted: query() drops SQL holding raw address bytes
+		$where = ['`id` IN (SELECT `ban_id` FROM ``imgboard_fp_ban_ids`` WHERE `cookie_id` IN (' . $quoted($cookies) . '))'];
+		$bins = array_values(array_filter(array_map(fn($ip) => @inet_pton($ip), $ips)));
+		foreach ($bins as $i => $bin) {
+			$where[] = "`ipstart` = :a$i OR (`ipstart` <= :b$i AND `ipend` >= :c$i)";
+		}
+		$q = prepare('SELECT `created`, `expires`, `board`, `reason` FROM ``bans`` WHERE ' . implode(' OR ', $where) . ' ORDER BY `created` DESC LIMIT 100');
+		foreach ($bins as $i => $bin) {
+			foreach (['a', 'b', 'c'] as $name) $q->bindValue(":$name$i", $bin, PDO::PARAM_LOB);
+		}
+		$q->execute() or error(db_error($q));
+		foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $b) {
+			$active = $b['expires'] === null || $b['expires'] > time();
+			$counts['bans']++;
+			if ($active) $counts['active_bans']++;
+			$until = $b['expires'] === null ? 'permanent' : ($active ? 'until ' : 'expired ') . date('Y-m-d H:i', (int)$b['expires']);
+			$add('Ban', $b['created'], (string)$b['board'], '', '(' . $until . ') ' . $b['reason']);
+		}
+	}
+
+	usort($events, fn($a, $b) => $b['time'] <=> $a['time']);
+	$times = array_filter(array_merge(array_column($events, 'time'), [(int)$visits['first'], (int)$visits['last']]));
+
+	return [
+		'events'  => array_slice($events, 0, 300),
+		'total'   => count($events),
+		'counts'  => $counts,
+		'visits'  => (int)$visits['n'],
+		'ips'     => $ips,
+		'cookies' => array_values(array_diff($cookies, [$key])),
+		'first'   => $times ? min($times) : 0,
+		'last'    => $times ? max($times) : 0,
+	];
+}
+
 function mod_imgboard_fp_view(Context $ctx, $hash) {
 	global $mod;
 	$config = $ctx->get('config');
-	if (!hasPermission($config['mod']['show_ip']))
+	if (!hasPermission($config['mod']['fp_hashed']))
 		error($config['error']['noaccess']);
 
 	$hash = preg_replace('/[^a-f0-9]/', '', (string)$hash);
 	if ($hash === '') error('Invalid fingerprint.');
 
-	// Admin-only: the stored history with every payload and header, as JSON. Also works for a
-	// cookie id, so a visitor without JavaScript (no fingerprint) can still be looked up.
-	if (($_GET['format'] ?? '') === 'json') {
-		if (!hasPermission($config['mod']['fp_raw']))
+	// Below show_ip: posts only, no addresses or device data.
+	$can_ip = hasPermission($config['mod']['show_ip']);
+	$can_raw = hasPermission($config['mod']['fp_raw']);
+	$format = $_GET['format'] ?? '';
+
+	// Admin-only: the stored history with every payload and header, as JSON.
+	if ($format === 'json') {
+		if (!$can_raw)
 			error($config['error']['noaccess']);
 		// shortcut: newest 500 records per download; everything stays in imgboard_fp_log.
 		$history = imgboard_fp_history($hash, 500);
@@ -3273,120 +3427,21 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		return;
 	}
 
-	// Every sighting that matches this hash (as either the full or stable hash).
-	$q = prepare("SELECT * FROM ``imgboard_fp``
-		WHERE `stable_hash` = :h OR `fp_hash` = :h
-		ORDER BY `last_seen` DESC");
-	$q->bindValue(':h', $hash);
-	$q->execute() or error(db_error($q));
-	$rows = $q->fetchAll(PDO::FETCH_ASSOC);
+	// A visitor without JavaScript has activity but no device rows, even no table yet.
+	$rows = [];
+	try {
+		$q = prepare("SELECT * FROM ``imgboard_fp`` WHERE `stable_hash` = :h OR `fp_hash` = :h ORDER BY `last_seen` DESC");
+		$q->bindValue(':h', $hash);
+		if ($q->execute()) $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+	} catch (\Throwable $e) { /* table not created yet */ }
+	$latest = $rows[0] ?? null;
 
-	if (!$rows) {
-		echo mod_page('Fingerprint ' . $hash, 'mod/imgboard_fp.html', [
-			'hash' => $hash, 'found' => false,
-		], $mod);
-		return;
-	}
-
-	$latest = $rows[0];
-
-	// Distinct identifiers seen with this fingerprint - the bridge back to past
-	// posts: each cookie id / hwid links to a post search.
-	$cookie_ids = []; $hwids = []; $ips = [];
-	foreach ($rows as $r) {
-		if (!empty($r['cookie_id'])) $cookie_ids[$r['cookie_id']] = true;
-		if (!empty($r['hwid']))      $hwids[$r['hwid']] = true;
-		if (!empty($r['ip']))        $ips[$r['ip']] = true;
-	}
-
-	// The full un-hashed signal breakdown is Admin-only. Mods get the
-	// bare-bones view (trust, spoof tells, sightings, alt) without raw signals.
-	$can_raw = hasPermission($config['mod']['fp_raw']);
-	$components = json_decode($latest['components'] ?? '', true);
-	if (!is_array($components)) $components = [];
-
-	$groups = [];
-	if ($can_raw) {
-		foreach ($components as $group => $vals) {
-			$items = [];
-			if (is_array($vals)) {
-				foreach ($vals as $k => $v) {
-					$items[] = ['key' => (string)$k, 'value' => imgboard_fp_flatten($v)];
-				}
-			} else {
-				$items[] = ['key' => '', 'value' => imgboard_fp_flatten($vals)];
-			}
-			$groups[] = ['name' => imgboard_fp_group_label((string)$group), 'code' => (string)$group, 'items' => $items];
-		}
-	}
-
-	$lies = json_decode($latest['lies'] ?? '', true);
-	if (!is_array($lies)) $lies = [];
-
-	// Alt / ban-evasion verdict: one device across several cookies or IPs.
-	$alt = (count($cookie_ids) > 1 || count($ips) > 1);
-
-	// First/last seen across every sighting.
-	$first_seen = $latest['first_seen']; $last_seen = $latest['last_seen'];
-	foreach ($rows as $r) {
-		$first_seen = min($first_seen, $r['first_seen']);
-		$last_seen  = max($last_seen, $r['last_seen']);
-	}
-
-	// Summary digest: the headline features only, limited to what the viewer's
-	// role may see. Mods get the moderation highlights; Admins additionally get
-	// the standout raw signals (device/GPU/screen/etc). Toggle via &view=summary.
-	$summary = (isset($_GET['view']) && $_GET['view'] === 'summary');
-	$highlights = [
-		['label' => 'Trust',       'value' => ($latest['trust'] === null ? '?' : $latest['trust'] . '/100')],
-		['label' => 'Alt / evasion', 'value' => $alt ? ('YES - ' . count($cookie_ids) . ' cookies, ' . count($ips) . ' IPs') : 'no'],
-		['label' => 'Spoof tells', 'value' => count($lies) ? (count($lies) . ' (' . implode(', ', array_slice($lies, 0, 4)) . ')') : 'none'],
-		['label' => 'Sightings',   'value' => count($rows) . ' (' . count($cookie_ids) . ' cookies, ' . count($hwids) . ' hwids, ' . count($ips) . ' IPs)'],
-		['label' => 'First seen',  'value' => date('Y-m-d H:i', (int)$first_seen)],
-		['label' => 'Last seen',   'value' => date('Y-m-d H:i', (int)$last_seen)],
-	];
-	if ($can_raw) {
-		$g = function (string $grp, string $key, $d = '') use ($components) {
-			return (isset($components[$grp]) && is_array($components[$grp]) && isset($components[$grp][$key]))
-				? imgboard_fp_flatten($components[$grp][$key]) : $d;
-		};
-		$screen = trim($g('screen', 'width') . ' x ' . $g('screen', 'height') . ' @ ' . $g('screen', 'devicePixelRatio') . 'x', ' x@');
-		$raw_hl = [
-			['label' => 'Platform',    'value' => trim($g('nav', 'platform') . '  ' . $g('uaData', 'platform'))],
-			['label' => 'User agent',  'value' => $g('nav', 'userAgent')],
-			['label' => 'GPU',         'value' => $g('webgl', 'unmaskedRenderer', $g('webgl', 'renderer'))],
-			['label' => 'Screen',      'value' => $screen],
-			['label' => 'Timezone',    'value' => $g('locale', 'timezone')],
-			['label' => 'Languages',   'value' => $g('nav', 'languages', $g('nav', 'language'))],
-			['label' => 'CPU cores',   'value' => $g('nav', 'hardwareConcurrency')],
-			['label' => 'Device memory', 'value' => $g('nav', 'deviceMemory')],
-			['label' => 'Fonts',       'value' => $g('fonts', 'count')],
-			['label' => 'Canvas hash', 'value' => $g('canvas', 'hash')],
-			['label' => 'Audio hash',  'value' => $g('audio', 'hash')],
-			['label' => 'CPU speed',   'value' => trim(($g('cpu','mathMs') !== '' ? $g('cpu','mathMs') . 'ms math' : '') . ($g('cpu','hashMs') !== '' ? '  ' . $g('cpu','hashMs') . 'ms hash' : ''))],
-			['label' => 'Discord',     'value' => ($g('discord','running') === 'true' || $g('discord','running') === '1') ? ('running' . ($g('discord','port') ? ' (port ' . $g('discord','port') . ')' : '')) : ''],
-		];
-		// Private-browsing / incognito verdict (best-effort heuristic).
-		if (isset($components['incognito']) && is_array($components['incognito'])) {
-			$ig = $components['incognito'];
-			$priv = $ig['private'] ?? null;
-			$pv = ($priv === true || $priv === 1 || $priv === 'true') ? 'likely YES'
-				: ((($priv === false || $priv === 0 || $priv === 'false')) ? 'no' : 'unknown');
-			if (!empty($ig['method'])) { $pv .= ' (' . imgboard_fp_flatten($ig['method']) . ')'; }
-			$raw_hl[] = ['label' => 'Private browsing', 'value' => $pv];
-		}
-		foreach ($raw_hl as $h) { if ($h['value'] !== '' && $h['value'] !== null) $highlights[] = $h; }
-	}
-
-	// Plain-text report of exactly the data this role may see (shared with the zip
-	// export via imgboard_fp_report_text), used for the Copy button and the &format=txt
-	// download. Attach the per-sighting network label for the on-page table too.
 	$role_name = $config['mod']['groups'][$mod['type']] ?? ('level ' . $mod['type']);
-	$report_text = imgboard_fp_report_text($hash, $can_raw, $role_name);
-	foreach ($rows as &$r_net) { $r_net['network'] = imgboard_fp_network($r_net['ip'] ?? ''); } unset($r_net);
+	$report_text = $can_ip && $rows ? imgboard_fp_report_text($hash, $can_raw, $role_name) : null;
 
-	// Download path: serve the report as a plain-text attachment.
-	if (isset($_GET['format']) && $_GET['format'] === 'txt') {
+	if ($format === 'txt') {
+		if ($report_text === null)
+			error($config['error']['noaccess']);
 		header('Content-Type: text/plain; charset=utf-8');
 		header('Content-Disposition: attachment; filename="fingerprint-' . $hash . '.txt"');
 		header('X-Content-Type-Options: nosniff');
@@ -3394,25 +3449,78 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		return;
 	}
 
-	echo mod_page('Fingerprint ' . $hash, 'mod/imgboard_fp.html', [
-		'found'        => true,
-		'hash'         => $hash,
-		'latest'       => $latest,
-		'trust'        => $latest['trust'],
-		'lies'         => $lies,
-		'groups'       => $groups,
-		'sightings'    => $rows,
-		'cookie_ids'   => array_keys($cookie_ids),
-		'hwids'        => array_keys($hwids),
-		'ips'          => array_keys($ips),
-		'alt'          => $alt,
-		'cookie_count' => count($cookie_ids),
-		'ip_count'     => count($ips),
-		'can_raw'      => $can_raw,
-		'summary'      => $summary,
-		'highlights'   => $highlights,
-		'report_text'  => $report_text,
-		'fp_label'     => imgboard_setting_get('fp_label', 'DTEG'),
+	imgboard_fp_log_table();
+	imgboard_ppa_table();
+	imgboard_fp_ban_ids_table();
+	$activity = imgboard_fp_activity($hash);
+
+	$cookie_ids = []; $ips = array_fill_keys($activity['ips'], true);
+	$first = $activity['first']; $last = $activity['last'];
+	foreach ($rows as $r) {
+		if (!empty($r['cookie_id'])) $cookie_ids[$r['cookie_id']] = true;
+		if (!empty($r['ip']))        $ips[$r['ip']] = true;
+		$first = $first ? min($first, (int)$r['first_seen']) : (int)$r['first_seen'];
+		$last = max($last, (int)$r['last_seen']);
+	}
+	$cookie_ids += array_fill_keys($activity['cookies'], true);
+
+	$lies = json_decode($latest['lies'] ?? '', true);
+	if (!is_array($lies)) $lies = [];
+	$components = json_decode($latest['components'] ?? '', true);
+	if (!is_array($components)) $components = [];
+
+	$groups = []; $device = [];
+	if ($can_raw) {
+		foreach ($components as $group => $vals) {
+			$items = [];
+			if (is_array($vals)) {
+				foreach ($vals as $k => $v) $items[] = ['key' => (string)$k, 'value' => imgboard_fp_flatten($v)];
+			} else {
+				$items[] = ['key' => '', 'value' => imgboard_fp_flatten($vals)];
+			}
+			$groups[] = ['name' => imgboard_fp_group_label((string)$group), 'code' => (string)$group, 'items' => $items];
+		}
+
+		$g = function (string $grp, string $key, $d = '') use ($components) {
+			return (isset($components[$grp]) && is_array($components[$grp]) && isset($components[$grp][$key]))
+				? imgboard_fp_flatten($components[$grp][$key]) : $d;
+		};
+		$private = $components['incognito']['private'] ?? null;
+		$device = array_filter([
+			'Platform'         => trim($g('nav', 'platform') . '  ' . $g('uaData', 'platform')),
+			'User agent'       => $g('nav', 'userAgent'),
+			'GPU'              => $g('webgl', 'unmaskedRenderer', $g('webgl', 'renderer')),
+			'Screen'           => trim($g('screen', 'width') . ' x ' . $g('screen', 'height') . ' @ ' . $g('screen', 'devicePixelRatio') . 'x', ' x@'),
+			'Timezone'         => $g('locale', 'timezone'),
+			'Languages'        => $g('nav', 'languages', $g('nav', 'language')),
+			'Private browsing' => $private === null ? '' : (filter_var($private, FILTER_VALIDATE_BOOLEAN) ? 'likely' : 'no'),
+		], 'strlen');
+	}
+	foreach ($rows as &$r) { $r['network'] = imgboard_fp_network($r['ip'] ?? ''); } unset($r);
+
+	$tag = imgboard_fp_tag($hash);
+	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
+		'found'       => $rows || $activity['total'] || $activity['visits'],
+		'hash'        => $hash,
+		'tag'         => $tag,
+		'can_ip'      => $can_ip,
+		'can_raw'     => $can_raw,
+		'can_bans'    => hasPermission($config['mod']['view_banlist']),
+		'alt'         => count($cookie_ids) > 1 || count($ips) > 1,
+		'cookie_ids'  => array_keys($cookie_ids),
+		'ips'         => $can_ip ? array_keys($ips) : [],
+		'ip_count'    => count($ips),
+		'first'       => $first,
+		'last'        => $last,
+		'activity'    => $activity,
+		'trust'       => $latest['trust'] ?? null,
+		'user_agent'  => $can_ip ? ($latest['user_agent'] ?? '') : '',
+		'lies'        => $lies,
+		'device'      => $device,
+		'groups'      => $groups,
+		'sightings'   => $can_ip ? $rows : [],
+		'report_text' => $report_text,
+		'fp_label'    => imgboard_setting_get('fp_label', 'DTEG'),
 	], $mod);
 }
 

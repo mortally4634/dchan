@@ -1,130 +1,113 @@
-{% if not found %}
-	<div class="imgboard-fp">
-		<p>No fingerprint on record for <code>{{ hash|e }}</code>.</p>
-		<p class="unimportant">Fingerprints are collected from browsers as they load pages; this hash has not been seen (yet), or predates fingerprinting.</p>
-	</div>
-{% else %}
 <div class="imgboard-fp">
 	<style>
-		.imgboard-fp table { border-collapse: collapse; margin: 6px 0 18px; width: 100%; }
-		.imgboard-fp th, .imgboard-fp td { border: 1px solid #99a; padding: 2px 6px; text-align: left; vertical-align: top; font-size: 11px; }
-		.imgboard-fp th { background: #9988ee; color: #fff; }
-		.imgboard-fp td.k { white-space: nowrap; font-weight: bold; width: 150px; }
-		.imgboard-fp td.v { word-break: break-all; font-family: monospace; }
-		.imgboard-fp h3 { margin: 16px 0 2px; }
-		.fp-trust { font-weight: bold; padding: 1px 8px; border-radius: 3px; color: #fff; }
-		.fp-trust.hi { background: #2e7d32; } .fp-trust.mid { background: #d98200; } .fp-trust.lo { background: #b00; }
-		.fp-lies { color: #b00; }
-		.fp-alt { background: #b00; color: #fff; padding: 8px 12px; border-radius: 4px; margin: 8px 0; font-weight: bold; }
-		.fp-toggle { margin: 2px 0 10px; }
-		.fp-toggle a, .fp-toggle strong { padding: 1px 8px; border: 1px solid #9988ee; border-radius: 3px; text-decoration: none; }
-		.fp-toggle strong { background: #9988ee; color: #fff; }
-		.fp-actions { margin: 2px 0 12px; }
-		.fp-btn { display: inline-block; padding: 3px 10px; margin-right: 6px; border: 1px solid #9988ee; border-radius: 3px; background: #f3f1ff; color: #34345c; cursor: pointer; text-decoration: none; font-size: 12px; }
-		.fp-btn:hover { background: #9988ee; color: #fff; }
+		.imgboard-fp table.modlog { width: 100%; margin-bottom: 18px; }
+		.imgboard-fp table.modlog td { text-align: left; vertical-align: top; word-break: break-word; }
+		.imgboard-fp td.k { white-space: nowrap; font-weight: bold; width: 1%; }
+		.imgboard-fp h3 { margin: 16px 0 4px; }
+		.imgboard-fp summary { cursor: pointer; font-weight: bold; margin: 8px 0; }
 	</style>
 
-	{% if alt %}
-		<div class="fp-alt">&#9888; Likely alt / ban evasion: this one device has posted under
-			{{ cookie_count }} cookie id(s) and {{ ip_count }} IP(s).</div>
-	{% endif %}
-
-	<h2 style="margin-bottom:4px;">{{ fp_label|default('DTEG')|e }} &middot; Browser fingerprint <code>{{ hash|e }}</code></h2>
-
-	<p class="fp-toggle">View:
-		{% if summary %}<strong>Summary</strong> <a href="?/fp/{{ hash|e }}">Full</a>
-		{% else %}<a href="?/fp/{{ hash|e }}&amp;view=summary">Summary</a> <strong>Full</strong>{% endif %}
+{% if not found %}
+	<p>Nothing on record for <code>FP {{ tag|e }}</code>.</p>
+{% else %}
+	<p>
+		[<a href="?/search/posts/{{ hash|e }}">Search posts</a>]
+		{% if report_text %}
+			[<a href="#" onclick="return imgboardCopyReport(this)">Copy report</a>]
+			[<a href="?/fp/{{ hash|e }}&amp;format=txt" download="fingerprint-{{ hash|e }}.txt">Download .txt</a>]
+		{% endif %}
+		{% if can_raw %}[<a href="?/fp/{{ hash|e }}&amp;format=json" download="fingerprint-{{ hash|e }}.json">Full history .json</a>]{% endif %}
 	</p>
 
-	<p class="fp-actions">
-		<button type="button" class="fp-btn" onclick="imgboardCopyReport(this)">Copy to clipboard</button>
-		<a class="fp-btn" href="?/fp/{{ hash|e }}&amp;format=txt" download="fingerprint-{{ hash|e }}.txt">Download .txt</a>
-		{% if can_raw %}<a class="fp-btn" href="?/fp/{{ hash|e }}&amp;format=json" download="fingerprint-{{ hash|e }}.json">Full history .json</a>{% endif %}
-		<span class="unimportant">({{ can_raw ? 'full report' : 'moderation data only' }} - exactly what your role may see)</span>
-	</p>
-	<textarea id="fp-report" readonly aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;">{{ report_text|e }}</textarea>
+	{% if report_text %}
+	<textarea id="fp-report" readonly aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;">{{ report_text|e }}</textarea>
 	<script>
-	function imgboardCopyReport(btn){
-		var t=document.getElementById('fp-report'); if(!t){return;}
-		var ok=false;
-		try{ t.focus(); t.select(); ok=document.execCommand('copy'); }catch(e){}
-		try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t.value); ok=true; } }catch(e){}
-		var o=btn.getAttribute('data-label')||btn.textContent;
-		btn.setAttribute('data-label',o);
-		btn.textContent= ok ? 'Copied!' : 'Press Ctrl+C';
-		setTimeout(function(){ btn.textContent=o; }, 1500);
+	function imgboardCopyReport(link){
+		var t=document.getElementById('fp-report'), ok=false;
+		try{ t.select(); ok=document.execCommand('copy'); }catch(e){}
+		link.textContent = ok ? 'Copied!' : 'Copy failed';
+		setTimeout(function(){ link.textContent='Copy report'; }, 1500);
+		return false;
 	}
 	</script>
+	{% endif %}
 
-	{% if summary %}
-		{# Role-limited digest: only the highlight features this role may see. #}
-		<h3>Highlights <span class="unimportant">({{ can_raw ? 'admin - includes standout device signals' : 'moderation highlights only' }})</span></h3>
-		<table>
-			{% for h in highlights %}
-			<tr><td class="k">{{ h.label|e }}</td><td class="v">{{ h.value|e }}</td></tr>
-			{% endfor %}
-		</table>
-		{% if not can_raw %}
-			<p class="unimportant">The standout raw device signals (platform, GPU, screen, fonts, etc.) are Admin-only. Switch to Full for the complete sighting list.</p>
+	{% if alt %}
+		<p><strong class="quote">&#9888; Possible alt / ban evasion:</strong> {{ cookie_ids|length }} cookie(s) and {{ ip_count }} IP(s).
+		<span class="unimportant">Identical devices can share a fingerprint, so check the posts before acting.</span></p>
+	{% endif %}
+
+	<table class="modlog">
+		<tr><td class="k">First seen</td><td>{{ first ? first|date('Y-m-d H:i') : '-' }}</td></tr>
+		<tr><td class="k">Last seen</td><td>{{ last ? last|date('Y-m-d H:i') : '-' }}</td></tr>
+		<tr><td class="k">On record</td><td>
+			{{ activity.counts.posts }} post(s) &middot; {{ activity.counts.removed }} gone &middot; {{ activity.counts.held }} held &middot;
+			{% if can_ip %}{{ activity.counts.reports }} report(s) filed &middot; {% endif %}
+			{% if can_bans %}{{ activity.counts.bans }} ban(s), {{ activity.counts.active_bans }} active &middot; {% endif %}{{ activity.visits }} page visit(s)
+		</td></tr>
+		{% if can_ip %}
+			<tr><td class="k">IPs</td><td>{% for ip in ips %}<a href="?/IP/{{ ip|e }}">{{ ip|e }}</a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
+			<tr><td class="k">Cookies</td><td>{% for c in cookie_ids %}<a href="?/search/posts/{{ c|e }}"><code>{{ c[:12]|e }}</code></a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
 		{% endif %}
-	{% else %}
-		<p>
-			Trust:
-			<span class="fp-trust {% if trust >= 80 %}hi{% elseif trust >= 40 %}mid{% else %}lo{% endif %}">{{ trust is null ? '?' : trust }}/100</span>
-			<span class="unimportant">(higher = fewer spoof tells)</span>
-			&nbsp;&middot;&nbsp; seen on {{ sightings|length }} IP/cookie combination(s)
-			&nbsp;&middot;&nbsp; last UA: <code>{{ latest.user_agent|e }}</code>
-		</p>
-
-		{% if lies|length %}
-			<p class="fp-lies"><strong>Spoof tells ({{ lies|length }}):</strong> {% for l in lies %}{{ l|e }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+		{% if trust is not null %}
+			<tr><td class="k">Trust</td><td>{{ trust }}/100 <span class="unimportant">(higher = fewer spoof tells)</span></td></tr>
+			<tr><td class="k">Spoof tells</td><td>{% for l in lies %}<span class="quote">{{ l|e }}</span>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</td></tr>
+		{% endif %}
+		{% for label, value in device %}
+			<tr><td class="k">{{ label|e }}</td><td>{{ value|e }}</td></tr>
 		{% else %}
-			<p class="unimportant">No spoof tells detected (browser did not appear to be faking any signals).</p>
-		{% endif %}
+			{% if user_agent %}<tr><td class="k">User agent</td><td>{{ user_agent|e }}</td></tr>{% endif %}
+		{% endfor %}
+	</table>
 
-		<h3>Sightings</h3>
-		<table>
-			<tr><th>Last seen</th><th>First seen</th><th>Hits</th><th>IP</th><th>Network</th><th>Cookie</th><th>HWID</th><th>Trust</th></tr>
+	<h3>Activity{% if activity.total > activity.events|length %} <span class="unimportant">(newest {{ activity.events|length }} of {{ activity.total }})</span>{% endif %}</h3>
+	<table class="modlog">
+		<tr><th>Time</th><th>What</th><th>Board</th>{% if can_ip %}<th>IP</th>{% endif %}<th>Details</th></tr>
+		{% for e in activity.events %}
+		<tr>
+			<td class="k">{{ e.time|date('Y-m-d H:i') }}</td>
+			<td>{% if e.url %}<a href="{{ e.url|e }}">{{ e.type }}</a>{% else %}{{ e.type }}{% endif %}</td>
+			<td>{{ e.board ? '/' ~ e.board|e ~ '/' : 'all' }}</td>
+			{% if can_ip %}<td>{% if e.ip %}<a href="?/IP/{{ e.ip|e }}">{{ e.ip|e }}</a>{% endif %}</td>{% endif %}
+			<td>{{ e.text|e }}</td>
+		</tr>
+		{% else %}
+		<tr><td colspan="5" class="unimportant">Nothing to list.</td></tr>
+		{% endfor %}
+	</table>
+
+	{% if sightings %}
+	<details>
+		<summary>Sightings ({{ sightings|length }})</summary>
+		<table class="modlog">
+			<tr><th>Last seen</th><th>First seen</th><th>Hits</th><th>IP</th><th>Network</th><th>Cookie</th><th>Trust</th></tr>
 			{% for s in sightings %}
 			<tr>
 				<td>{{ s.last_seen|date('Y-m-d H:i') }}</td>
 				<td>{{ s.first_seen|date('Y-m-d H:i') }}</td>
 				<td>{{ s.hits }}</td>
 				<td>{% if s.ip %}<a href="?/IP/{{ s.ip|e }}">{{ s.ip|e }}</a>{% endif %}</td>
-				<td>{% if s.network == 'Tor' or s.network == 'I2P' or s.network == 'VPN/Proxy' %}<strong>{{ s.network|e }}</strong>{% else %}{{ s.network|e }}{% endif %}</td>
-				<td>{% if s.cookie_id %}<a href="?/search/posts/{{ s.cookie_id|e }}">{{ s.cookie_id[:12]|e }}</a>{% endif %}</td>
-				<td>{% if s.hwid %}<a href="?/search/posts/{{ s.hwid|e }}">{{ s.hwid|e }}</a>{% endif %}</td>
+				<td>{{ s.network|e }}</td>
+				<td><code>{{ s.cookie_id[:12]|e }}</code></td>
 				<td>{{ s.trust is null ? '?' : s.trust }}</td>
 			</tr>
 			{% endfor %}
 		</table>
-		<p class="unimportant">Network: <strong>Tor</strong> / <strong>I2P</strong> / <strong>VPN/Proxy</strong> are flagged connections; <em>clear</em> = ordinary connection; <em>unknown</em> = not checked. Trust is 0&ndash;100 (higher = fewer spoof tells).</p>
-
-		<p>
-			Find posts:
-			<a href="?/search/posts/{{ hash|e }}">by this fingerprint</a>
-			{% for c in cookie_ids %} &middot; <a href="?/search/posts/{{ c|e }}">cookie {{ c[:12]|e }}</a>{% endfor %}
-			{% for h in hwids %} &middot; <a href="?/search/posts/{{ h|e }}">hwid {{ h|e }}</a>{% endfor %}
-		</p>
-
-		<h3>Signal breakdown <span class="unimportant">(raw, un-hashed - from the most recent sighting)</span></h3>
-		{% if not can_raw %}
-			<p class="unimportant">The raw, un-hashed signal breakdown is Admin-only. You can see the trust score, spoof tells and every sighting above.</p>
-		{% else %}
-			{% for g in groups %}
-				<h4 style="margin:12px 0 2px;">{{ g.name|e }} <span class="unimportant" style="font-weight:normal;font-size:11px;">{{ g.code|e }}</span></h4>
-				<table>
-					{% for it in g.items %}
-					<tr>
-						<td class="k">{{ it.key|e }}</td>
-						<td class="v">{{ it.value|e }}</td>
-					</tr>
-					{% endfor %}
-				</table>
-			{% else %}
-				<p class="unimportant">No stored signal breakdown for this fingerprint.</p>
-			{% endfor %}
-		{% endif %}
+	</details>
 	{% endif %}
-</div>
+
+	{% if groups %}
+	<details>
+		<summary>{{ fp_label|default('DTEG')|e }} signal breakdown (latest visit)</summary>
+		{% for g in groups %}
+			<h3>{{ g.name|e }} <span class="unimportant">{{ g.code|e }}</span></h3>
+			<table class="modlog">
+				{% for it in g.items %}
+				<tr><td class="k">{{ it.key|e }}</td><td><code>{{ it.value|e }}</code></td></tr>
+				{% endfor %}
+			</table>
+		{% endfor %}
+	</details>
+	{% endif %}
 {% endif %}
+</div>
