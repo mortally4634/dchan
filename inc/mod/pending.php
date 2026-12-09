@@ -3256,7 +3256,7 @@ function imgboard_fp_key($fp_hash, $cookie_id = null): string {
 // Short salted form of the key, shown on posts and the activity page.
 function imgboard_fp_tag($key): string {
 	global $config;
-	return substr(sha1(($config['cookies']['salt'] ?? '') . '|fp|' . $key), 0, 10);
+	return substr(sha1(($config['cookies']['salt'] ?? '') . '|fp|' . $key), 0, 15);
 }
 
 // Cookie ids that belong to a key (the key itself covers visitors with no fingerprint).
