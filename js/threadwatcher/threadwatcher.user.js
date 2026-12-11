@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Soyjak Party Threadwatcher by Doot
 // @namespace    https://soyjak.st/
-// @version      1.7.4
+// @version      1.7.5
 // @description  Watch threads on soyjak.st and track unread replies live in a floating panel.
 // @match        https://soyjak.st/*
 // @match        https://www.soyjak.st/*
@@ -103,6 +103,18 @@
   })();
   const keyOf = (board, no) => `${board}/${no}`;
   const hereKey = here ? keyOf(here.board, here.no) : null;
+
+  function resolveJsonUrl(w) {
+    const raw = (w && w.jsonUrl) ||
+      (w && w.url ? w.url.replace(/\.html(?=$|[?#])/, '.json') : '') ||
+      (w && w.board && w.no ? `/${w.board}/thread/${w.no}.json` : '');
+    if (!raw) return null;
+    try {
+      return new URL(raw, location.origin).href;
+    } catch {
+      return null;
+    }
+  }
 
   function maxPostNo(root) {
     let max = 0;
@@ -376,10 +388,13 @@
   const lastSig = new Map();
 
   async function checkThread(k, w) {
+    const targetUrl = resolveJsonUrl(w);
+    if (!targetUrl) throw new Error(`${w?.jsonUrl || k} is not a valid URL`);
+
     const t0 = performance.now();
     // 'no-cache' revalidates with the server every time (ETag / Last-Modified), so an
     // unchanged thread costs a tiny 304 response instead of the whole JSON file
-    const res = await fetch(w.jsonUrl, { cache: 'no-cache' });
+    const res = await fetch(targetUrl, { cache: 'no-cache' });
     if (res.status === 404) {
       recordOk(performance.now() - t0);
       update(t => {
