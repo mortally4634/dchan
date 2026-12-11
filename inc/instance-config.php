@@ -56,9 +56,9 @@
 	$config['mod']['fp_staff']    = 20; // Mod: staff accounts seen on a fingerprint
 	$config['mod']['fp_hashed']   = 10; // Janitor
 	$config['mod']['fp_ip_token'] = 5;  // Mediator
-	// Fingerprint bans: besides the per-browser cookie, also match the device fingerprint on
-	// the same network (catches a banned user who cleared cookies; an identical phone on that
-	// same network would be caught too). false = match the cookie only.
+	// Fingerprint bans: besides the per-browser cookie, also match the device fingerprint
+	// (anywhere for staff bans, same network for automatic ones). Identical devices share a
+	// fingerprint. false = never match by device.
 	$config['imgboard_fp_ban_device'] = true;
 	// Bulk visitor fingerprint data (the ?/fingerprints list + .zip export of
 	// every visitor's fingerprint .txt). Manager+ only - one tier above Admin.
@@ -156,7 +156,8 @@
 	$config['mod']['custom_pages']['/blocked-(words|links)/delete/(\d+)']  = 'secure blocklist_delete';
 
 	// Fingerprint activity page: everything on record for one fp, limited by rank.
-	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})']                 = 'imgboard_fp_view';
+	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})']                 = 'secure_POST imgboard_fp_view';
+	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})/remove_note/(\d+)'] = 'secure imgboard_fp_note_remove';
 
 	// User fingerprint data: every visitor (posters + lurkers) with their
 	// fingerprint/hwid/cookie/IP, plus a .zip of per-visitor .txt files. The
@@ -235,7 +236,7 @@
 	// a blank vichan version before/without install. Pin the upstream vichan
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.2';
-	$config['imgboard_dchan_version']     = '1.5.7';
+	$config['imgboard_dchan_version']     = '1.5.8';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

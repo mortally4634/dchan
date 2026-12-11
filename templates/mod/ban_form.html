@@ -1,4 +1,6 @@
-{% if post and board %}
+{% if fp_action %}
+	{% set action = fp_action %}
+{% elseif post and board %}
 	{% set action = '?/' ~ board ~ '/ban/' ~ post %}
 {% elseif edit_ban %}
 	{% set action = '' %}
@@ -27,7 +29,7 @@ $(document).ready(function(){
 	{% endif %}
 
 	<table>
-	{% if not edit_ban %}
+	{% if not edit_ban and not fp_action %}
 		<tr>
 			<th>
 				<label for="ip">{% trans 'IP' %} <span class="unimportant">{% trans '(or subnet)' %}</span></label>

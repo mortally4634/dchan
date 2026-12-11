@@ -1147,10 +1147,34 @@ function mod_ban(Context $ctx) {
 		return;
 	}
 
-	imgboard_require_ban_scope($_POST['board'] == '*' ? false : $_POST['board']);
-	Bans::new_ban($_POST['ip'], $_POST['reason'], $_POST['length'], $_POST['board'] == '*' ? false : $_POST['board']);
+	$scope = $_POST['board'] == '*' ? false : $_POST['board'];
+	imgboard_require_ban_scope($scope);
 
-	if (isset($_POST['redirect']))
+	// A ban on one public address becomes a ban on the fingerprints seen there.
+	$ip = uncloak_mask($_POST['ip']);
+	$keys = filter_var($ip, FILTER_VALIDATE_IP) && imgboard_net_key($ip) !== '' ? imgboard_fp_keys_at($ip) : [];
+	if ($keys && !isset($_POST['fp_confirm'])) {
+		mod_page(_('Fingerprint ban'), 'mod/fp_ban_pick.html', [
+			'keys'     => $keys,
+			'ip'       => $_POST['ip'],
+			'reason'   => $_POST['reason'],
+			'length'   => $_POST['length'],
+			'board'    => $_POST['board'],
+			'redirect' => $_POST['redirect'] ?? '',
+			'token'    => make_secure_link_token('ban'),
+		], $mod);
+		return;
+	}
+
+	$chosen = array_values(array_intersect($keys, array_filter((array)($_POST['fp'] ?? []), 'is_string')));
+	$identity = fn(string $key) => [ 'fp_hash' => $key, 'ip' => $ip ];
+	$ban_id = Bans::new_ban($_POST['ip'], $_POST['reason'], $_POST['length'], $scope, false, false,
+		$chosen ? $identity($chosen[0]) : false);
+	foreach (array_slice($chosen, 1) as $key) {
+		imgboard_fp_ban_capture($ban_id, $identity($key), true);
+	}
+
+	if (!empty($_POST['redirect']))
 		header('Location: ' . $_POST['redirect'], true, $config['redirect_http']);
 	else
 		header('Location: ?/dashboard', true, $config['redirect_http']);

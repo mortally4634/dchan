@@ -1,0 +1,16 @@
+<form action="?/ban" method="post" style="text-align:center">
+	<input type="hidden" name="token" value="{{ token }}">
+	<input type="hidden" name="fp_confirm" value="1">
+	<input type="hidden" name="ip" value="{{ ip|e }}">
+	<input type="hidden" name="reason" value="{{ reason|e }}">
+	<input type="hidden" name="length" value="{{ length|e }}">
+	<input type="hidden" name="board" value="{{ board|e }}">
+	<input type="hidden" name="redirect" value="{{ redirect|e }}">
+	<p>Fingerprints seen at {{ ip|e }}. Each one ticked is banned with everything on record for it.</p>
+	{% for k in keys %}
+		<p><label><input type="checkbox" name="fp[]" value="{{ k|e }}"{% if keys|length == 1 %} checked{% endif %}> FP {{ k|fp_tag }}</label>
+		[<a href="?/fp/{{ k|e }}" target="_blank">view</a>]</p>
+	{% endfor %}
+	<p class="unimportant">Tick none to ban only the address.</p>
+	<p><input type="submit" name="new_ban" value="Ban"></p>
+</form>

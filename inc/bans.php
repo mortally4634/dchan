@@ -464,7 +464,7 @@ class Bans {
 
 		// Imgboard: fingerprint links, so the ban follows the offender across IP changes.
 		if ($identity && function_exists('imgboard_fp_ban_capture')) {
-			imgboard_fp_ban_capture($ban_id, $identity);
+			imgboard_fp_ban_capture($ban_id, $identity, $mod_id != -1);
 		}
 
 		$ban_len = $length > 0 ? preg_replace('/^(\d+) (\w+?)s?$/', '$1-$2', Format\until($length)) : 'permanent';

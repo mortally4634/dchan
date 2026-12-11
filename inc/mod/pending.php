@@ -2844,20 +2844,19 @@ function imgboard_fp_history(string $hash, int $limit): array {
  *  address. A link holds no reason or expiry of its own: it only points at a row in
  *  `bans`, so unbanning, appeals, edits and expiry apply to it automatically.
  *
- *  Two kinds of link:
- *    cookie  the random per-browser id (imgboard_uid). Unique to one browser, so it
- *            matches from anywhere.
- *    device  the browser fingerprint (imgboard_fp, DTEG's "stable" hash) TOGETHER
- *            WITH the network it was seen on. Identical phones share a fingerprint,
- *            so it never matches outside that /24 (IPv4) or /64 (IPv6), and never on
- *            private or Tor/I2P addresses. It catches someone who cleared cookies.
- *  Identifiers come only from the offender: the banned post, the refused request,
- *  and later requests that match by cookie. Never from "whoever shares an address".
- *  Both are sent by the visitor's browser, so a determined evader who changes
- *  both (or changes network and clears cookies) gets past; the IP ban still applies.
- *  Managed at ?/fp-bans. (The old `imgboard_fp_bans` table is no longer read.)
+ *  Three kinds of link:
+ *    cookie  the random per-browser id (imgboard_uid). Matches from anywhere.
+ *    device  the browser fingerprint (imgboard_fp, DTEG's "stable" hash). Staff bans
+ *            store it with net '*' and match anywhere; automatic bans store the
+ *            /24 or /64 it was seen on and match only there.
+ *    address an exact public IP the fingerprint used (staff bans only).
+ *  A staff ban takes every identifier on record for the offender's fingerprint,
+ *  staff cookies and addresses excluded. Identical devices share a fingerprint,
+ *  so a wide ban can catch them too; lift it at ?/fp-bans. HWID (a header hash)
+ *  is never linked. (The old `imgboard_fp_bans` table is no longer read.)
  * ----------------------------------------------------------------------- */
 const IMGBOARD_FP_BAN_DEVICE_MAX = 20; // device links one ban can learn
+const IMGBOARD_FP_IDENTITY_MAX = 20;   // identifiers of each kind one ban takes
 
 function imgboard_fp_ban_ids_table(): string {
 	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_fp_ban_ids`` (
@@ -2925,50 +2924,138 @@ function imgboard_fp_ban_add_link(int $ban_id, string $cookie_id, string $device
 	$q->execute() or error(db_error($q));
 }
 
+// Cookie ids and addresses that belong to staff and must never be linked to a ban.
+function imgboard_fp_staff_ids(): array {
+	$out = [ 'cookies' => [], 'ips' => [] ];
+	foreach ([ 'SELECT `cookie_id`, `ip` FROM ``imgboard_staff_fp``', "SELECT `cookie_id`, '' AS `ip` FROM ``imgboard_staff_devices``" ] as $sql) {
+		try {
+			$q = query($sql);
+			foreach ($q ? $q->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
+				if ($r['cookie_id'] !== '') $out['cookies'][$r['cookie_id']] = true;
+				if ($r['ip'] !== '') $out['ips'][$r['ip']] = true;
+			}
+		} catch (\Throwable $e) { /* table may not exist yet */ }
+	}
+	return $out;
+}
+
+// Rows (cookie_id, stable_hash, ip) matching a condition on each store, newest first.
+// $where uses {hash} for the store's device fingerprint column.
+function imgboard_fp_rows(string $where): array {
+	$sources = [
+		[ '``imgboard_fp``', 'stable_hash', '`last_seen`' ],
+		[ '``imgboard_fp_log``', 'stable_hash', '`id`' ],
+	];
+	foreach (listBoards() as $b) {
+		$sources[] = [ sprintf('``posts_%s``', $b['uri']), 'fp_hash', '`time`' ];
+	}
+	$rows = [];
+	foreach ($sources as list($table, $hash, $order)) {
+		try {
+			$q = query("SELECT `cookie_id`, `$hash` AS `stable_hash`, `ip` FROM $table WHERE "
+				. str_replace('{hash}', "`$hash`", $where) . " ORDER BY $order DESC LIMIT 200");
+			if ($q) array_push($rows, ...$q->fetchAll(PDO::FETCH_ASSOC));
+		} catch (\Throwable $e) { /* table may not exist yet */ }
+	}
+	return $rows;
+}
+
+// Every identifier on record for a fingerprint key (a device hash or a cookie id).
+function imgboard_fp_identity(string $key): array {
+	global $pdo;
+	$cookies = imgboard_fp_cookies($key);
+	$staff = imgboard_fp_staff_ids();
+	$rows = imgboard_fp_rows('{hash} = ' . $pdo->quote($key) . ' OR `cookie_id` IN (' . implode(',', array_map([$pdo, 'quote'], $cookies)) . ')');
+	array_unshift($rows, [ 'cookie_id' => '', 'stable_hash' => $key, 'ip' => '' ]);
+
+	$found = [ 'cookies' => [], 'devices' => [], 'ips' => [] ];
+	foreach ($cookies as $c) $rows[] = [ 'cookie_id' => $c, 'stable_hash' => '', 'ip' => '' ];
+	foreach ($rows as $r) {
+		list($cookie, $device) = imgboard_visitor_ids([ 'imgboard_uid' => $r['cookie_id'], 'imgboard_fp' => $r['stable_hash'] ]);
+		if (isset($staff['cookies'][$cookie])) continue;
+		if ($cookie !== '') $found['cookies'][$cookie] = true;
+		// a 32-character key is a cookie id, not a device hash
+		if ($device !== '' && strlen($device) < 32) $found['devices'][$device] = true;
+		$ip = (string)$r['ip'];
+		if (imgboard_net_key($ip) !== '' && !isset($staff['ips'][$ip])) $found['ips'][$ip] = true;
+	}
+	return array_map(fn($set) => array_slice(array_map('strval', array_keys($set)), 0, IMGBOARD_FP_IDENTITY_MAX), $found);
+}
+
+// Non-staff fingerprints seen at an address, newest first.
+function imgboard_fp_keys_at(string $ip): array {
+	global $pdo;
+	$staff = imgboard_fp_staff_ids();
+	$keys = [];
+	foreach (imgboard_fp_rows('`ip` = ' . $pdo->quote($ip)) as $r) {
+		if ($r['stable_hash'] && !isset($staff['cookies'][$r['cookie_id']])) $keys[$r['stable_hash']] = true;
+	}
+	return array_slice(array_map('strval', array_keys($keys)), 0, IMGBOARD_FP_IDENTITY_MAX);
+}
+
 // Attach the offender's identifiers to a ban. $who has the shape of a post row:
-// cookie_id, fp_hash, ip.
-function imgboard_fp_ban_capture(int $ban_id, array $who): void {
+// cookie_id, fp_hash, ip. $wide (staff bans) takes everything on record for them.
+function imgboard_fp_ban_capture(int $ban_id, array $who, bool $wide = false): void {
 	list($cookie_id, $device) = imgboard_visitor_ids([
 		'imgboard_uid' => $who['cookie_id'] ?? null,
 		'imgboard_fp'  => $who['fp_hash'] ?? null,
 	]);
-	$net = imgboard_net_key((string)($who['ip'] ?? ''));
-	if ($cookie_id !== '') imgboard_fp_ban_add_link($ban_id, $cookie_id, '', '');
-	if ($device !== '' && $net !== '') imgboard_fp_ban_add_link($ban_id, '', $device, $net);
+	$ip = (string)($who['ip'] ?? '');
+	$net = imgboard_net_key($ip);
+
+	if (!$wide) {
+		if ($cookie_id !== '') imgboard_fp_ban_add_link($ban_id, $cookie_id, '', '');
+		if ($device !== '' && $net !== '') imgboard_fp_ban_add_link($ban_id, '', $device, $net);
+		return;
+	}
+
+	$key = imgboard_fp_key($device, $cookie_id);
+	$found = $key !== '' ? imgboard_fp_identity($key) : [ 'cookies' => [], 'devices' => [], 'ips' => [] ];
+	if ($cookie_id !== '') $found['cookies'][] = $cookie_id;
+	if ($device !== '') $found['devices'][] = $device;
+	if ($key !== '' && $net !== '') $found['ips'][] = $ip;
+	foreach ($found['cookies'] as $c) imgboard_fp_ban_add_link($ban_id, $c, '', '');
+	foreach ($found['devices'] as $d) imgboard_fp_ban_add_link($ban_id, '', $d, '*');
+	foreach ($found['ips'] as $a) imgboard_fp_ban_add_link($ban_id, '', '', $a);
 }
 
 // The active ban these identifiers are linked to, or null. $board: false = any ban,
 // '' = site-wide bans only, a board = site-wide or that board's. A match by cookie also
-// remembers the current device and network; a device match never adds anything.
+// remembers the current device; a device or address match never adds anything.
 function imgboard_fp_ban_match(string $cookie_id, string $device, string $ip, $board = false, ?int $ban_id = null): ?array {
 	global $config;
-	$net = ($config['imgboard_fp_ban_device'] ?? true) ? imgboard_net_key($ip) : '';
-	$by_device = $device !== '' && $net !== '';
-	if ($cookie_id === '' && !$by_device) return null;
+	$net = imgboard_net_key($ip);
+	$address = $net !== '' ? $ip : '';
+	if (!($config['imgboard_fp_ban_device'] ?? true)) $device = '';
+	if ($cookie_id === '' && $device === '' && $address === '') return null;
 	imgboard_fp_ban_ids_table();
-	$q = prepare("SELECT b.`id`, b.`reason`, b.`board`, b.`created`, b.`expires`, (f.`cookie_id` <> '') AS `by_cookie`
+	$q = prepare("SELECT b.`id`, b.`reason`, b.`board`, b.`created`, b.`expires`, b.`creator`, (f.`cookie_id` <> '') AS `by_cookie`
 		FROM ``imgboard_fp_ban_ids`` f INNER JOIN ``bans`` b ON b.`id` = f.`ban_id`
-		WHERE ((:c1 <> '' AND f.`cookie_id` = :c2) OR (:d1 <> '' AND f.`device` = :d2 AND f.`net` = :n))
+		WHERE ((:c1 <> '' AND f.`cookie_id` = :c2) OR (:d1 <> '' AND f.`device` = :d2 AND (f.`net` = '*' OR f.`net` = :n))
+			OR (:a1 <> '' AND f.`cookie_id` = '' AND f.`device` = '' AND f.`net` = :a2))
 			AND (b.`expires` IS NULL OR b.`expires` > :now)"
 		. ($board !== false ? " AND (b.`board` IS NULL OR b.`board` = :board)" : '')
 		. ($ban_id !== null ? " AND b.`id` = :id" : '')
 		. " ORDER BY `by_cookie` DESC, b.`expires` IS NULL DESC, b.`expires` DESC LIMIT 1");
 	$q->bindValue(':c1', $cookie_id);
 	$q->bindValue(':c2', $cookie_id);
-	$q->bindValue(':d1', $by_device ? $device : '');
-	$q->bindValue(':d2', $by_device ? $device : '');
+	$q->bindValue(':d1', $device);
+	$q->bindValue(':d2', $device);
 	$q->bindValue(':n', $net);
+	$q->bindValue(':a1', $address);
+	$q->bindValue(':a2', $address);
 	$q->bindValue(':now', time(), PDO::PARAM_INT);
 	if ($board !== false) $q->bindValue(':board', (string)$board);
 	if ($ban_id !== null) $q->bindValue(':id', $ban_id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	if (!$ban = $q->fetch(PDO::FETCH_ASSOC)) return null;
-	if ($ban['by_cookie'] && $by_device) {
+	$learn = (int)$ban['creator'] !== -1 ? '*' : $net; // -1 = automatic
+	if ($ban['by_cookie'] && $device !== '' && $learn !== '') {
 		$c = prepare("SELECT COUNT(*) FROM ``imgboard_fp_ban_ids`` WHERE `ban_id` = :b AND `device` <> ''");
 		$c->bindValue(':b', (int)$ban['id'], PDO::PARAM_INT);
 		$c->execute() or error(db_error($c));
 		if ((int)$c->fetchColumn() < IMGBOARD_FP_BAN_DEVICE_MAX) {
-			imgboard_fp_ban_add_link((int)$ban['id'], '', $device, $net);
+			imgboard_fp_ban_add_link((int)$ban['id'], '', $device, $learn);
 		}
 	}
 	return $ban;
@@ -3017,7 +3104,7 @@ function imgboard_fp_ban_list(): array {
 	query("DELETE f FROM ``imgboard_fp_ban_ids`` f LEFT JOIN ``bans`` b ON b.`id` = f.`ban_id` WHERE b.`id` IS NULL") or error(db_error());
 	$q = query("SELECT f.`ban_id`, f.`cookie_id`, f.`device`, f.`net`, b.`reason`, b.`board`, b.`expires`
 		FROM ``imgboard_fp_ban_ids`` f INNER JOIN ``bans`` b ON b.`id` = f.`ban_id`
-		ORDER BY f.`ban_id` DESC LIMIT 2000") or error(db_error());
+		ORDER BY f.`ban_id` DESC LIMIT 5000") or error(db_error());
 	$bans = [];
 	while ($r = $q->fetch(PDO::FETCH_ASSOC)) {
 		$id = (int)$r['ban_id'];
@@ -3374,7 +3461,7 @@ function imgboard_fp_activity(string $key): array {
 
 	if (hasPermission($config['mod']['view_banlist'])) {
 		// bound, not quoted: query() drops SQL holding raw address bytes
-		$where = ['`id` IN (SELECT `ban_id` FROM ``imgboard_fp_ban_ids`` WHERE `cookie_id` IN (' . $quoted($cookies) . '))'];
+		$where = ['`id` IN (SELECT `ban_id` FROM ``imgboard_fp_ban_ids`` WHERE `cookie_id` IN (' . $quoted($cookies) . ') OR `device` = ' . $pdo->quote($key) . ')'];
 		$bins = array_values(array_filter(array_map(fn($ip) => @inet_pton($ip), $ips)));
 		foreach ($bins as $i => $bin) {
 			$where[] = "`ipstart` = :a$i OR (`ipstart` <= :b$i AND `ipend` >= :c$i)";
@@ -3480,14 +3567,71 @@ function imgboard_fp_staff(string $key): array {
 	return $staff;
 }
 
+function imgboard_fp_notes_table(): void {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_fp_notes`` (
+		`id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+		`fp_key` varchar(32) CHARACTER SET ascii NOT NULL,
+		`mod` int(11) NOT NULL,
+		`time` int(11) NOT NULL,
+		`body` text NOT NULL,
+		PRIMARY KEY (`id`),
+		KEY `k_key` (`fp_key`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function mod_imgboard_fp_note_remove(Context $ctx, $hash, $id) {
+	global $config;
+	if (!hasPermission($config['mod']['fp_hashed']) || !hasPermission($config['mod']['remove_notes']))
+		error($config['error']['noaccess']);
+	imgboard_fp_notes_table();
+	$q = prepare('DELETE FROM ``imgboard_fp_notes`` WHERE `id` = :id');
+	$q->bindValue(':id', (int)$id, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	modLog('Removed a note on fingerprint <a href="?/fp/' . $hash . '">' . imgboard_fp_tag($hash) . '</a>');
+	header('Location: ?/fp/' . $hash . '#notes', true, $config['redirect_http']);
+}
+
 function mod_imgboard_fp_view(Context $ctx, $hash) {
-	global $mod;
+	global $mod, $pdo;
 	$config = $ctx->get('config');
 	if (!hasPermission($config['mod']['fp_hashed']))
 		error($config['error']['noaccess']);
 
 	$hash = preg_replace('/[^a-f0-9]/', '', (string)$hash);
 	if ($hash === '') error('Invalid fingerprint.');
+	$link = '<a href="?/fp/' . $hash . '">' . imgboard_fp_tag($hash) . '</a>';
+
+	if (isset($_POST['note'])) {
+		if (!hasPermission($config['mod']['create_notes']))
+			error($config['error']['noaccess']);
+		$note = escape_markup_modifiers((string)$_POST['note']);
+		markup($note);
+		imgboard_fp_notes_table();
+		$q = prepare('INSERT INTO ``imgboard_fp_notes`` (`fp_key`, `mod`, `time`, `body`) VALUES (:k, :m, :t, :b)');
+		$q->bindValue(':k', $hash);
+		$q->bindValue(':m', $mod['id'], PDO::PARAM_INT);
+		$q->bindValue(':t', time(), PDO::PARAM_INT);
+		$q->bindValue(':b', $note);
+		$q->execute() or error(db_error($q));
+		modLog('Added a note on fingerprint ' . $link);
+		header('Location: ?/fp/' . $hash . '#notes', true, $config['redirect_http']);
+		return;
+	}
+
+	if (isset($_POST['new_ban'], $_POST['reason'], $_POST['length'], $_POST['board'])) {
+		$scope = $_POST['board'] == '*' ? false : $_POST['board'];
+		imgboard_require_ban_scope($scope);
+		$identity = imgboard_fp_identity($hash);
+		if (!array_filter($identity))
+			error('Nothing on record to ban.');
+		// with no public address, the ban row holds an unroutable one and only the identifiers apply
+		$ip = $identity['ips'][0] ?? '0.0.0.0';
+		Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $scope, false, false,
+			[ strlen($hash) === 32 ? 'cookie_id' : 'fp_hash' => $hash, 'ip' => $ip ]);
+		modLog('Banned fingerprint ' . $link);
+		header('Location: ?/fp/' . $hash, true, $config['redirect_http']);
+		return;
+	}
 
 	// Below show_ip: posts only, no addresses or device data.
 	$can_ip = hasPermission($config['mod']['show_ip']);
@@ -3584,9 +3728,26 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	}
 	foreach ($rows as &$r) { $r['network'] = imgboard_fp_network($r['ip'] ?? ''); } unset($r);
 
+	$notes = [];
+	if (hasPermission($config['mod']['view_notes'])) {
+		imgboard_fp_notes_table();
+		$keys = implode(',', array_map([$pdo, 'quote'], imgboard_fp_cookies($hash))); // includes the key itself
+		$q = query("SELECT ``imgboard_fp_notes``.*, `username` FROM ``imgboard_fp_notes`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `fp_key` IN ($keys) ORDER BY `time` DESC") or error(db_error());
+		$notes = $q->fetchAll(PDO::FETCH_ASSOC);
+	}
+
 	$tag = imgboard_fp_tag($hash);
 	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
 		'found'       => $rows || $activity['total'] || $activity['visits'],
+		'notes'       => $notes,
+		'can_notes'   => hasPermission($config['mod']['view_notes']),
+		'can_note'    => hasPermission($config['mod']['create_notes']),
+		'can_unnote'  => hasPermission($config['mod']['remove_notes']),
+		'can_ban'     => hasPermission($config['mod']['ban']),
+		'fp_action'   => '?/fp/' . $hash,
+		'boards'      => listBoards(),
+		'reasons'     => $config['premade_ban_reasons'],
+		'token'       => make_secure_link_token('fp/' . $hash),
 		'hash'        => $hash,
 		'tag'         => $tag,
 		'can_ip'      => $can_ip,

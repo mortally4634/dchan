@@ -21,7 +21,7 @@ $seen = 0;
 while ($b = $q->fetch(PDO::FETCH_ASSOC)) {
 	$post = json_decode($b['post'], true);
 	if (!is_array($post) || (empty($post['cookie_id']) && empty($post['fp_hash']))) continue;
-	imgboard_fp_ban_capture((int)$b['id'], $post);
+	imgboard_fp_ban_capture((int)$b['id'], $post, (int)$b['creator'] !== -1);
 	$seen++;
 }
 

@@ -1,9 +1,10 @@
 <div class="fp-bans">
 	<p class="unimportant">
 		These identifiers make a ban follow its target to a new address. A <strong>cookie</strong> is one
-		browser's random id and matches anywhere. A <strong>device</strong> fingerprint only matches on the
-		network shown, because identical phones share it. Unbanning, an accepted appeal or expiry lifts them
-		automatically; <em>remove</em> lifts only the identifiers and leaves the IP ban in place.
+		browser's random id. A <strong>device</strong> fingerprint matches anywhere for staff bans and only
+		on its network for automatic ones. Identical devices share a fingerprint. Unbanning, an accepted
+		appeal or expiry lifts them automatically; <em>remove</em> lifts only the identifiers and leaves the
+		IP ban in place.
 	</p>
 
 	{% if bans is empty %}
@@ -23,7 +24,7 @@
 					<td>{{ b.id }}</td>
 					<td>
 						{% for l in b.links %}
-							{% if l.cookie_id %}cookie <code>{{ l.cookie_id|e }}</code>{% else %}device <code>{{ l.device|e }}</code> on {{ l.net|e }}{% endif %}<br>
+							{% if l.cookie_id %}cookie <code>{{ l.cookie_id|e }}</code>{% elseif l.device %}device <code>{{ l.device|e }}</code> {{ l.net == '*' ? 'anywhere' : 'on ' ~ l.net|e }}{% else %}address {{ l.net|e }}{% endif %}<br>
 						{% endfor %}
 					</td>
 					<td>{% if b.board %}/{{ b.board|e }}/{% else %}<em>all</em>{% endif %}</td>

@@ -72,6 +72,36 @@
 		{% endfor %}
 	</table>
 
+	{% if can_notes %}
+	<h3 id="notes">Notes</h3>
+	<table class="modlog">
+		{% for n in notes %}
+		<tr>
+			<td class="k">{{ n.time|date('Y-m-d H:i') }}</td>
+			<td class="k">{{ n.username ? n.username|e : 'deleted?' }}</td>
+			<td>{{ n.body }}</td>
+			{% if can_unnote %}<td class="k"><a href="?/fp/{{ hash|e }}/remove_note/{{ n.id }}">[remove]</a></td>{% endif %}
+		</tr>
+		{% else %}
+		<tr><td class="unimportant">No notes.</td></tr>
+		{% endfor %}
+	</table>
+	{% endif %}
+	{% if can_note %}
+	<form action="{{ fp_action|e }}" method="post">
+		<input type="hidden" name="token" value="{{ token }}">
+		<textarea name="note" rows="3" cols="48" required></textarea><br>
+		<input type="submit" value="New note">
+	</form>
+	{% endif %}
+
+	{% if can_ban %}
+	<details id="ban">
+		<summary>Ban this fingerprint</summary>
+		{% include 'mod/ban_form.html' %}
+	</details>
+	{% endif %}
+
 	<h3>Activity{% if activity.total > activity.events|length %} <span class="unimportant">(newest {{ activity.events|length }} of {{ activity.total }})</span>{% endif %}</h3>
 	<table class="modlog">
 		<tr><th>Time</th><th>What</th><th>Board</th>{% if can_ip %}<th>IP</th>{% endif %}<th>Details</th></tr>

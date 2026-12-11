@@ -196,11 +196,14 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   hash per poster; clicking it lists that fingerprint's posts (plus bans, addresses and reports for Mods).
 - DTEG browser fingerprinting (`js/dteg/`: device and headless checks, WebRTC IP discovery, extension detection, input-cadence timing without keystroke content) with a trust score, an append-only history of every report and its request headers (also recorded for each post, with or without JavaScript), a per-visitor list and bulk export
   (Manager+ only), plus VPN/proxy detection (proxycheck.io) beside the IP.
-- **Fingerprint bans** (`?/fp-bans`, Mod+): a ban on a post (or an automatic ban) also holds
-  that browser's cookie anywhere, and its device fingerprint on the same /24 or /64 network,
-  until the ban ends. Typed address and range bans stay address-only. Turn device matching off
-  with `$config['imgboard_fp_ban_device']`. Both identifiers come from the visitor's browser,
-  so this slows evaders down; it cannot stop a determined one.
+- **Fingerprint bans** (`?/fp-bans`, Mod+): a staff ban on a post or a fingerprint page holds every
+  identifier on record for that fingerprint (browser cookies, device fingerprints, public
+  addresses) anywhere, until the ban ends. A ban typed for one address asks which fingerprints
+  seen there to ban; range bans stay address-only. Automatic bans hold only the cookie, and the
+  device fingerprint on the same /24 or /64 network. Identical devices share a fingerprint, so a
+  staff ban can catch them too. Turn device matching off with `$config['imgboard_fp_ban_device']`.
+  The identifiers come from the visitor's browser, so this cannot stop a determined evader.
+- **Fingerprint notes**: staff can add notes on a fingerprint's page.
 - File-hash bans, steganography check on images, per-board IP post deletion.
 - Admin-editable mod log, drag-to-reorder top bar editor, mod-mode overboard (`?/o`).
 - "View as <role>" preview with a persistent banner.
@@ -263,7 +266,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.5.7 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.5.8 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.
