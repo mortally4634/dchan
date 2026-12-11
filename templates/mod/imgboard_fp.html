@@ -38,6 +38,18 @@
 	{% endif %}
 
 	<table class="modlog">
+		{% if staff is not null %}
+			<tr><td class="k">Staff</td><td>
+				{% for s in staff %}
+					{% if s.current is null %}<strong>Staff device</strong> (account not recorded)
+					{% else %}<strong>{{ s.current ? 'Current staff' : 'Former staff' }}:</strong> {{ s.name|e }}{% if s.role %} ({{ s.role|e }}){% endif %}{% endif %}
+					{% if not s.browser %}<span class="unimportant">&mdash; same device fingerprint only, which identical devices share</span>{% endif %}
+					{% if not loop.last %}<br>{% endif %}
+				{% else %}
+					<span class="unimportant">none on record</span>
+				{% endfor %}
+			</td></tr>
+		{% endif %}
 		<tr><td class="k">First seen</td><td>{{ first ? first|date('Y-m-d H:i') : '-' }}</td></tr>
 		<tr><td class="k">Last seen</td><td>{{ last ? last|date('Y-m-d H:i') : '-' }}</td></tr>
 		<tr><td class="k">On record</td><td>

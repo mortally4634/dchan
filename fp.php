@@ -60,6 +60,7 @@ list($cookie_id) = imgboard_visitor_ids($_COOKIE);
 $ip = substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45);
 $now = time();
 $is_staff = false;
+$staff = null;
 $banned = false;
 
 try {
@@ -70,10 +71,11 @@ try {
 		if (empty($_COOKIE[$cn]) || !is_string($_COOKIE[$cn])) { continue; }
 		$parts = explode(':', $_COOKIE[$cn]);
 		if (count($parts) !== 3) { continue; }
-		$mq = prepare("SELECT `id`, `password` FROM ``mods`` WHERE `username` = :u");
+		$mq = prepare("SELECT `id`, `username`, `type`, `password` FROM ``mods`` WHERE `username` = :u");
 		$mq->bindValue(':u', $parts[0]);
-		if ($mq->execute() && imgboard_session_valid($parts, $mq->fetch(PDO::FETCH_ASSOC))) {
+		if ($mq->execute() && imgboard_session_valid($parts, $row = $mq->fetch(PDO::FETCH_ASSOC))) {
 			$is_staff = true;
+			$staff = $row;
 			break;
 		}
 	}
@@ -185,6 +187,15 @@ try {
 		$s->bindValue(':i', $ip);
 		$s->bindValue(':t', $now, PDO::PARAM_INT);
 		$s->bindValue(':t2', $now, PDO::PARAM_INT);
+		$s->execute();
+
+		imgboard_staff_devices_table();
+		$s = prepare("INSERT INTO ``imgboard_staff_devices`` (`mod_id`,`stable_hash`,`cookie_id`,`username`,`type`,`time`)
+			VALUES (:m,:s,:c,:u,:y,:t) ON DUPLICATE KEY UPDATE `username` = :u2, `type` = :y2, `time` = :t2");
+		foreach ([':m' => $staff['id'], ':s' => $stable_hash, ':c' => $cookie_id, ':u' => $staff['username'],
+			':y' => $staff['type'], ':t' => $now, ':u2' => $staff['username'], ':y2' => $staff['type'], ':t2' => $now] as $name => $value) {
+			$s->bindValue($name, $value);
+		}
 		$s->execute();
 	}
 

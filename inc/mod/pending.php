@@ -3408,6 +3408,78 @@ function imgboard_fp_activity(string $key): array {
 	];
 }
 
+// Staff accounts seen per device. Name and rank are stored so they outlive the account.
+function imgboard_staff_devices_table(): void {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_staff_devices`` (
+		`mod_id` int(11) NOT NULL,
+		`stable_hash` varchar(32) CHARACTER SET ascii NOT NULL DEFAULT '',
+		`cookie_id` varchar(64) CHARACTER SET ascii NOT NULL DEFAULT '',
+		`username` varchar(30) NOT NULL,
+		`type` smallint(2) NOT NULL,
+		`time` int(11) NOT NULL,
+		PRIMARY KEY (`mod_id`,`stable_hash`,`cookie_id`),
+		KEY `k_stable` (`stable_hash`), KEY `k_cookie` (`cookie_id`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+// Current and former staff tied to a fingerprint, by staff page visits and capcode-capable logins.
+function imgboard_fp_staff(string $key): array {
+	global $pdo;
+
+	$cookies = implode(',', array_map([$pdo, 'quote'], imgboard_fp_cookies($key)));
+	$hash = $pdo->quote($key);
+	$rows = function (string $sql): array {
+		try {
+			$q = query($sql);
+			return $q ? $q->fetchAll(PDO::FETCH_ASSOC) : [];
+		} catch (\Throwable $e) {
+			return [];
+		}
+	};
+
+	$found = [];
+	$note = function (array $r) use (&$found) {
+		$id = (int)$r['mod_id'];
+		$found[$id] ??= ['username' => '', 'type' => 0, 'browser' => false];
+		if (!empty($r['username'])) { $found[$id]['username'] = $r['username']; $found[$id]['type'] = (int)$r['type']; }
+		if (!empty($r['browser'])) $found[$id]['browser'] = true;
+	};
+	foreach ($rows("SELECT `mod_id`, `username`, `type`, `cookie_id` IN ($cookies) AS `browser` FROM ``imgboard_staff_devices`` WHERE `stable_hash` = $hash OR `cookie_id` IN ($cookies) ORDER BY `time`") as $r) {
+		$note($r);
+	}
+	// staff posts cover accounts from before visits recorded who it was
+	foreach (listBoards() as $b) {
+		foreach ($rows(sprintf("SELECT `mod_id`, MAX(`cookie_id` IN ($cookies)) AS `browser` FROM ``posts_%s`` WHERE `mod_id` IS NOT NULL AND (`fp_hash` = $hash OR `cookie_id` IN ($cookies)) GROUP BY `mod_id`", $b['uri'])) as $r) {
+			$note($r);
+		}
+	}
+
+	if (!$found) {
+		$old = $rows("SELECT MAX(`cookie_id` IN ($cookies)) AS `browser` FROM ``imgboard_staff_fp`` WHERE `stable_hash` = $hash OR `cookie_id` IN ($cookies) HAVING COUNT(*) > 0");
+		return $old ? [['current' => null, 'name' => '', 'role' => '', 'browser' => !empty($old[0]['browser'])]] : [];
+	}
+
+	$accounts = [];
+	foreach ($rows('SELECT `id`, `username`, `type` FROM ``mods`` WHERE `id` IN (' . implode(',', array_keys($found)) . ')') as $a) {
+		$accounts[(int)$a['id']] = $a;
+	}
+	$staff = [];
+	foreach ($found as $id => $f) {
+		$a = $accounts[$id] ?? null;
+		// a deleted or disabled account is former staff
+		$current = $a !== null && in_array((int)$a['type'], IMGBOARD_ROLE_RANKS, true);
+		$type = $current ? (int)$a['type'] : $f['type'];
+		$staff[] = [
+			'current' => $current,
+			'name'    => $a['username'] ?? ($f['username'] !== '' ? $f['username'] : 'account #' . $id),
+			'role'    => (string)array_search($type, IMGBOARD_ROLE_RANKS, true),
+			'browser' => $f['browser'],
+		];
+	}
+	usort($staff, fn($x, $y) => $y['current'] <=> $x['current']);
+	return $staff;
+}
+
 function mod_imgboard_fp_view(Context $ctx, $hash) {
 	global $mod;
 	$config = $ctx->get('config');
@@ -3535,6 +3607,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'sightings'   => $can_ip ? $rows : [],
 		'report_text' => $report_text,
 		'fp_label'    => imgboard_setting_get('fp_label', 'DTEG'),
+		'staff'       => hasPermission($config['mod']['fp_staff']) ? imgboard_fp_staff($hash) : null,
 	], $mod);
 }
 
