@@ -22,6 +22,9 @@
 	$config['domain']        = 'example.com';
 	$config['sitetitle']     = 'example.com';
 	$config['root']          = '/';
+	// Absolute public address (no trailing slash) for canonical and link-preview URLs,
+	// which search engines need with the scheme.
+	$config['site_url']      = 'https://' . $config['domain'];
 
 	// Strip camera / GPS metadata from uploads without recompressing them (needs exiftool,
 	// which docker/php/Dockerfile installs).
@@ -71,6 +74,11 @@
 	$config['mod']['deletebyip']        = 10; // JANITOR - [D+]  / [B&D+]
 	$config['mod']['deletebyip_global'] = 10; // JANITOR - [D++] / [B&D++]
 	$config['mod']['ban']               = 10; // JANITOR - [B]
+
+	// Dashboard link to your webmail (empty = none). It has its own accounts, so the rank
+	// below only controls who sees the link.
+	$config['webmail_url']    = getenv('VICHAN_WEBMAIL_URL') ?: '';
+	$config['mod']['webmail'] = 20; // Mod
 	$config['mod']['bandelete']         = 10; // JANITOR - [B&D]
 
 	// Root only: each of these lets its holder run code on the server or script in other staff
@@ -236,7 +244,7 @@
 	// a blank vichan version before/without install. Pin the upstream vichan
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.2';
-	$config['imgboard_dchan_version']     = '1.5.8';
+	$config['imgboard_dchan_version']     = '1.6.1';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

@@ -32,6 +32,9 @@ if [ -z  "${XDEBUG_OUT_DIR:-''}" ] ; then
     chmod 755 "$XDEBUG_OUT_DIR"
 fi
 
+# Drop links whose file no longer exists in the image (left behind by earlier versions).
+find /var/www -maxdepth 1 -type l ! -exec test -e {} \; -delete
+
 # Link the entrypoints from the exposed directory.
 ln -nfs \
     /code/tools/ \
@@ -48,8 +51,8 @@ cp -ur /code/stylesheets /var/www/
 chown www-data /var/www
 chgrp www-data /var/www
 
-# Initialize an empty robots.txt with the default if it doesn't exist.
-touch /var/www/robots.txt
+# Install the default robots.txt if there is none, or only an empty one.
+[ -s /var/www/robots.txt ] || cp /code/docker/php/robots.txt /var/www/robots.txt
 
 # Link the cache and tmp files directory.
 ln -nfs /var/tmp/vichan /var/www/tmp

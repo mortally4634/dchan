@@ -163,7 +163,8 @@ function mod_dashboard(Context $ctx) {
 	// "Download all (N)"). Only computed for staff who can open that page.
 	if (hasPermission($config['mod']['fp_data'])) {
 		try {
-			$args['fp_count'] = (int)query("SELECT COUNT(DISTINCT `stable_hash`) FROM ``imgboard_fp``")->fetchColumn();
+			$not_staff = function_exists('imgboard_staff_fp_where') ? imgboard_staff_fp_where() : '1';
+			$args['fp_count'] = (int)query("SELECT COUNT(DISTINCT `stable_hash`) FROM ``imgboard_fp`` WHERE $not_staff")->fetchColumn();
 		} catch (Exception $e) {
 			$args['fp_count'] = null; // table not created yet: show no number
 		}
@@ -333,10 +334,12 @@ function mod_search(Context $ctx, $type, $search_query_escaped, $page_no = 1) {
 			$sql_like .= ' AND ';
 		$phrase = preg_replace('/^\'(.+)\'$/', '\'%$1%\'', $phrase);
 		if (is_array($sql_field)) {
+			$sql_like .= '(';
 			foreach ($sql_field as $field) {
 				$sql_like .= '`' . $field . '` LIKE ' . $phrase . ' ESCAPE \'!\' OR';
 			}
 			$sql_like = preg_replace('/ OR$/', '', $sql_like);
+			$sql_like .= ')';
 		} else {
 			$sql_like .= '`' . $sql_field . '` LIKE ' . $phrase . ' ESCAPE \'!\'';
 		}
@@ -2440,6 +2443,7 @@ function mod_pm(Context $ctx, $id, $reply = false) {
 			$mod
 		);
 	} else {
+		$pm['token'] = make_secure_link_token('PM/' . $id);
 		mod_page(sprintf('%s &ndash; #%d', _('Private message'), $id), $config['file_mod_pm'], $pm, $mod);
 	}
 }
@@ -2824,8 +2828,8 @@ function mod_config(Context $ctx, $board_config = false) {
 	if ($board_config && !openBoard($board_config))
 		error($config['error']['noboard']);
 
-	else {
-		include $board_config . '/config.php';;
+	elseif ($board_config && is_file($board_config . '/config.php')) {
+		include $board_config . '/config.php';
 	}
 
 	if (!hasPermission($config['mod']['edit_config'], $board_config))
@@ -2888,6 +2892,10 @@ function mod_config(Context $ctx, $board_config = false) {
 		}
 
 		$var['value'] = $c;
+		// config.php is only read as text, so the live value is what tells the types apart.
+		if ($c !== null) {
+			$var['type'] = gettype($c);
+		}
 	}
 	unset($var);
 
@@ -2897,9 +2905,13 @@ function mod_config(Context $ctx, $board_config = false) {
 		foreach ($conf as $var) {
 			$field_name = 'cf_' . (is_array($var['name']) ? implode('/', $var['name']) : $var['name']);
 
+			// Lists have no input here, and casting a form value over one would destroy it.
+			if ($var['type'] == 'array')
+				continue;
+
 			if ($var['type'] == 'boolean')
 				$value = isset($_POST[$field_name]);
-			elseif (isset($_POST[$field_name]))
+			elseif (isset($_POST[$field_name]) && is_string($_POST[$field_name]))
 				$value = $_POST[$field_name];
 			else
 				continue; // ???
@@ -2922,7 +2934,7 @@ function mod_config(Context $ctx, $board_config = false) {
 
 				$config_append .= ' = ';
 				if (@$var['permissions'] && isset($config['mod']['groups'][$value])) {
-					$config_append .= $config['mod']['groups'][$value];
+					$config_append .= strtoupper($config['mod']['groups'][$value]);
 				} else {
 					$config_append .= var_export($value, true);
 				}

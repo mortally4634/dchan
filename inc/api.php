@@ -211,20 +211,21 @@ class Api {
 	}
 	
 	public function translateBoard($board) {
-		$apiBoard = [];
-		
-		foreach ($boards as $board) {
-			$apiBoard['uri'] = $board['uri'];
-			$apiBoard['title'] = $board['title'];
-			$apiBoard['subtitle'] = $board['subtitle'];
-		}
-
-		return $apiBoard;
+		return [
+			'uri' => $board['uri'],
+			'title' => $board['title'],
+			'subtitle' => $board['subtitle'],
+		];
 	}
 
 	public function translateBoards($boards) {
+		global $config;
 		$apiBoards = [];
 		foreach ($boards as $board) {
+			// Staff-only boards are not announced publicly.
+			if (in_array($board['uri'], $config['imgboard_staff_boards'] ?? [], true)) {
+				continue;
+			}
 			$apiBoards[] = $this->translateBoard($board);
 		}
 		return $apiBoards;

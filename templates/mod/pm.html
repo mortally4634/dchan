@@ -33,6 +33,7 @@
 	
 	<ul style="list-style:none;text-align:center;padding:0">
 		<li style="padding:5px 0">
+			<input type="hidden" name="token" value="{{ token }}">
 			<input type="submit" name="delete" value="{% trans 'Delete forever' %}">
 		</li>
 		{% if sender != 0 and mod|hasPermission(config.mod.create_pm) %}

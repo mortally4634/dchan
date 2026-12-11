@@ -50,7 +50,7 @@ $pages = [
 	'/users/new'				=> 'secure_POST user_new',	// create a new user
 
 	'/new_PM/([^/]+)'			=> 'secure_POST new_pm',	// create a new pm
-	'/PM/(\d+)(/reply)?'			=> 'pm',			// read a pm
+	'/PM/(\d+)(/reply)?'			=> 'secure_POST pm',			// read a pm
 	'/inbox'				=> 'inbox',			// pm inbox
 
 	'/log'					=> 'log',			// modlog

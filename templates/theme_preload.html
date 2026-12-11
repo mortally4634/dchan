@@ -1,18 +1,20 @@
 {#
 	Apply the viewer's saved board theme BEFORE the first paint, so a page never flashes
-	the default (Yotsuba B) theme for a moment on load or refresh. main.js applies the theme
-	too, but only after the scripts run - too late, hence the flash.
+	the default (Yotsuba B) theme. main.js applies the theme too, but only after the scripts
+	run - too late.
 
-	This is the ONLY #stylesheet link; it is static (not created by script) so the browser
-	treats it as render-blocking. When the saved theme differs from what is already showing,
-	the page is hidden until that theme's stylesheet has loaded, which removes the flash even
-	if the browser would otherwise paint the base stylesheet first. A timeout un-hides no
-	matter what, so a missing/slow theme file can never leave the page blank.
+	The one #stylesheet link is written into the page while it is being parsed, with the
+	saved theme already in its href. That is what makes the browser hold the first paint for
+	it: a link whose href is set (or changed) by script does NOT block painting, and hiding
+	the page does not hide its background colour.
+
+	data-cfasync="false" is required: Cloudflare Rocket Loader otherwise postpones the script
+	until after the page has painted, which brings the flash back.
 #}
-<link rel="stylesheet" media="screen" type="text/css" id="stylesheet"{% if config.default_stylesheet.1 != '' %} href="{{ config.uri_stylesheets }}{{ config.default_stylesheet.1 }}?v={{ config.resource_version }}"{% endif %}>
-<script>
+<script data-cfasync="false">
 (function () {
 	var choices = { {% for name, uri in config.stylesheets %}'{{ name|e('js') }}': '{{ uri ? (config.uri_stylesheets ~ uri) : '' }}'{% if not loop.last %}, {% endif %}{% endfor %} };
+	var href = '{% if config.default_stylesheet.1 != '' %}{{ config.uri_stylesheets }}{{ config.default_stylesheet.1 }}{% endif %}';
 	try {
 		var sel = null;
 		{% if config.stylesheets_board %}
@@ -22,25 +24,13 @@
 		{% endif %}
 		if (!sel) { sel = localStorage.getItem('stylesheet'); }
 		if (sel && choices.hasOwnProperty(sel)) {
+			href = choices[sel]; // '' = Yotsuba B: the base stylesheet already is it
 			document.documentElement.className += ' theme-' + sel.toLowerCase().replace(/[^a-z0-9]/g, '');
-			var link = document.getElementById('stylesheet');
-			var href = choices[sel] ? choices[sel] + '?v={{ config.resource_version }}' : '';
-			var current = link.getAttribute('href') || '';
-			if (href !== current) {
-				if (href) {
-					// Hide until the chosen theme is on, so the base theme is never shown first.
-					var html = document.documentElement;
-					html.style.visibility = 'hidden';
-					var show = function () { html.style.visibility = ''; };
-					link.addEventListener('load', show);
-					link.addEventListener('error', show);
-					setTimeout(show, 3000);
-					link.href = href;
-				} else {
-					link.removeAttribute('href'); // embedded (Yotsuba B): the base stylesheet already is it
-				}
-			}
 		}
 	} catch (e) {}
+	// Only values from the site's own theme list reach the markup, never the stored string.
+	document.write('<link rel="stylesheet" media="screen" type="text/css" id="stylesheet"'
+		+ (href ? ' href="' + href + '?v={{ config.resource_version }}"' : '') + '>');
 })();
 </script>
+<noscript><link rel="stylesheet" media="screen" type="text/css" id="stylesheet"{% if config.default_stylesheet.1 != '' %} href="{{ config.uri_stylesheets }}{{ config.default_stylesheet.1 }}?v={{ config.resource_version }}"{% endif %}></noscript>

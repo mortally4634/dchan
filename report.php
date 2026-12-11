@@ -4,7 +4,7 @@ $global = isset($_GET['global']);
 $post = (isset($_GET['post']) ? $_GET['post'] : false);
 $board = (isset($_GET['board']) ? $_GET['board'] : false);
 
-if (!$post || !preg_match('/^delete_\d+$/', $post) || !$board || !openBoard($board)) {
+if (!is_string($post) || !preg_match('/^delete_\d+$/', $post) || !is_string($board) || !$board || !openBoard($board)) {
 	header('HTTP/1.1 400 Bad Request');
 	error(_('Bad request.'));
 }

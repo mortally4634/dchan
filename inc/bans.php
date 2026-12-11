@@ -310,7 +310,7 @@ class Bans {
 				$ban['access'] = true;
 			}
 
-			if (filter_var($uncloaked_mask, FILTER_VALIDATE_IP) !== false) {
+			if (filter_var($ban['mask'], FILTER_VALIDATE_IP) !== false) {
 				$ban['single_addr'] = true;
 			}
 			if ($filter_staff || ($board_access !== false && !in_array($ban['board'], $board_access))) {

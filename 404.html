@@ -8,11 +8,11 @@
      static error page matches the rest of the site (and never flashes). main.js stores
      the resolved theme file in localStorage.stylesheet_uri when a theme is chosen. -->
 <link rel="stylesheet" href="/stylesheets/style.css">
-<link rel="stylesheet" id="stylesheet" href="">
-<script>
+<script data-cfasync="false">
 	try {
 		var uri = localStorage.getItem('stylesheet_uri');
-		if (uri) { document.getElementById('stylesheet').href = uri; }
+		// written while parsing so it blocks the first paint; only a theme path is accepted
+		if (/^\/stylesheets\/[\w\/-]+\.css$/.test(uri)) { document.write('<link rel="stylesheet" id="stylesheet" href="' + uri + '">'); }
 	} catch (e) {}
 </script>
 <style>

@@ -439,14 +439,16 @@ function setupBoard($array) {
 		@mkdir($board['dir'] . $config['dir']['res'], 0777)
 			or error("Couldn't create " . $board['dir'] . $config['dir']['img'] . ". Check permissions.", true);
 
-	// json api
-	if ($config['api']['enabled'] && !$mod) {
+	// json api: write the board list when it changes, not every time a board is opened
+	static $boards_written = null;
+	if ($config['api']['enabled'] && ($all_boards = listBoards()) !== $boards_written) {
+		$boards_written = $all_boards;
 		$api = new Api(
 			false, // original upload names are never published in the JSON API
 			$config['hide_email'],
 			$config['country_flags']
 		);
-		$json = json_encode($api->translateBoards(listBoards()));
+		$json = json_encode($api->translateBoards($all_boards));
 		$jsonFilename = 'boards.json';
 		file_write($jsonFilename, $json);
 	}
@@ -3062,13 +3064,17 @@ function delete_poll($poll_id) {
 }
 
 function vote_poll($poll_id, $choice_ids) {
-	global $config;
+	global $config, $pdo;
 	imgboard_poll_tables();
 
 	$choice_count = count($choice_ids);
 	if ($choice_count == 0) error("No voting choices provided.");
 
-	$query = prepare("SELECT * FROM ``polls`` WHERE `poll_id` = :poll_id");
+	// The poll row stays locked until commit (an error exits, which rolls back), so two requests
+	// from one address cannot both pass the "already voted" check below.
+	query("SELECT 1"); // opens the connection
+	$pdo->beginTransaction();
+	$query = prepare("SELECT * FROM ``polls`` WHERE `poll_id` = :poll_id FOR UPDATE");
 	$query->bindValue(':poll_id', $poll_id, PDO::PARAM_INT);
 	$query->execute() or error(db_error($query));
 	$poll = $query->fetch(PDO::FETCH_ASSOC);
@@ -3094,14 +3100,18 @@ function vote_poll($poll_id, $choice_ids) {
 	if ($query->fetch(PDO::FETCH_NUM)[0] != 0)
 		error("You have already voted on this poll.");
 
+	// The whole ballot is checked before any of it is recorded.
 	foreach ($choice_ids as $id) {
-		if (!is_numeric($id) || $id >= $max_options || $id < 0)
+		if (!is_string($id) || !ctype_digit($id) || $id >= $max_options)
 			error("Invalid vote choice.");
+	}
+	foreach (array_unique(array_map('intval', $choice_ids)) as $id) {
 		$query = prepare("INSERT INTO ``poll_votes`` (`poll_id`, `option_id`, `ip`, `time`) VALUES (:poll_id, :option_id, :ip, :time)");
 		$query->bindValue(':poll_id', $poll_id, PDO::PARAM_INT);
-		$query->bindValue(':option_id', (int)$id, PDO::PARAM_INT);
+		$query->bindValue(':option_id', $id, PDO::PARAM_INT);
 		$query->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
 		$query->bindValue(':time', time(), PDO::PARAM_INT);
 		$query->execute() or error(db_error($query));
 	}
+	$pdo->commit();
 }

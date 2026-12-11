@@ -127,6 +127,10 @@ $config['mod']['killswitch_temp'] = 30;  // Temp-JSID: any Admin
 $config['mod']['custom_pages']['/jsid']      = 'secure_POST jsid';
 $config['mod']['custom_pages']['/temp-jsid'] = 'secure_POST temp_jsid';
 
+// Proof-of-work check (docker/nginx/vichan.conf). Off by default.
+$config['mod']['pow_check'] = 30;  // Admins only
+$config['mod']['custom_pages']['/pow-check/toggle'] = 'secure pow_check_toggle';
+
 // Admin-editable moderation log (edit / delete / add entries).
 $config['mod']['edit_modlog'] = 30;  // Admins only
 $config['mod']['custom_pages']['/modlog-edit'] = 'secure_POST modlog_edit';
@@ -1731,6 +1735,7 @@ function imgboard_render_news_page(bool $as_mod = false) {
 		'mod'                 => $show_mod,
 		'hide_dashboard_link' => true,
 		'title'               => 'News',
+		'seo_path'            => $as_mod ? '' : 'news.php',
 		'subtitle'            => '',
 		'boardlist'           => createBoardlist($as_mod),
 		'body'                => Element('imgboard_news_page.html', [
@@ -1768,6 +1773,7 @@ function imgboard_render_content_page(string $key, string $title, string $defaul
 		'mod'                 => $show_mod,
 		'hide_dashboard_link' => true,
 		'title'               => $title,
+		'seo_path'            => $as_mod ? '' : $key . '.php',
 		'subtitle'            => '',
 		'boardlist'           => createBoardlist($as_mod),
 		'body'                => Element('imgboard_content_page.html', [
@@ -1895,6 +1901,31 @@ function imgboard_killswitch_flag(): string {
 	// which is the web root (/var/www) during a request.
 	$root = ($config['root_file'] ?? false) ?: (getcwd() ?: '/var/www');
 	return rtrim($root, '/') . '/killswitch.flag';
+}
+
+// While this file exists nginx runs the Anubis proof-of-work check.
+function imgboard_pow_flag(): string {
+	return dirname(imgboard_killswitch_flag()) . '/anubis-on.flag';
+}
+
+function imgboard_pow_on(): bool {
+	return file_exists(imgboard_pow_flag());
+}
+
+function mod_pow_check_toggle(Context $ctx) {
+	global $config;
+	if (!hasPermission($config['mod']['pow_check'])) error($config['error']['noaccess']);
+	$flag = imgboard_pow_flag();
+	$on = !file_exists($flag);
+	// Anubis only sends visitors back to listed hosts. Turned on for any other, nobody (staff
+	// included) could get past the challenge to turn it off again.
+	$hosts = array_map('trim', explode(',', strtolower(getenv('VICHAN_ANUBIS_DOMAINS') ?: '')));
+	if ($on && !in_array(strtolower($_SERVER['HTTP_HOST'] ?? ''), $hosts, true)) {
+		error('Add ' . utf8tohtml($_SERVER['HTTP_HOST'] ?? '') . ' to VICHAN_ANUBIS_DOMAINS in .env, run "docker compose up -d", then try again.');
+	}
+	if (!($on ? @touch($flag) : @unlink($flag))) error('Could not change the proof-of-work check.');
+	modLog($on ? 'Turned the proof-of-work check on' : 'Turned the proof-of-work check off');
+	header('Location: ?/dashboard', true, $config['redirect_http']);
 }
 
 function imgboard_killswitch_mode(): string {
@@ -4369,10 +4400,16 @@ function imgboard_push_table(): string {
 	return 'imgboard_push_subs';
 }
 
+// Another page cannot send this content type without a CORS preflight, so it cannot
+// change a staff member's push subscriptions with their cookie.
+function imgboard_json_request(): bool {
+	return stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') === 0;
+}
+
 function mod_notify_subscribe(Context $ctx) {
 	global $mod;
 	header('Content-Type: application/json');
-	if (!$mod) { echo '{"ok":0}'; return; }
+	if (!$mod || !imgboard_json_request()) { echo '{"ok":0}'; return; }
 	$d = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true);
 	$ep = is_array($d) ? ($d['endpoint'] ?? '') : '';
 	$p  = is_array($d) ? ($d['keys']['p256dh'] ?? '') : '';
@@ -4399,12 +4436,14 @@ function mod_notify_subscribe(Context $ctx) {
 function mod_notify_unsubscribe(Context $ctx) {
 	global $mod;
 	header('Content-Type: application/json');
-	if (!$mod) { echo '{"ok":0}'; return; }
+	if (!$mod || !imgboard_json_request()) { echo '{"ok":0}'; return; }
 	$d = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true);
 	$ep = is_array($d) ? ($d['endpoint'] ?? '') : '';
 	if (is_string($ep) && $ep !== '') {
 		imgboard_push_table();
-		$q = prepare("DELETE FROM ``imgboard_push_subs`` WHERE `endpoint` = :e");
+		// Only your own subscription.
+		$q = prepare("DELETE FROM ``imgboard_push_subs`` WHERE `endpoint` = :e AND `mod_id` = :m");
+		$q->bindValue(':m', $mod['id'], PDO::PARAM_INT);
 		$q->bindValue(':e', $ep);
 		$q->execute();
 	}

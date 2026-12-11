@@ -6,6 +6,8 @@
 
 defined('TINYBOARD') or exit;
 
+// A filter's properties are whatever keys its config entry has.
+#[\AllowDynamicProperties]
 class Filter {
 	public $flood_check;
 	private $condition;

@@ -1,7 +1,7 @@
 # Based on https://github.com/dead-guru/devichan/blob/master/php-fpm/Dockerfile
 
-FROM composer:lts AS composer
-FROM php:8.3-fpm-alpine
+FROM composer:2 AS composer
+FROM php:8.3.37-fpm-alpine
 
 RUN apk add --no-cache \
     zlib \
@@ -33,6 +33,8 @@ RUN apk add --no-cache \
     pcre-dev \
     libzip \
     libzip-dev \
+    gmp \
+    gmp-dev \
     $PHPIZE_DEPS \
     && docker-php-ext-configure gd \
         --with-webp=/usr/include/webp \
@@ -41,6 +43,7 @@ RUN apk add --no-cache \
         gd \
         curl \
         bcmath \
+        gmp \
         opcache \
         pdo_mysql \
         gettext \
@@ -68,6 +71,7 @@ RUN apk add --no-cache \
         imagemagick-dev \
         pcre-dev \
         libzip-dev \
+        gmp-dev \
         $PHPIZE_DEPS \
     && rm -rf /var/cache/* \
     && rm -rf /tmp/pear
@@ -84,11 +88,14 @@ RUN sed -i 's/\r$//' /usr/local/bin/bootstrap.sh && chmod +x /usr/local/bin/boot
 
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 
-# Copy the actual project (use .dockerignore to exclude stuff).
-COPY . /code
+# Dependencies come from the manifests first, so this slow layer is only rebuilt when
+# composer.json / composer.lock change.
+COPY composer.json composer.lock /code/
+RUN cd /code && composer install --no-scripts --no-autoloader --no-interaction
 
-# Install the compose depedencies.
-RUN cd /code && composer install
+# Copy the project (see .dockerignore), then build the autoloader with the source present.
+COPY . /code
+RUN cd /code && composer dump-autoload -o --no-interaction
 
 WORKDIR "/var/www"
 CMD [ "bootstrap.sh" ]

@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 	<meta charset="utf-8">
 
@@ -14,17 +14,22 @@
 	{% set meta_subject %}{% if config.thread_subject_in_title and thread.subject %}{{ thread.subject|e }}{% else %}{{ thread.body_nomarkup|remove_modifiers[:256]|e }}{% endif %}{% endset %}
 
 	<meta name="description" content="{{ board.url }} - {{ board.title|e }} - {{ meta_subject }}" />
-	<meta name="twitter:card" value="summary">
+	<meta name="twitter:card" content="summary">
+	<meta name="robots" content="max-image-preview:large, max-snippet:-1" />
+	<meta property="og:site_name" content="{{ config.sitetitle|e }}" />
 	<meta name="twitter:title" content="{{ meta_subject }}" />
 	<meta name="twitter:description" content="{{ thread.body_nomarkup|remove_modifiers|e }}" />
-	{% if thread.files.0.thumb and not thread.files.0.pending %}<meta name="twitter:image" content="{{ config.domain }}/{{ board.uri }}/{{ config.dir.thumb }}{{ thread.files.0.thumb }}" />{% endif %}
+	{% if thread.files.0.thumb and not thread.files.0.pending %}<meta name="twitter:image" content="{{ config.site_url }}/{{ board.uri }}/{{ config.dir.thumb }}{{ thread.files.0.thumb }}" />{% endif %}
 	<meta property="og:title" content="{{ meta_subject }}" />
 	<meta property="og:type" content="article" />
-	<meta property="og:url" content="{{ config.domain }}/{{ board.uri }}/{{ config.dir.res }}{{ thread.id }}.html" />
-	{% if thread.files.0.thumb and not thread.files.0.pending %}<meta property="og:image" content="{{ config.domain }}/{{ board.uri }}/{{ config.dir.thumb }}{{ thread.files.0.thumb }}" />{% endif %}
+	<link rel="canonical" href="{{ config.site_url }}/{{ board.uri }}/{{ config.dir.res }}{{ thread.id }}.html" />
+	<meta property="og:url" content="{{ config.site_url }}/{{ board.uri }}/{{ config.dir.res }}{{ thread.id }}.html" />
+	{% if thread.files.0.thumb and not thread.files.0.pending %}<meta property="og:image" content="{{ config.site_url }}/{{ board.uri }}/{{ config.dir.thumb }}{{ thread.files.0.thumb }}" />{% endif %}
 	<meta property="og:description" content="{{ thread.body_nomarkup|remove_modifiers|e }}" />
 
-	<title>{{ board.url }} - {{ meta_subject }}</title>
+	<title>{{ board.url }} - {{ meta_subject }} | {{ config.sitetitle|e }}</title>
+	{# Full thread page only. The function escapes user text for a script block. #}
+	{% if not mod and not isnoko50 %}{% set thread_ld = imgboard_thread_jsonld(thread) %}{% if thread_ld %}<script type="application/ld+json">{{ thread_ld|raw }}</script>{% endif %}{% endif %}
 </head>
 <body class="8chan vichan {% if mod %}is-moderator{% else %}is-not-moderator{% endif %} active-thread" data-stylesheet="{% if config.default_stylesheet.1 != '' %}{{ config.default_stylesheet.1 }}{% else %}default{% endif %}">
 	{{ boardlist.top }}

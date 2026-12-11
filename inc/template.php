@@ -5,6 +5,7 @@
  */
 require_once 'inc/bootstrap.php';
 defined('TINYBOARD') or exit;
+require_once __DIR__ . '/seo.php';
 
 $twig = false;
 
@@ -163,6 +164,8 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			new Twig\TwigFunction('secure_link_confirm', 'twig_secure_link_confirm'),
 			new Twig\TwigFunction('secure_link', 'twig_secure_link'),
 			new Twig\TwigFunction('link_for', 'link_for'),
+			new Twig\TwigFunction('imgboard_thread_jsonld', 'imgboard_thread_jsonld'),
+			new Twig\TwigFunction('imgboard_pow_on', 'imgboard_pow_on'),
 			new Twig\TwigFunction('check_container', 'twig_check_container'),
 			// Imgboard: live pending file/link counts for the dashboard badges.
 			new Twig\TwigFunction('imgboard_pending_count', 'imgboard_pending_count'),

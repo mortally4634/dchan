@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 	<meta charset="utf-8">
 
@@ -17,16 +17,23 @@
 
 	{% set meta_subject %}{% if config.thread_subject_in_title and thread.subject %}{{ thread.subject|e }}{% else %}{{ thread.body_nomarkup|remove_modifiers[:256]|e }}{% endif %}{% endset %}
 
+	{# A board page has no single thread: describe the board itself. #}
+	{% if not meta_subject|trim %}{% set meta_subject %}{{ board.url }} - {{ board.title|e }}{% if board.subtitle %}: {{ board.subtitle|striptags|e }}{% endif %}{% endset %}{% endif %}
+
 	<meta name="description" content="{{ meta_subject }}" />
-	<meta name="twitter:card" value="summary">
+	<meta name="twitter:card" content="summary">
+	<meta property="og:site_name" content="{{ config.sitetitle|e }}" />
+	{% if not mod and not no_post_form %}{% for page in pages %}{% if page.selected %}
+	<link rel="canonical" href="{{ config.site_url }}/{{ board.uri }}/{% if page.num > 1 %}{{ page.num }}.html{% endif %}" />
+	{% endif %}{% endfor %}{% endif %}
 	<meta name="twitter:title" content="{{ board.url }} - {{ board.title|e }}" />
 	<meta name="twitter:description" content="{{ meta_subject }}" />
-	<meta name="twitter:image" content="{{ config.domain }}/{{ config.logo }}" />
+	{% if config.logo %}<meta name="twitter:image" content="{{ config.site_url }}/{{ config.logo }}" />{% endif %}
 	<meta property="og:title" content="{{ board.url }} - {{ board.title|e }}" />
 	<meta property="og:type" content="article" />
-	<meta property="og:image" content="{{ config.domain }}/{{ config.logo }}" />
+	{% if config.logo %}<meta property="og:image" content="{{ config.site_url }}/{{ config.logo }}" />{% endif %}
 	<meta property="og:description" content="{{ meta_subject }}" />
-	<title>{{ board.url }} - {{ board.title|e }}</title>
+	<title>{{ board.url }} - {{ board.title|e }} | {{ config.sitetitle|e }}</title>
 </head>
 <body class="8chan vichan {% if mod %}is-moderator{% else %}is-not-moderator{% endif %} active-{% if not no_post_form %}index{% else %}ukko{% endif %}" data-stylesheet="{% if config.default_stylesheet.1 != '' %}{{ config.default_stylesheet.1 }}{% else %}default{% endif %}">
 	{{ boardlist.top }}
@@ -91,7 +98,8 @@
 		{{ btn.prev }} {% for page in pages %}
 		 [<a {% if page.selected %}class="selected"{% endif %}{% if not page.selected %}href="{{ page.link }}"{% endif %}>{{ page.num }}</a>]{% if loop.last %} {% endif %}
 		{% endfor %} {{ btn.next }}
-		{% if config.catalog_link %}
+		{# The overboard has no catalog. #}
+		{% if config.catalog_link and board.dir %}
 			 | <a href="{{ config.root }}{% if mod %}{{ config.file_mod }}?/{% endif %}{{ board.dir }}{{ config.catalog_link }}">{% trans %}Catalog{% endtrans %}</a>
 		{% endif %}
 	</div>

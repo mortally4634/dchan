@@ -1,7 +1,7 @@
 <?php 
 /* This file is dedicated to the public domain; you may do as you wish with it. */
-$v = @(string)$_GET['v'];
-$t = @(string)$_GET['t'];
+$v = is_string($_GET['v'] ?? null) ? $_GET['v'] : '';
+$t = is_string($_GET['t'] ?? null) ? $_GET['t'] : '';
 $loop = @(boolean)$_GET['loop'];
 
 // Only same-site paths or http(s) URLs: blocks javascript:/data: links in [Download].

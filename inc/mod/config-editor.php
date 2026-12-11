@@ -78,7 +78,7 @@ function config_vars() {
 			}
 		} else if ($var['default_temp'] !== false) {
 			$var['default_temp'] .= "\n" . $line;
-		} elseif (preg_match('!^[\s/]*\$config\[(.+?)\] = (.+?)(;( //.+)?)?$!', $line, $matches)) {
+		} elseif (preg_match('!^[\s/]*\$config\[(.+?)\] = (.+?)(;(\s*//.*)?)?\s*$!', $line, $matches)) {
 			if (preg_match('!^\s*//\s*!', $line)) {
 				$var['commented'] = true;
 			}
@@ -99,9 +99,8 @@ function config_vars() {
 		if ($var['name'] !== false) {
 			if ($var['default_temp'])
 				$var['default'] = $var['default_temp'];
-			if ($var['default'][0] == '&')
-				continue; // This is just an alias.
-			if (!preg_match('/^array|\[\]|function/', $var['default']) && !preg_match('/^Example: /', trim(implode(' ', $var['comment'])))) {
+			// An alias ("= &$config[...]") is not a setting of its own.
+			if ($var['default'][0] != '&' && !preg_match('/^array|\[\]|function/', $var['default']) && !preg_match('/^Example: /', trim(implode(' ', $var['comment'])))) {
 				$syntax_error = true;
 				try {
 					$temp = $var['default'];
@@ -118,8 +117,8 @@ function config_vars() {
 					$var['type'] = gettype($temp);
 				}
 				
-				if ($var['type'] == 'integer' && $var['name'][0] == 'mod' &&
-					(in_array($var['default'], array('JANITOR', 'MOD', 'ADMIN', 'DISABLED')) || mb_strpos($var['default'], "\$config['mod']") === 0)) {
+				if (is_array($var['name']) && $var['name'][0] == 'mod' &&
+					(in_array($var['default'], array('MEDIATOR', 'JANITOR', 'MOD', 'ADMIN', 'MANAGER', 'ROOT', 'DISABLED')) || mb_strpos($var['default'], "\$config['mod']") === 0)) {
 					// Permissions variable
 					$var['permissions'] = true;
 				}

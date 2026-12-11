@@ -1,0 +1,81 @@
+dovecot_config_version = 2.4.0
+dovecot_storage_version = 2.4.0
+
+protocols = imap submission
+hostname = mail.@MAIL_DOMAIN@
+postmaster_address = @MAIL_ADMIN@@@MAIL_DOMAIN@
+log_path = /dev/stderr
+
+# TLS only, on both ports.
+ssl = required
+ssl_min_protocol = TLSv1.2
+ssl_server_cert_file = /run/mail-secrets/tls.crt
+ssl_server_key_file = /run/mail-secrets/tls.key
+auth_allow_cleartext = no
+auth_mechanisms = plain login
+# The webmail does its own lockouts per visitor, so Dovecot must not slow down all of them together.
+login_trusted_networks = 172.30.25.10
+
+passdb passwd-file {
+  passwd_file_path = /var/lib/accounts/users
+}
+userdb static {
+  fields {
+    uid = vmail
+    gid = vmail
+    home = /var/mail/vhosts/users/%{user | username}
+  }
+}
+
+mail_driver = maildir
+mail_path = ~/Maildir
+
+namespace inbox {
+  inbox = yes
+  mailbox Sent {
+    auto = subscribe
+    special_use = \Sent
+  }
+  mailbox Drafts {
+    auto = subscribe
+    special_use = \Drafts
+  }
+  mailbox Trash {
+    auto = subscribe
+    special_use = \Trash
+  }
+  mailbox Junk {
+    auto = subscribe
+    special_use = \Junk
+  }
+  mailbox Archive {
+    auto = subscribe
+    special_use = \Archive
+  }
+}
+
+service imap-login {
+  inet_listener imap {
+    port = 0
+  }
+  inet_listener imaps {
+    port = 993
+    ssl = yes
+  }
+}
+service submission-login {
+  inet_listener submission {
+    port = 0
+  }
+  inet_listener submissions {
+    port = 465
+    ssl = yes
+  }
+}
+
+# Outgoing mail goes to the relay over verified TLS. Login and key come from relay.conf.
+submission_relay_host = @RELAY_HOST@
+submission_relay_port = @RELAY_PORT@
+submission_relay_ssl = @RELAY_SSL@
+submission_relay_trusted = no
+!include_try /run/mail-secrets/relay.conf

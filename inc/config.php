@@ -1000,6 +1000,8 @@
 
 	// Number of reports you can create at once.
 	$config['report_limit'] = 3;
+	// Most reports one address can have waiting in the queue at once.
+	$config['report_max_open'] = 15;
 
 	// Maximum number of characters per report.
 	$config['report_max_length'] = 30;

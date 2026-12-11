@@ -49,6 +49,7 @@ $ins->execute() or error(db_error($ins));
 setcookie('imgboard_captcha_id', $cid, [
 	'expires'  => time() + IMGBOARD_CAPTCHA_TTL,
 	'path'     => '/',
+	'secure'   => !empty($_SERVER['HTTPS']) || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https',
 	'httponly' => true,
 	'samesite' => 'Lax',
 ]);

@@ -1,0 +1,105 @@
+name: dchan-mail
+
+services:
+  dovecot:
+    build: ./dovecot
+    container_name: mail_dovecot
+    restart: unless-stopped
+    # For mail programs on your own network only. Never port-forward them.
+    ports:
+      - "${MAIL_LAN_IP:-127.0.0.1}:993:993"
+      - "${MAIL_LAN_IP:-127.0.0.1}:465:465"
+    environment:
+      MAIL_DOMAIN: ${MAIL_DOMAIN:?set MAIL_DOMAIN in .env}
+      MAIL_ADMIN: ${MAIL_ADMIN:-root}
+      RELAY_HOST: ${RELAY_HOST:-smtp.resend.com}
+      RELAY_PORT: ${RELAY_PORT:-465}
+      RELAY_SSL: ${RELAY_SSL:-smtps}
+    volumes:
+      - maildata:/var/mail/vhosts
+      - accounts:/var/lib/accounts:ro
+      - ${SECRETS:-./secrets}:/secrets:ro
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, SYS_CHROOT, KILL, NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      egress:
+      mail:
+        aliases: ["mail.${MAIL_DOMAIN}"]
+
+  # Cloudflare Email Worker delivers here, through the tunnel, at mail-ingest:8080.
+  ingest:
+    build: ./ingest
+    container_name: mail_ingest
+    restart: unless-stopped
+    depends_on: [dovecot]
+    volumes:
+      - maildata:/var/mail/vhosts
+      - accounts:/var/lib/accounts:ro
+      - ${SECRETS:-./secrets}/ingest_secret:/run/ingest_secret:ro
+    group_add: ["${HOST_GID:-1000}"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    networks:
+      tunnel:
+        aliases: [mail-ingest]
+
+  # No internet access and no route to the website's containers: it only talks to dovecot.
+  webmail:
+    build: ./webmail
+    container_name: mail_webmail
+    restart: unless-stopped
+    depends_on: [dovecot]
+    environment:
+      MAIL_DOMAIN: ${MAIL_DOMAIN}
+      ADMIN_ADDRESS: ${MAIL_ADMIN:-root}@${MAIL_DOMAIN}
+      WEBMAIL_IP: 172.30.25.10
+      ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 18M
+    volumes:
+      - accounts:/var/lib/accounts
+      - webmaildb:/var/roundcube/db
+      - ${CA:-./ca.crt}:/etc/mail-ca.crt:ro
+    tmpfs:
+      - /var/www/html:exec,size=300m
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, KILL, NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    networks:
+      mail:
+        ipv4_address: 172.30.25.10
+
+  # The only part of the webmail the tunnel can reach, at mail-web:80.
+  front:
+    image: nginx:stable-alpine
+    container_name: mail_front
+    restart: unless-stopped
+    depends_on: [webmail]
+    volumes:
+      - ./front.conf:/etc/nginx/conf.d/default.conf:ro
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    networks:
+      mail:
+      tunnel:
+        aliases: [mail-web]
+
+volumes:
+  maildata:
+  accounts:
+  webmaildb:
+
+networks:
+  egress:
+  mail:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.25.0/24
+  tunnel:
+    external: true
+    name: ${TUNNEL_NET:-dchan_mail_edge}

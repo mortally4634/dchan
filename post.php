@@ -368,6 +368,16 @@ elseif (isset($_GET['Newsgroups'])) {
 	error("NNTPChan: NNTPChan support is disabled");
 }
 
+// A field sent as an array (body[]=x) would reach string functions and crash the request.
+if (!$dropped_post) {
+	foreach (['board', 'thread', 'body', 'subject', 'email', 'password', 'post', 'reason', 'appeal', 'embed',
+			'file_url', 'captcha_text', 'captcha_cookie', 'user_flag', 'tag', 'simple_spam', 'ban_id'] as $field) {
+		if (isset($_POST[$field]) && !is_string($_POST[$field])) {
+			error($config['error']['bot']);
+		}
+	}
+}
+
 session_start();
 if (!isset($_POST['captcha_cookie']) && isset($_SESSION['captcha_cookie'])) {
 	$_POST['captcha_cookie'] = $_SESSION['captcha_cookie'];
@@ -508,6 +518,12 @@ if (isset($_POST['delete'])) {
 	if (count($report) > $config['report_limit'])
 		error($config['error']['toomanyreports']);
 
+	// One address cannot bury the queue. Staff lift this by dismissing its reports on ?/reports.
+	$open = prepare("SELECT COUNT(*) FROM ``reports`` WHERE `ip` = :ip");
+	$open->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+	$open->execute() or error(db_error($open));
+	if ((int)$open->fetchColumn() + count($report) > $config['report_max_open'])
+		error($config['error']['toomanyreports']);
 
 	if ($config['report_captcha']) {
 		if (!isset($_POST['captcha_text'], $_POST['captcha_cookie'])) {
@@ -598,8 +614,10 @@ if (isset($_POST['delete'])) {
 	$pass_user = (!$dropped_post && function_exists('imgboard_pass_current')) ? imgboard_pass_current() : null;
 	$pass_skip_captcha = $pass_user && !empty($config['pass']['skip_captcha']) && !imgboard_is_hs();
 
-	if ((!isset($_POST['mod']) || !$_POST['mod']) && $config['board_locked']) {
-		error("Board is locked");
+	// A posted mod=1 proves nothing: only a real staff session may post on a locked board.
+	if ($config['board_locked']) {
+		check_login($context, false);
+		if (empty($mod)) error("Board is locked");
 	}
 
 	if (!isset($_POST['email']))
@@ -791,7 +809,7 @@ if (isset($_POST['delete'])) {
 				error($config['error']['noaccess']);
 			if ($post['raw'] && !hasPermission($config['mod']['rawhtml'], $board['uri']))
 				error($config['error']['noaccess']);
-		} elseif ($mod && function_exists('imgboard_is_staff_board') && imgboard_is_staff_board($board['uri'])) {
+		} elseif (!empty($mod) && function_exists('imgboard_is_staff_board') && imgboard_is_staff_board($board['uri'])) {
 			// Staff posting from a staff board's public page still get their account id as SID.
 			$post['mod_id'] = (int) $mod['id'];
 		}

@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /mod.php
+Disallow: /post.php
+Disallow: /search.php
+Disallow: /report.php
+Disallow: /log.php
+Disallow: /player.php
+Disallow: /captcha.php
+Disallow: /fp.php

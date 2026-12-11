@@ -36,7 +36,7 @@
 		   List it like one: the link opens its mod view, [edit] opens the ukko
 		   theme config (name, subtitle, excluded boards, thread count). #}
 		<li>
-			<a href="?/overboard">/o/</a>
+			<a href="?/o/">/o/</a>
 				 -
 			{% trans 'Overboard' %}
 			<small>- all boards in one</small>
@@ -83,6 +83,9 @@
 				{% if unread_pms > 0 %}<strong>{%endif %} ({{ unread_pms }} unread){% if unread_pms > 0 %}</strong>{%endif %}
 			</a>
 		</li>
+		{% if config.webmail_url and mod|hasPermission(config.mod.webmail) %}
+			<li><a href="{{ config.webmail_url|e }}" target="_blank" rel="noopener noreferrer">{% trans 'Webmail' %}</a></li>
+		{% endif %}
 	</ul>
 </fieldset>
 
@@ -121,6 +124,11 @@
 		{% endif %}
 		{% if mod|hasPermission(config.mod.view_banlist) %}
 			<li><a href="?/bans">{% trans 'Ban list' %}</a></li>
+		{% endif %}
+		{% if mod|hasPermission(config.mod.pow_check) %}
+			{% set pow_on = imgboard_pow_on() %}
+			<li>Proof-of-work check: <strong>{{ pow_on ? 'on' : 'off' }}</strong>
+				<a href="?/{{ secure_link('pow-check/toggle') }}">[turn {{ pow_on ? 'off' : 'on' }}]</a></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_pages_content) %}
 			<li><a href="?/edit-rules">Edit rules</a></li>

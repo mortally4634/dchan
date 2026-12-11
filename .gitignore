@@ -57,5 +57,11 @@ favicon.ico
 .imp/.deploy-pending
 .imp/.deploy.lock
 
+# mail server (mail/): secrets, its certificate authority and backups
+/mail/secrets/
+/mail/backups/
+/mail/ca.crt
+__pycache__/
+
 # never commit: DB/app secrets and the first-admin seed
 /docker/db/init-admin.sql

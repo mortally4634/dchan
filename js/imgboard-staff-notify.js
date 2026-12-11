@@ -27,7 +27,7 @@
 	var UNSUB_URL = '/mod.php?/notify-unsubscribe';
 	var SW_URL = '/js/sw-push.js';
 	var INTERVAL = 30000;
-	var baseTitle = document.title;
+	var baseTitle = ''; // read in start(): this script runs before <title> exists
 	var lastPending = parseInt(sessionStorage.getItem('imgboard_notify_last') || '-1', 10);
 	var vapidPublic = '';
 
@@ -133,6 +133,7 @@
 	}
 
 	function start() {
+		baseTitle = document.title;
 		bindCheckbox();
 		if (notifyOn()) { applyOn(true, false); } // refresh the push subscription, no prompt
 		poll();

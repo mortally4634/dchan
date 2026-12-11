@@ -25,6 +25,10 @@ foreach ([ 'templates/cache', ($config['dir']['template_cache'] ?? '') ] as $dir
 	}
 }
 
+/* An unchanged board index is skipped for an hour (by a hash of its posts), which would keep
+ * the old template or settings on it. */
+Cache::flush();
+
 /* --- Setup (same as the ?/upgrade-db mod page, but credential-free): ensure
  *     every board's posts table has the columns this build expects, activate
  *     the public ban list theme, and seed the rules/news page content. --- */
@@ -186,6 +190,39 @@ cache::delete('themes');
 // Ensure the overboard dir + its lazy-load script exist (ukko writes o/index.html).
 if (!is_dir('o')) { @mkdir('o', 0777); }
 file_write('o/ukko.js', Element('themes/ukko/ukko.js', []));
+
+/* --- Catalog: every board page links to catalog.html, which only exists with this theme on. --- */
+$q = query("SELECT 1 FROM ``theme_settings`` WHERE `theme` = 'catalog' AND `name` IS NULL AND `value` IS NULL");
+if ($q && !$q->fetch()) {
+	query("INSERT INTO ``theme_settings`` (`theme`, `name`, `value`) VALUES
+		('catalog', NULL, NULL),
+		('catalog', 'title', 'Catalog'),
+		('catalog', 'boards', '*'),
+		('catalog', 'update_on_posts', '1'),
+		('catalog', 'use_tooltipster', '1')") or error(db_error());
+	cache::delete('themes');
+	cache::delete('theme_settings_catalog');
+	echo "enabled catalog
+";
+}
+
+/* --- Search engines: enable the sitemap theme (writes /sitemap.xml and /feed.xml) once the
+ *     placeholder domain has been replaced. An empty board list means every public board. --- */
+$q = query("SELECT 1 FROM ``theme_settings`` WHERE `theme` = 'sitemap' AND `name` IS NULL AND `value` IS NULL");
+if ($config['domain'] !== 'example.com' && $q && !$q->fetch()) {
+	$q = prepare("INSERT INTO ``theme_settings`` (`theme`, `name`, `value`) VALUES
+		('sitemap', NULL, NULL),
+		('sitemap', 'path', 'sitemap.xml'),
+		('sitemap', 'url', :url),
+		('sitemap', 'changefreq', 'hourly'),
+		('sitemap', 'regen_time', '300'),
+		('sitemap', 'boards', '')");
+	$q->bindValue(':url', $config['site_url'] . '/');
+	$q->execute() or error(db_error($q));
+	cache::delete('themes');
+	cache::delete('theme_settings_sitemap');
+	echo "enabled sitemap.xml\n";
+}
 
 buildJavascript();
 // main.js now exists again; recompute the cache-busting version from its fresh

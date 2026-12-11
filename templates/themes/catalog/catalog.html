@@ -1,6 +1,6 @@
 {% apply spaceless %}
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 	<meta http-equiv="Content-type" content="text/html; charset=utf-8" />
 	<script type='text/javascript'>
@@ -8,7 +8,9 @@
 		  , board_name = "{{ board }}";
 	</script>
 	{% include 'header.html' %}
-	<title>{{ board }} - Catalog</title>
+	<title>/{{ board }}/ - Catalog | {{ config.sitetitle|e }}</title>
+	<meta name="description" content="Every thread on /{{ board }}/ at {{ config.sitetitle|e }}." />
+	{% if not mod %}<link rel="canonical" href="{{ config.site_url }}/{{ board }}/catalog.html" />{% endif %}
 </head>
 <body class="8chan vichan {% if mod %}is-moderator{% else %}is-not-moderator{% endif %} theme-catalog active-catalog" data-stylesheet="{% if config.default_stylesheet.1 != '' %}{{ config.default_stylesheet.1 }}{% else %}default{% endif %}">
 	{{ boardlist.top }}

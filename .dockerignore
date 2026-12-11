@@ -3,3 +3,13 @@
 /local-instances
 inc/instance-salts.php
 **/.gitkeep
+# The mail server is its own compose project.
+/mail
+# A local vendor/ would overwrite the dependencies installed in the image.
+/vendor
+# Secrets and backups stay out of the images.
+**/.env
+**/.env.*
+!**/.env.example
+/docker/db/init-admin.sql
+*.orig

@@ -1,0 +1,11 @@
+# Used only by e2e.sh: no published ports, its own names and a throwaway tunnel network.
+services:
+  dovecot:
+    container_name: e2e_dovecot
+    ports: !reset []
+  ingest:
+    container_name: e2e_ingest
+  webmail:
+    container_name: e2e_webmail
+  front:
+    container_name: e2e_front

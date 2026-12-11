@@ -248,6 +248,9 @@ function imgboard_pass_login(string $username, string $password): ?string {
 	$q->execute() or error(db_error($q));
 	$row = $q->fetch(PDO::FETCH_ASSOC);
 
+	if (!$row) {
+		password_hash($password, PASSWORD_DEFAULT);
+	}
 	if (!$row || !password_verify($password, $row['password'])) {
 		$f = prepare("INSERT INTO ``pass_login_fails`` (`ip`, `time`) VALUES (:ip, :t)");
 		$f->bindValue(':ip', $ip);

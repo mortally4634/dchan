@@ -1,0 +1,37 @@
+# Anubis proof-of-work rules. First ALLOW / DENY / CHALLENGE match wins.
+# Staff can turn the whole check off from the mod dashboard.
+bots:
+  - import: (data)/bots/_deny-pathological.yaml
+  - import: (data)/bots/aggressive-brazilian-scrapers.yaml
+  - import: (data)/meta/ai-block-aggressive.yaml
+  # Search engines, verified by their published IP ranges.
+  - import: (data)/crawlers/_allow-good.yaml
+  - import: (data)/common/keep-internet-working.yaml
+
+  # The server's own health check and the Docker network. Visitors arrive through the tunnel
+  # with their public address.
+  - name: local-network
+    action: ALLOW
+    remote_addresses:
+      - 127.0.0.0/8
+      - ::1/128
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+
+  # Trust nobody else until they have done the work.
+  - name: everyone
+    path_regex: .*
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 4
+
+# nginx auth_request treats 200 as "let through".
+status_codes:
+  CHALLENGE: 200
+  DENY: 403
+
+store:
+  backend: memory
+  parameters: {}

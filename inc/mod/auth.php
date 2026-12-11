@@ -193,6 +193,9 @@ function login(string $username, string $password) {
 				'boards' => explode(',', $user['boards'])
 			];
 		}
+	} else {
+		// An unknown name must cost as much as a wrong password, or timing lists the accounts.
+		crypt_password($password);
 	}
 
 	return false;

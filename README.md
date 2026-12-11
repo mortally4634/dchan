@@ -80,6 +80,18 @@ Notes:
 - Reset the database by stopping the stack and deleting `./local-instances/<INSTANCE>/db`;
   `install.sql` re-seeds on the next boot.
 
+## Upgrading to 1.6.0
+
+Run `docker compose up -d --build` (new nginx, PHP, Redis and library versions, plus the
+`anubis` container), `docker compose restart web`, then `tools/imgboard-rebuild.php`.
+
+- The rebuild turns on the catalog, which board pages already linked to, and the sitemap once
+  you have replaced `example.com`.
+- The pages now send a stricter Content-Security-Policy. If you added an embed, analytics or
+  other outside script, add its origin in `docker/nginx/vichan.conf`.
+- Web Push is now installed with the image; you only need VAPID keys.
+- A non-empty `robots.txt` of yours is left alone.
+
 ## Upgrading to 1.4.6 (pass system)
 
 The pass tables create themselves on first use.
@@ -121,6 +133,9 @@ new fingerprint details to it yourself (`?/edit-privacy`).
    database. To manage salts yourself, set them in `inc/secrets.php` (never commit it).
 3. `docker compose up -d --build` (see `compose.yml`, `docker/`), then run
    `tools/imgboard-rebuild.php` as shown above and save the printed `admin` password.
+   Put your domain in `$config['domain']` (`inc/instance-config.php`): canonical links, link
+   previews, the sitemap and the Atom feed are built from it. Also set
+   `VICHAN_ANUBIS_DOMAINS` in `.env`.
 4. Add a logo (`$config['logo']`), favicon (`/favicon.ico`) and banners in `static/banners/`
    (the banner endpoint returns 404 until one exists).
 5. Create a `meta` board: the Schizo reset (below) keeps it and wipes everything else.
@@ -134,8 +149,7 @@ new fingerprint details to it yourself (`?/edit-privacy`).
 8. Optional extra components (all off by default):
    - **StopForumSpam** IP checks on the mod IP page: set `VICHAN_SFS_CHECK=1` (free, no key).
    - **Offline staff push notifications**: in the `php` container run
-     `composer require minishlink/web-push:^7.0` then `php tools/gen-vapid.php`, put the
-     printed VAPID keys in `inc/secrets.php` (or the `VICHAN_VAPID_*` env vars), and serve
+     `php tools/gen-vapid.php`, put the printed VAPID keys in `inc/secrets.php` (or the `VICHAN_VAPID_*` env vars), and serve
      over HTTPS. Online notifications (the bell on `?/pending`) work without this.
 
 ## Where things live
@@ -148,6 +162,12 @@ new fingerprint details to it yourself (`?/edit-privacy`).
 | Front-end extras | `js/imgboard-*.js`, `js/toast.js`, `js/theme-effects.js` |
 | Maintenance and self-checks | `tools/` |
 | Containers (nginx, php-fpm, tor, i2pd) | `docker/`, `compose.yml` |
+
+## Your own mail server (optional)
+
+[`mail/`](mail/README.md) adds mailboxes at your domain with a webmail (Roundcube over
+Dovecot), two-factor login and an account manager for the admin. It is a separate Compose
+project and needs no inbound mail port.
 
 ## Features
 
@@ -223,6 +243,18 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 - **Schizo**: nuclear reset that deletes every board except `meta`, wipes it down to its
   stickied and locked threads, and fires all mods. Manager and Root only.
 
+### Proof of work
+Admins can turn on an [Anubis](https://github.com/TecharoHQ/anubis) proof-of-work check from
+the dashboard when scrapers or bots are hammering the site. It is off by default, lets
+verified search engines through, never applies to the Tor / I2P mirrors, and lets requests
+through if the Anubis container is down. Rules: `docker/anubis/policy.yaml`. The switch refuses
+until the host you are on is listed in `VICHAN_ANUBIS_DOMAINS`. If the check ever keeps staff
+out, `docker compose exec php rm /var/www/anubis-on.flag` turns it off.
+
+### Search engines
+Canonical and link-preview tags, `DiscussionForumPosting` data on threads, `sitemap.xml` and
+an Atom feed (`feed.xml`) of recent threads. Staff boards are never listed.
+
 ### Posting
 - Cloudflare Turnstile on new threads, image-captcha fallback, country flags from
   Cloudflare's header.
@@ -266,7 +298,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.5.8 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.6.1 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.

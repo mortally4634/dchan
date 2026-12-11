@@ -6,6 +6,8 @@
 
 defined('TINYBOARD') or exit;
 
+// The per-format handlers receive extra properties from resize().
+#[\AllowDynamicProperties]
 class Image {
 	public $src, $format, $image, $size;
 	public function __construct($src, $format = false, $size = false) {
@@ -100,6 +102,7 @@ class Image {
 	}
 }
 
+#[\AllowDynamicProperties]
 class ImageGD {
 	public function GD_create() {
 		$this->image = imagecreatetruecolor($this->width, $this->height);

@@ -2,9 +2,17 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<title>example.com</title>
+	<title>{{ config.sitetitle|e }}</title>
 	<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=yes">
-	<meta name="description" content="example.com - an imageboard for Imgboard and Imgboard culture.">
+	<meta name="description" content="{{ config.sitetitle|e }} - an imageboard.">
+	<link rel="canonical" href="{{ config.site_url }}/">
+	<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+	<meta name="twitter:card" content="summary">
+	<meta property="og:site_name" content="{{ config.sitetitle|e }}">
+	<meta property="og:title" content="{{ config.sitetitle|e }}">
+	<meta property="og:type" content="website">
+	<meta property="og:url" content="{{ config.site_url }}/">
+	{% if config.logo %}<meta property="og:image" content="{{ config.site_url }}/{{ config.logo }}">{% endif %}
 	{% if config.url_favicon %}<link rel="shortcut icon" href="{{ config.url_favicon }}">{% endif %}
 	<!-- Base theme + the viewer's selected board theme (stored in localStorage by
 	     the style switcher), applied here so the homepage matches whatever theme
@@ -77,7 +85,7 @@
 <body class="8chan vichan">
 	{{ boardlist.top }}
 
-	<h1 class="home-title">example.com</h1>
+	<h1 class="home-title">{{ config.sitetitle|e }}</h1>
 
 	<div class="box-wrap">
 		<div class="box middle">
@@ -96,7 +104,7 @@
 		<div class="box middle">
 			<h2>About</h2>
 			<ul style="text-align: center; margin-top: 8px;">
-				<li>Welcome to example.com. Edit this text in templates/imgboard_home.html.</li>
+				<li>Welcome to {{ config.sitetitle|e }}. Edit this text in templates/imgboard_home.html.</li>
 				<br/>
 				<li>Please read the <a href="/rules.php">rules</a> before posting.</li>
 			</ul>

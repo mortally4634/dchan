@@ -447,6 +447,8 @@ function cover_pending_links($obj): void {
 	}
 }
 
+// Properties come from whatever columns the row has.
+#[\AllowDynamicProperties]
 class Post {
 	public function __construct($post, $root=null, $mod=false) {
 		global $config;
@@ -454,7 +456,8 @@ class Post {
 			$root = &$config['root'];
 
 		foreach ($post as $key => $value) {
-			$this->{$key} = $value;
+			// PDO rows fetched with FETCH_BOTH repeat every column under its number.
+			if (!is_int($key)) $this->{$key} = $value;
 		}
 
 		if (isset($this->files) && $this->files) {
@@ -533,6 +536,7 @@ class Post {
 	}
 };
 
+#[\AllowDynamicProperties]
 class Thread {
 	public function __construct($post, $root = null, $mod = false, $hr = true) {
 		global $config;
@@ -540,7 +544,8 @@ class Thread {
 			$root = &$config['root'];
 
 		foreach ($post as $key => $value) {
-			$this->{$key} = $value;
+			// PDO rows fetched with FETCH_BOTH repeat every column under its number.
+			if (!is_int($key)) $this->{$key} = $value;
 		}
 
 		if (isset($this->files))
