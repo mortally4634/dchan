@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Soyjak Party Threadwatcher by Doot
 // @namespace    https://soyjak.st/
-// @version      1.7.4
-// @description  Watch threads on soyjak.st and track unread replies live in a floating panel.
+// @version      2.1.8
+// @description  Watch threads on soyjak.st and track unread replies in a floating panel.
 // @match        https://soyjak.st/*
 // @match        https://www.soyjak.st/*
 // @grant        none
@@ -49,16 +49,17 @@
   const UI = 'sjtw:ui';             // panel UI state (collapsed, position)
   const SETTINGS = 'sjtw:settings'; // user settings
   const PENDING = 'sjtw:pending';   // pending auto-watch flags across redirects
-  const REQ_GAP_MS = 300;           // delay between thread requests (be polite)
   const LOCK_TTL = 5000;            // leader heartbeats every second; stale after this
-  const BACKOFF_MS = 60_000;        // pause after the server says 429/503
   const SETTINGS_REV = 4;           // bump to migrate stored settings
-  const LIVE_SECS = 5;              // round interval with live updates on
-  const SLOW_SECS = 60;             // round interval with live updates off
+  const LOAD_MS = 20_000;           // time allowed for one thread page to load
+  const BLOCK_MS = 30_000;          // pause after a failed load, doubles each time
+  const BLOCK_MAX_MS = 5 * 60_000;
+  const CHECK_SECS = 5;             // countdown between rounds
+  const QUIET_MAX_MS = 60_000;      // slowest check rate for a thread with no new posts
   const TAB_ID = Math.random().toString(36).slice(2);
 
   const DEFAULTS = {
-    live: true,            // check every LIVE_SECS instead of every SLOW_SECS
+    live: true,            // the Auto box: check every CHECK_SECS
     sort: 'added',         // unread | activity | added | board
     width: 265,            // max panel width (px); the panel shrinks to fit its contents
     fontSize: 12,          // panel font size (px)
@@ -92,7 +93,6 @@
   };
   let S = loadSettings();
   const saveSettings = s => { S = { ...DEFAULTS, ...s, rev: SETTINGS_REV }; writeJSON(SETTINGS, S); };
-  const intervalSecs = () => (S.live ? LIVE_SECS : SLOW_SECS);
 
   // ---------- page detection ----------
   // vichan thread URLs: /board/thread/123.html (also /res/, and +50/-50 variants)
@@ -103,6 +103,18 @@
   })();
   const keyOf = (board, no) => `${board}/${no}`;
   const hereKey = here ? keyOf(here.board, here.no) : null;
+
+  function resolveJsonUrl(w) {
+    const raw = (w && w.jsonUrl) ||
+      (w && w.url ? w.url.replace(/\.html(?=$|[?#])/, '.json') : '') ||
+      (w && w.board && w.no ? `/${w.board}/thread/${w.no}.json` : '');
+    if (!raw) return null;
+    try {
+      return new URL(raw, location.origin).href;
+    } catch {
+      return null;
+    }
+  }
 
   function maxPostNo(root) {
     let max = 0;
@@ -366,22 +378,84 @@
   // Rolling average of request round-trip time, shared with every tab for the live indicator
   function recordOk(ms) {
     const prev = loadMeta().latency;
-    patchMeta({ latency: Math.round(prev ? prev * 0.7 + ms * 0.3 : ms), lastOk: Date.now(), lastErr: null });
+    patchMeta({ latency: Math.round(prev ? prev * 0.7 + ms * 0.3 : ms), lastOk: Date.now(), lastErr: null, blocks: 0, blockedUrl: null });
     renderStatus();
   }
   const recordErr = msg => { patchMeta({ lastErr: { msg, ts: Date.now() } }); renderStatus(); };
 
-  // ETag / Last-Modified of the last response parsed per thread, so an unchanged
-  // (revalidated) thread file is never parsed again
-  const lastSig = new Map();
+  // Threads are opened as ordinary pages in one hidden frame, so they use the
+  // same cookies and bot check clearance as your own browsing
+  let frame;
+  // Scripts and rendering stay off to save CPU. They are only switched on when a
+  // page comes back without a thread, so that a bot check can run.
+  function loadPage(url, scripts = false) {
+    if (!frame?.isConnected) {
+      frame = document.createElement('iframe');
+      frame.id = 'sjtw-frame';
+      document.body.append(frame);
+    }
+    if (scripts) frame.removeAttribute('sandbox');
+    else frame.setAttribute('sandbox', 'allow-same-origin');
+    frame.style.cssText = scripts
+      ? 'position:fixed;left:-9999px;width:800px;height:600px;border:0'
+      : 'display:none';
+    const path = new URL(url).pathname;
+    return new Promise((resolve, reject) => {
+      const started = Date.now();
+      const finish = (fn, value) => {
+        clearInterval(timer);
+        frame.src = 'about:blank'; // stop loading images and ads
+        fn(value);
+      };
+      const timer = setInterval(() => {
+        let doc = null;
+        try { doc = frame.contentDocument; } catch { /* not readable yet */ }
+        if (doc && doc.location?.pathname === path) {
+          if (/^404\b/.test(doc.title)) return finish(resolve, null);
+          // the footer comes after the last post, so the thread is complete
+          if (doc.querySelector('div.post.op') && (doc.querySelector('footer') || doc.readyState === 'complete')) {
+            return finish(resolve, parseThread(doc));
+          }
+          if (!scripts && doc.readyState === 'complete') { clearInterval(timer); return resolve(loadPage(url, true)); }
+        }
+        if (Date.now() - started > LOAD_MS) {
+          const why = doc ? `thread page did not load (${doc.title || 'no title'})` : 'thread page cannot be framed';
+          finish(reject, Object.assign(new Error(why), { blocked: url }));
+        }
+      }, 200);
+      frame.src = url;
+    });
+  }
+
+  function handleBlock(url, why) {
+    const blocks = (loadMeta().blocks || 0) + 1;
+    patchMeta({
+      blocks, blockedUrl: url,
+      backoffUntil: Date.now() + Math.min(BLOCK_MAX_MS, BLOCK_MS * 2 ** (blocks - 1)),
+    });
+    recordErr(why);
+  }
+
+  function parseThread(doc) {
+    const op = doc.querySelector('div.post.op');
+    return [op, ...doc.querySelectorAll('div.post.reply[id^="reply_"]')].map(el => ({
+      no: +el.id.split('_')[1],
+      time: Date.parse(el.querySelector('.intro time')?.getAttribute('datetime')) / 1000 || 0,
+      subject: el === op
+        ? (el.querySelector('.subject')?.textContent || el.querySelector('.body')?.textContent || '')
+          .replace(/\s+/g, ' ').trim().slice(0, 80)
+        : '',
+    }));
+  }
 
   async function checkThread(k, w) {
+    const targetUrl = resolveJsonUrl(w)?.replace(/\.json(?=$|[?#])/, '.html');
+    if (!targetUrl) throw new Error(`${w?.url || k} is not a valid URL`);
+
     const t0 = performance.now();
-    // 'no-cache' revalidates with the server every time (ETag / Last-Modified), so an
-    // unchanged thread costs a tiny 304 response instead of the whole JSON file
-    const res = await fetch(w.jsonUrl, { cache: 'no-cache' });
-    if (res.status === 404) {
-      recordOk(performance.now() - t0);
+    const posts = await loadPage(targetUrl);
+    recordOk(performance.now() - t0);
+    if (!posts) { // 404
       update(t => {
         if (!t[k]) return;
         if (S.autoRemove404) delete t[k];
@@ -390,20 +464,6 @@
       if (S.autoRemove404) refreshToggles();
       return 0;
     }
-    if (res.status === 429 || res.status === 503) throw Object.assign(new Error('busy'), { busy: true });
-    if (res.status === 403) throw new Error('blocked (bot check) — reload the page');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-    const sig = res.headers.get('etag') || res.headers.get('last-modified');
-    if (sig && lastSig.get(k) === sig) {
-      res.body?.cancel().catch(() => {});
-      recordOk(performance.now() - t0);
-      return 0;
-    }
-
-    const posts = (await res.json()).posts || [];
-    recordOk(performance.now() - t0);
-    if (sig) lastSig.set(k, sig);
     const last = posts[posts.length - 1];
     const replies = Math.max(0, posts.length - 1);
 
@@ -424,8 +484,7 @@
       cur.checked = Date.now();
       if (last) { cur.lastNo = last.no; cur.lastTime = (last.time || 0) * 1000; }
       if (!cur.subject && posts[0]) {
-        cur.subject = (posts[0].sub || posts[0].com || '')
-          .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+        cur.subject = posts[0].subject;
       }
       snapshot = { ...cur };
     });
@@ -434,6 +493,8 @@
     return gained;
   }
 
+  const quiet = new Map(); // key -> { at: next check, wait: current delay }
+
   async function poll() {
     if (polling) return;
     polling = true;
@@ -441,32 +502,36 @@
     let anyNew = false;
     try {
       const entries = Object.entries(load()).filter(([, w]) => !w.dead);
-      for (let i = 0; i < entries.length; i++) {
-        const [k, w] = entries[i];
+      for (const [k, w] of entries) {
         if (!isLeader()) break; // a visible tab took over mid-round
         // The open, visible thread is tracked live by the page itself
         if (k === hereKey && !document.hidden) continue;
+        const q = quiet.get(k);
+        if (q && Date.now() < q.at - 1000) continue;
         try {
           if (await checkThread(k, w)) anyNew = true;
+          const cur = load()[k];
+          const same = cur && cur.lastNo === w.lastNo && cur.replies === w.replies;
+          const wait = same ? Math.min(QUIET_MAX_MS, (q?.wait || CHECK_SECS * 1000) * 2) : CHECK_SECS * 1000;
+          quiet.set(k, { at: Date.now() + wait, wait });
         } catch (e) {
-          if (e.busy) {
-            patchMeta({ backoffUntil: Date.now() + BACKOFF_MS });
-            recordErr('server busy');
+          if (e.blocked) {
+            console.warn('[thread watcher]', k, e.message);
+            handleBlock(e.blocked, e.message);
             break;
           }
           recordErr(navigator.onLine ? (e.message || 'request failed') : 'offline');
-          console.warn('[thread watcher] fetch failed', k, e);
+          console.warn('[thread watcher] check failed', k, e);
         }
-        if (i < entries.length - 1) await sleep(REQ_GAP_MS);
       }
     } finally {
-      patchMeta({ lastPoll: Date.now() });
       polling = false;
     }
     if (anyNew && S.sound) beep();
   }
 
   function forcePoll() {
+    quiet.clear();
     patchMeta({ lastPoll: 0, backoffUntil: 0 });
     if (tryLead()) poll();
   }
@@ -485,19 +550,21 @@
     #sjtw .sjtw-title { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; }
     #sjtw .sjtw-btn { cursor: pointer; opacity: .65; font-weight: normal; padding: 0 1px; }
     #sjtw .sjtw-btn:hover { opacity: 1; }
-    #sjtw .sjtw-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #999; margin: 0 2px; }
-    #sjtw .sjtw-dot[data-state=live] { background: #1a9e3a; }
-    #sjtw .sjtw-dot[data-state=wait] { background: #d99a00; }
-    #sjtw .sjtw-dot[data-state=down] { background: #d02020; }
+    #sjtw .sjtw-notice { display: block; text-align: center; font-weight: bold; }
+    #sjtw .sjtw-notice[hidden] { display: none; }
     #sjtw.collapsed .sjtw-list { display: none; }
+    #sjtw .sjtw-foot { display: none; }
+    #sjtw .sjtw-gear { visibility: hidden; }
+    #sjtw .sjtw-head:hover .sjtw-gear { visibility: visible; }
+    #sjtw .sjtw-reload { display: flex; }
     #sjtw.collapsed { padding-bottom: 0; }
     #sjtw .sjtw-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
     #sjtw .sjtw-list li { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; }
     #sjtw .sjtw-list li.flash { animation: sjtw-flash 2.5s ease-out; }
     @keyframes sjtw-flash { from { background: rgba(255,190,0,.55); } to { background: transparent; } }
     #sjtw .sjtw-x { cursor: pointer; }
-    #sjtw .sjtw-link { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    #sjtw li.unread .sjtw-link, #sjtw li.unread .sjtw-count { font-weight: bold; }
+    #sjtw .sjtw-link { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+    #sjtw li.unread .sjtw-link { font-weight: bold; }
     #sjtw li.dead .sjtw-link { text-decoration: line-through; }
     #sjtw .sjtw-empty { opacity: .7; text-align: center; font-style: italic; }
 
@@ -551,13 +618,17 @@
     Object.assign(panel.style, { background: theme.bg, borderColor: theme.border, color: theme.color });
     panel.innerHTML = `
       <div class="sjtw-head">
-        <span class="sjtw-btn sjtw-close" title="Collapse">✕</span>
-        <span class="sjtw-title" title="Soyjak Party Threadwatcher by Doot v${VERSION}"></span>
-        <span class="sjtw-dot"></span>
-        <span class="sjtw-btn sjtw-refresh" title="Refresh">↻</span>
         <span class="sjtw-btn sjtw-gear" title="Settings">⚙</span>
+        <span class="sjtw-title" title="Soyjak Party Threadwatcher by Doot v${VERSION}"></span>
+        <span class="sjtw-btn sjtw-reload" title="Refresh"><svg viewBox="0 0 16 16" width="1.15em" height="1.15em">
+          <rect width="16" height="16" rx="3" fill="currentColor" opacity=".75"/>
+          <path d="M11.5 8a3.5 3.5 0 1 1-1.2-2.64" fill="none" stroke="#fff" stroke-width="1.8"/>
+          <path d="M12.6 3v4.4H8.2z" fill="#fff"/></svg></span>
       </div>
-      <ul class="sjtw-list"></ul>`;
+      <a class="sjtw-notice" target="_blank" rel="noopener" hidden>Load failed: click to open thread</a>
+      <ul class="sjtw-list"></ul>
+      <div class="sjtw-foot">[<a href="javascript:void(0)" class="sjtw-refresh">Update</a>]
+        (<label><input type="checkbox" class="sjtw-auto"> Auto</label>) <span class="sjtw-timer"></span></div>`;
     document.body.append(panel);
     applyAppearance();
 
@@ -598,8 +669,16 @@
       head.addEventListener('pointercancel', onUp);
     });
     window.addEventListener('resize', clampPanel);
-    panel.querySelector('.sjtw-close').addEventListener('click', toggleCollapsed);
-    panel.querySelector('.sjtw-refresh').addEventListener('click', forcePoll);
+    panel.querySelectorAll('.sjtw-refresh, .sjtw-reload').forEach(b => b.addEventListener('click', () => {
+      siteUpdater()?.link.click();
+      forcePoll();
+    }));
+    panel.querySelector('.sjtw-auto').addEventListener('change', e => {
+      const site = siteUpdater();
+      if (!site) saveSettings({ ...S, live: e.target.checked });
+      else if (site.auto.checked !== e.target.checked) site.auto.click();
+      renderStatus();
+    });
     panel.querySelector('.sjtw-gear').addEventListener('click', openSettings);
   }
 
@@ -674,7 +753,7 @@
     activeCount = list.filter(([, w]) => !w.dead).length;
     totalUnreadCache = totalUnread;
 
-    panel.querySelector('.sjtw-title').textContent = 'Thread Watcher' + (totalUnread ? ` (${totalUnread})` : '');
+    panel.querySelector('.sjtw-title').textContent = 'Thread Watcher';
 
     const body = panel.querySelector('.sjtw-list');
     const scroll = body.scrollTop;
@@ -695,7 +774,7 @@
       const link = document.createElement('a');
       link.className = 'sjtw-link';
       link.href = w.url + (w.unread && !w.dead ? `#${w.seenNo}` : '');
-      link.textContent = `/${w.board}/ - ${w.subject || `No.${w.no}`}`;
+      link.textContent = `${w.unread && !w.dead ? `(${w.unread}) ` : ''}/${w.board}/ - ${w.subject || `No.${w.no}`}`;
       link.title = `${w.replies} replies` +
         (w.lastTime ? ` · last post ${ago(w.lastTime)}` : '') +
         (w.checked ? ` · checked ${new Date(w.checked).toLocaleTimeString()}` : '');
@@ -707,12 +786,6 @@
       x.addEventListener('click', () => { update(t2 => delete t2[k]); refreshToggles(); });
 
       row.append(x, link);
-      if (w.unread && !w.dead) {
-        const count = document.createElement('span');
-        count.className = 'sjtw-count';
-        count.textContent = `(${w.unread})`;
-        row.append(count);
-      }
       body.append(row);
     }
     body.scrollTop = scroll;
@@ -721,32 +794,54 @@
     clampPanel(); // the panel shrinks to fit, so its size can change with the list
   }
 
-  // Live connection indicator, refreshed every second
+  // The site's own "[Update] (Auto) 5" controls, only present on thread pages.
+  // A deleted thread disables them, so we fall back to our own countdown.
+  function siteUpdater() {
+    const secs = document.getElementById('update_secs');
+    const auto = document.getElementById('auto_update_status');
+    const link = document.getElementById('update_thread');
+    return secs && auto && link && auto.checked && !auto.disabled ? { secs, auto, link } : null;
+  }
+
+  // Check watched threads at the same moment the site updates this one
+  let followed;
+  function followUpdater() {
+    const site = siteUpdater();
+    if (!site || site.secs === followed) return;
+    followed = site.secs;
+    let prev = '';
+    new MutationObserver(() => {
+      const text = site.secs.textContent;
+      const fired = /^updating/i.test(text) && text !== prev;
+      prev = text;
+      renderStatus();
+      if (!fired || !S.live || (loadMeta().backoffUntil || 0) > Date.now()) return;
+      // the tab you are looking at takes over, so its counter drives the checks
+      if (!document.hidden) writeJSON(LOCK, { id: TAB_ID, ts: Date.now(), hidden: false });
+      if (tryLead() && navigator.onLine) poll();
+    }).observe(site.secs, { childList: true, characterData: true, subtree: true });
+    site.auto.addEventListener('change', renderStatus);
+  }
+
+  // The "[Update] (Auto) 5" line, refreshed every second
   function renderStatus() {
-    const el = panel.querySelector('.sjtw-dot');
     const meta = loadMeta();
     const now = Date.now();
-    const active = activeCount;
-    // How long a full round can legitimately take before we call the connection stale
-    const staleAfter = Math.max(20_000, (intervalSecs() * 1000 + active * REQ_GAP_MS) * 3);
-    let state, text;
-    if (!navigator.onLine) {
-      state = 'down'; text = 'disconnected — offline';
-    } else if (meta.backoffUntil > now) {
-      state = 'wait'; text = `server busy — reconnecting in ${Math.ceil((meta.backoffUntil - now) / 1000)}s`;
-    } else if (meta.lastErr && (!meta.lastOk || meta.lastErr.ts > meta.lastOk)) {
-      state = 'down'; text = `disconnected — ${meta.lastErr.msg}`;
-    } else if (!active) {
-      state = 'idle'; text = 'live updates idle — watch a thread to start';
-    } else if (meta.lastOk && now - meta.lastOk < staleAfter) {
-      state = 'live';
-      text = `connected ${S.live ? 'with live updates' : '(live updates off)'} ${meta.latency ?? '?'}ms`;
-    } else {
-      state = 'wait'; text = 'connecting…';
-    }
-    el.dataset.state = state;
-    const title = text + (meta.lastOk ? `\nlast response ${ago(meta.lastOk)} · checking every ${intervalSecs()}s` : '');
-    if (el.title !== title) el.title = title;
+    const wait = ms => Math.max(0, Math.ceil((ms - now) / 1000));
+    const site = siteUpdater();
+    let text = '';
+    if (!navigator.onLine) text = 'offline';
+    else if (meta.backoffUntil > now) text = `retry ${wait(meta.backoffUntil)}`;
+    else if (site) text = site.secs.textContent;
+    else if (S.live && activeCount) text = String(wait((meta.lastPoll || 0) + CHECK_SECS * 1000));
+    const el = panel.querySelector('.sjtw-timer');
+    el.textContent = text;
+    el.title = meta.lastErr ? `v${VERSION} ${meta.lastErr.msg}` : `v${VERSION}`;
+    panel.querySelector('.sjtw-auto').checked = site ? site.auto.checked : S.live;
+    // The silent check failed, so it probably needs a click
+    const notice = panel.querySelector('.sjtw-notice');
+    notice.hidden = !(meta.blocks && meta.blockedUrl);
+    if (!notice.hidden) notice.href = meta.blockedUrl;
   }
 
   // Tab title badge, e.g. "★3 /soy/ - Soyjaks"
@@ -767,8 +862,8 @@
       <form class="sjtw-dialog">
         <h3>Soyjak Party Threadwatcher settings <small style="opacity:.6;font-weight:normal">v${VERSION}</small></h3>
         <fieldset><legend>Checking</legend>
-          <label><input type="checkbox" name="live"> Live updates</label>
-          <div class="sjtw-hint">Checks every 5 seconds. When off, checks once a minute.</div>
+          <label><input type="checkbox" name="live"> Auto-check watched threads</label>
+          <div class="sjtw-hint">Follows the thread updater's count, or every ${CHECK_SECS} seconds without it. Quiet threads slow to once a minute.</div>
           <label><input type="checkbox" name="autoWatchReply"> Auto-watch threads you reply to</label>
           <label><input type="checkbox" name="autoWatchCreate"> Auto-watch threads you create</label>
           <label><input type="checkbox" name="autoRemove404"> Remove threads automatically when they 404</label>
@@ -897,15 +992,19 @@
 
   // ---------- init ----------
   buildPanel();
+  if (loadMeta().version !== VERSION) {
+    patchMeta({ version: VERSION, blocks: 0, blockedUrl: null, backoffUntil: 0, lastErr: null, lastPoll: 0 });
+  }
   setupAutoWatch();
   addToggles();
   render();
+  followUpdater();
   renderStatus();
   markHereSeen();
 
   // New posts (vichan auto-update, infinite index loading) → add toggles + mark seen
   let moTimer;
-  const OURS = '#sjtw, .sjtw-modal, .sjtw-toggle';
+  const OURS = '#sjtw, #sjtw-frame, .sjtw-modal, .sjtw-toggle';
   const isOurs = n => n.nodeType === 1 && (n.matches(OURS) || n.closest(OURS));
   new MutationObserver(records => {
     // Panel redraws and toggle label changes don't need a page rescan
@@ -914,7 +1013,12 @@
     moTimer = setTimeout(() => { addToggles(); markHereSeen(); }, 300);
   }).observe(document.body, { childList: true, subtree: true });
 
-  document.addEventListener('visibilitychange', () => { markHereSeen(); if (!document.hidden) renderStatus(); });
+  document.addEventListener('visibilitychange', () => {
+    markHereSeen();
+    if (document.hidden) return;
+    if (loadMeta().blocks) forcePoll(); // you may have just passed the check in another tab
+    renderStatus();
+  });
 
   // Sync across tabs
   window.addEventListener('storage', e => {
@@ -931,7 +1035,12 @@
   setInterval(() => {
     const now = Date.now();
     const meta = loadMeta();
-    const due = now >= (meta.lastPoll || 0) + intervalSecs() * 1000 && now >= (meta.backoffUntil || 0);
+    followUpdater();
+    // With a site counter, only new watches and retries are scheduled here
+    const scheduled = siteUpdater()
+      ? meta.lastPoll === 0 || meta.blocks > 0
+      : S.live && now >= (meta.lastPoll || 0) + CHECK_SECS * 1000;
+    const due = S.live && scheduled && now >= (meta.backoffUntil || 0);
     if (tryLead() && due && !polling && navigator.onLine) poll();
     if (!document.hidden) renderStatus(); // nobody can see the dot in a background tab
     applyTitle(totalUnreadCache); // re-apply in case the site's own title updater overwrote it
