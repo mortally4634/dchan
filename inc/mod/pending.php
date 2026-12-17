@@ -1301,7 +1301,7 @@ function mod_blocklist(Context $ctx, $type) {
 		}
 		modLog("Edited the blocked " . $type . " list (" . count($values) . " entries)");
 		cache_delete_blocklist($type);
-		header('Location: ?/' . imgboard_mod_ext('blocked-') . $type, true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('blocked-' . $type), true, $config['redirect_http']);
 		return;
 	}
 
@@ -1314,7 +1314,7 @@ function mod_blocklist(Context $ctx, $type) {
 		$q->execute() or error(db_error($q));
 		modLog("Suggested a blocked " . rtrim($type, 's') . ": " . utf8tohtml((string)$_POST['value']));
 		cache_delete_blocklist($type);
-		header('Location: ?/' . imgboard_mod_ext('blocked-') . $type, true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('blocked-' . $type), true, $config['redirect_http']);
 		return;
 	}
 
@@ -1352,7 +1352,7 @@ function mod_blocklist_approve(Context $ctx, $type, $id) {
 	$q->execute() or error(db_error($q));
 	modLog("Approved a suggested blocked " . rtrim($type, 's') . " (#" . (int)$id . ")");
 	cache_delete_blocklist($type);
-	header('Location: ?/' . imgboard_mod_ext('blocked-') . $type, true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('blocked-' . $type), true, $config['redirect_http']);
 }
 
 function mod_blocklist_delete(Context $ctx, $type, $id) {
@@ -1366,7 +1366,7 @@ function mod_blocklist_delete(Context $ctx, $type, $id) {
 	$q->execute() or error(db_error($q));
 	modLog("Deleted a blocked " . rtrim($type, 's') . " (#" . (int)$id . ")");
 	cache_delete_blocklist($type);
-	header('Location: ?/' . imgboard_mod_ext('blocked-') . $type, true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('blocked-' . $type), true, $config['redirect_http']);
 }
 
 /* ----------------------------------------------------------------------- *

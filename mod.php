@@ -39,7 +39,7 @@ if ($query === '/o/' || strncmp($query, '/o/&', 4) === 0) { $query = '/o' . subs
 // Mod URLs carry a file extension (?/dashboard.aspx, see imgboard_mod_ext). Accept any of
 // them on bare page names (the suffixless form still works) and add one to every such
 // link we output.
-$query = preg_replace('!^(/[a-z][a-z0-9_-]*)\.(?:' . implode('|', imgboard_mod_exts()) . ')(?=&|$)!i', '$1', $query);
+$query = preg_replace('!^(/[a-z][a-z0-9_-]*)\.(?:' . implode('|', imgboard_mod_exts()) . ')(?=[&/]|$)!i', '$1', $query);
 ob_start(function ($html) {
 	return preg_replace_callback('!\b((?:href|action)=["\x27])\?/([a-z][a-z0-9_-]*)(?=["\x27&\#])!i', function ($m) {
 		return $m[1] . '?/' . imgboard_mod_ext($m[2]);
