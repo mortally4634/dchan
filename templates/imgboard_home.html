@@ -47,6 +47,9 @@
 		.box ul li { list-style: none; margin: 0; overflow-wrap: anywhere; word-break: break-word; }
 		.box h2 { padding: 3px 7px; font-size: 12pt; margin: 0; }
 		.box th h2 { padding: 0; }
+		/* Header-row cells sit on the row's bar; style.css's .box.middle h2 fill must not box each one. */
+		.box.middle th h2 { background: none; }
+		[class*='theme-'] .box.middle th h2 { color: inherit; }
 		.box.middle h2 { color: #34345C; }
 		/* Purple header bar on the News and About boxes, matching the board table header. */
 		.box.middle > h2 { background: #9988ee; }

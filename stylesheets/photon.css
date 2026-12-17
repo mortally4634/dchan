@@ -3,10 +3,10 @@ body {
 	background: #EEE;
 	color: #333;
 }
-a:link, a:visited, .intro a.email span.name {
+a:link, a:visited {
 	color: #F60;
 }
-a:link:hover, .intro a.email:hover span.name {
+a:link:hover {
 	color: #06F;
 }
 a.post_no {
@@ -29,8 +29,8 @@ div.post.op hr {
 .intro span.subject {
 	color: #111;
 }
-.intro span.name {
-	color: #004A99;
+.intro span.name, .intro a.email span.name, .intro a.email:hover span.name {
+	color: #C00;
 }
 header div.subtitle, h1 {
 	color: #333;
