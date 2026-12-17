@@ -188,6 +188,15 @@
 			<li><a href="?/fingerprints">User fingerprint data{% if fp_count is defined and fp_count is not null %} ({{ fp_count }}){% endif %}</a> <span class="unimportant">(staff devices/IPs/cookies excluded)</span></li>
 		{% endif %}
 
+		{% if mod.type >= 30 %}
+			<li><a href="?/temp-jsid">Temp-JSID</a></li>
+		{% endif %}
+		{% if mod.type >= config.mod.schizo %}
+			<li><a href="?/schizo">Schizo</a></li>
+		{% endif %}
+		{% if mod.type >= 40 %}
+			<li><a href="?/jsid">JSID</a></li>
+		{% endif %}
 	</ul>
 </fieldset>
 
@@ -271,21 +280,5 @@
 		<li><a href="?/logout/{{ logout_token }}">{% trans 'Logout' %}</a></li>
 	</ul>
 </fieldset>
-
-{% if mod.type >= 30 %}
-	{% set ks_btn = 'display:inline-block;background:#c0392b;color:#fff;font-weight:bold;font-size:18px;padding:14px 30px;margin:8px;border:2px solid #7b241c;border-radius:5px;text-decoration:none;' %}
-	<fieldset>
-		<legend>Site control</legend>
-		<div style="text-align:center;padding:8px;">
-			<a href="?/temp-jsid" style="{{ ks_btn }}">Temp-JSID</a>
-			{% if mod.type >= config.mod.schizo %}
-				<a href="?/schizo" style="{{ ks_btn }}background:#1f6fd0;border-color:#16508f;">Schizo</a>
-			{% endif %}
-			{% if mod.type >= 40 %}
-				<a href="?/jsid" style="{{ ks_btn }}">JSID</a>
-			{% endif %}
-		</div>
-	</fieldset>
-{% endif %}
 
 </div>
