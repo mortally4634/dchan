@@ -1,11 +1,24 @@
-<style>.dash-toggle > summary{cursor:pointer;color:#666;margin:2px 0 4px;}</style>
+<style>
+.dash{margin:0 8px;}
+.dash .board_image{display:block;margin:0 auto 8px;}
+.dash fieldset{border:1px solid #888;margin:0 0 6px;padding:2px 8px 12px;}
+.dash legend{padding:0 2px;}
+.dash ul{list-style:disc;margin:14px 0 0;padding-left:40px;}
+.dash li{margin:0;line-height:1.15;}
+.dash .dash-boards li{margin-bottom:12px;}
+.dash small a{font-size:10px;}
+.dash .dash-new{margin-top:14px;}
+.dash .dash-hint{font-size:10px;margin-top:6px;}
+.dash .dash-sub{margin:2px 0;}
+.dash input[type=text]{width:500px;max-width:60%;}
+</style>
+<div class="dash">
 {% if config.url_banner %}<img class="board_image" src="{{ config.url_banner }}" {% if config.banner_width or config.banner_height %}style="{% if config.banner_width %}width:{{ config.banner_width }}px{% endif %};{% if config.banner_width %}height:{{ config.banner_height }}px{% endif %}" {% endif %}alt="" />{% endif %}
 <fieldset>
 	<legend>{% trans 'Boards' %}</legend>
 
-	<details open class="dash-toggle"><summary title="Click to collapse or expand">{{ boards|length }} boards</summary>
 
-	<ul>
+	<ul class="dash-boards">
 		{% for board in boards %}
 			<li>
 				<a href="?/{{ config.board_path|sprintf(board.uri) }}{{ config.file_index }}">{{ config.board_abbreviation|sprintf(board.uri) }}</a>
@@ -27,7 +40,7 @@
 					 <a href="?/edit_pages/{{ board.uri }}"><small>[{% trans 'pages' %}]</small></a>
 				{% endif %}
 				{% if mod|hasPermission(config.mod.cattywipe) %}
-					 <a href="?/{{ board.uri }}/cattywipe" title="Wipe this board (keeps stickied threads)" style="color:#c0392b;"><small>[CattyWipe]</small></a>
+					 <a href="?/{{ board.uri }}/cattywipe" title="Wipe this board (keeps stickied threads)" style="color:#c0392b;"><small>[wipe]</small></a>
 				{% endif %}
 			</li>
 		{% endfor %}
@@ -46,10 +59,9 @@
 		</li>
 
 		{% if mod|hasPermission(config.mod.newboard) %}
-			<li style="margin-top:15px"><a href="?/new-board"><strong>{% trans 'Create new board' %}</strong></a></li>
+			<li class="dash-new"><a href="?/new-board"><strong>{% trans 'Create new board' %}</strong></a></li>
 		{% endif %}
 	</ul>
-	</details>
 </fieldset>
 
 <fieldset>
@@ -59,7 +71,6 @@
 			{% if noticeboard|length > 0 %}
 				<li>
 					{% trans 'Noticeboard' %}:
-					<details open class="dash-toggle"><summary title="Click to collapse or expand">{{ noticeboard|length }} recent posts</summary>
 					<ul>
 						{% for post in noticeboard %}
 							{# Keep spacing on single lines with literal spaces: minify_html
@@ -71,7 +82,6 @@
 							</li>
 						{% endfor %}
 					</ul>
-						</details>
 				</li>
 			{% endif %}
 			<li><a href="?/noticeboard">{% trans 'View all noticeboard entries' %}</a></li>
@@ -110,7 +120,7 @@
 		{% endif %}
 		{% if mod|hasPermission(config.mod.approve_files) or mod|hasPermission(config.mod.approve_links) %}
 			{% set pending_total = imgboard_pending_count('files') + imgboard_pending_count('links') %}
-			<li>{% if pending_total > 0 %}<strong>{% endif %}<a href="?/pending">Pending ({{ pending_total }})</a>{% if pending_total > 0 %}</strong>{% endif %}</li>
+			<li>{% if pending_total > 0 %}<strong>{% endif %}<a href="?/pending">File approval ({{ pending_total }})</a>{% if pending_total > 0 %}</strong>{% endif %}</li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.approve_mod_requests) %}
 			{% set modreq_total = imgboard_modreq_count() %}
@@ -139,9 +149,7 @@
 			<li><a href="?/nameroll">Nameroll</a></li>
 		{% endif %}
 		{% if config.ban_appeals and mod|hasPermission(config.mod.view_ban_appeals) %}
-			{% if appeals > 0 %}<strong>{% endif %}
-				<li><a href="?/ban-appeals">{% trans 'Ban appeals' %}</a></li>
-			{% if appeals > 0 %}</strong>{% endif %}
+			<li>{% if appeals > 0 %}<strong>{% endif %}<a href="?/ban-appeals">{% trans 'Ban appeals' %} ({{ appeals|default(0) }})</a>{% if appeals > 0 %}</strong>{% endif %}</li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.manage_passes) %}
 			{% set pass_pending = imgboard_pass_pending_count() %}
@@ -192,7 +200,6 @@
 				(your rank: {{ config.mod.groups[mod.real_type]|default(mod.real_type) }}).
 				<a href="?/viewas/off">Exit preview</a></p>
 		{% endif %}
-		<details open class="dash-toggle"><summary title="Click to collapse or expand">Preview the site as a lower rank</summary>
 		<ul>
 			<li><a href="?/viewas/user">See the site as a regular user</a> (signed out: no staff bar, controls or IPs)</li>
 			{% for level, name in config.mod.groups %}
@@ -202,7 +209,6 @@
 			{% endfor %}
 		</ul>
 		<p class="unimportant">Preview only lowers what you can see and do; it never grants extra access. Exit to return to your own rank. In the regular-user preview the staff panel is hidden; use the red Exit preview bar at the bottom of any page.</p>
-		</details>
 	</fieldset>
 {% endif %}
 
@@ -210,14 +216,12 @@
 	<fieldset>
 		<legend>{% trans 'Search' %}</legend>
 
-		<details open class="dash-toggle"><summary title="Click to collapse or expand">Search form</summary>
 
 		<ul>
 			<li>
 				{% include 'mod/search_form.html' %}
 			</li>
 		</ul>
-		</details>
 	</fieldset>
 {%  endif %}
 
@@ -262,12 +266,10 @@
 <fieldset>
 	<legend>{% trans 'User account' %}</legend>
 
-	<details open class="dash-toggle"><summary title="Click to collapse or expand">Signed in as {{ mod.username|e }}</summary>
 
 	<ul>
 		<li><a href="?/logout/{{ logout_token }}">{% trans 'Logout' %}</a></li>
 	</ul>
-	</details>
 </fieldset>
 
 {% if mod.type >= 30 %}
@@ -286,24 +288,4 @@
 	</fieldset>
 {% endif %}
 
-<script>
-/* Remember which dashboard sections are collapsed (per browser). No // comments in here:
-   the page minifier deletes newlines, so a // comment would swallow the rest of the script. */
-(function () {
-	var KEY = 'dash_collapsed';
-	var saved = {};
-	try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
-	var all = document.querySelectorAll('details.dash-toggle');
-	Array.prototype.forEach.call(all, function (d) {
-		var fs = d.closest('fieldset');
-		var lg = fs ? fs.querySelector('legend') : null;
-		var pos = fs ? Array.prototype.indexOf.call(fs.querySelectorAll('details.dash-toggle'), d) : 0;
-		var id = ((lg ? lg.textContent : '') + '/' + pos).trim();
-		if (saved[id] === 0) { d.open = false; }
-		d.addEventListener('toggle', function () {
-			saved[id] = d.open ? 1 : 0;
-			try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
-		});
-	});
-})();
-</script>
+</div>

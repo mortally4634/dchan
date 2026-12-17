@@ -3115,3 +3115,13 @@ function vote_poll($poll_id, $choice_ids) {
 	}
 	$pdo->commit();
 }
+
+// Mod URL extensions: every mod page name gets one of these, picked per page name
+// (stable), so ?/dashboard becomes e.g. ?/dashboard.aspx. All are accepted on input.
+function imgboard_mod_exts() {
+	return ['html', 'htm', 'xhtml', 'shtml', 'phtml', 'php', 'php3', 'php4', 'php5', 'php7', 'asp', 'aspx', 'ashx', 'asmx', 'jsp', 'jspx', 'jsf', 'do', 'action', 'cgi', 'pl', 'py', 'rb', 'cfm', 'cfml', 'jhtml', 'dll', 'fcgi'];
+}
+function imgboard_mod_ext($name) {
+	$e = imgboard_mod_exts();
+	return $name . '.' . $e[crc32($name) % count($e)];
+}

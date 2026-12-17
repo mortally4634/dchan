@@ -1206,7 +1206,7 @@ function mod_modreq_approve(Context $ctx, $id) {
 	}
 
 	imgboard_modreq_close($id, 'approved');
-	header('Location: ?/mod-requests', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('mod-requests'), true, $config['redirect_http']);
 }
 
 function mod_modreq_deny(Context $ctx, $id) {
@@ -1224,7 +1224,7 @@ function mod_modreq_deny(Context $ctx, $id) {
 	}
 	imgboard_modreq_close($id, 'denied');
 	modLog("Denied a {$req['action']} proposal for post #{$req['post_id']} (proposed by {$req['requested_by']})", $req['board']);
-	header('Location: ?/mod-requests', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('mod-requests'), true, $config['redirect_http']);
 }
 
 /* ----------------------------------------------------------------------- *
@@ -1301,7 +1301,7 @@ function mod_blocklist(Context $ctx, $type) {
 		}
 		modLog("Edited the blocked " . $type . " list (" . count($values) . " entries)");
 		cache_delete_blocklist($type);
-		header('Location: ?/blocked-' . $type, true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('blocked-') . $type, true, $config['redirect_http']);
 		return;
 	}
 
@@ -1314,7 +1314,7 @@ function mod_blocklist(Context $ctx, $type) {
 		$q->execute() or error(db_error($q));
 		modLog("Suggested a blocked " . rtrim($type, 's') . ": " . utf8tohtml((string)$_POST['value']));
 		cache_delete_blocklist($type);
-		header('Location: ?/blocked-' . $type, true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('blocked-') . $type, true, $config['redirect_http']);
 		return;
 	}
 
@@ -1352,7 +1352,7 @@ function mod_blocklist_approve(Context $ctx, $type, $id) {
 	$q->execute() or error(db_error($q));
 	modLog("Approved a suggested blocked " . rtrim($type, 's') . " (#" . (int)$id . ")");
 	cache_delete_blocklist($type);
-	header('Location: ?/blocked-' . $type, true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('blocked-') . $type, true, $config['redirect_http']);
 }
 
 function mod_blocklist_delete(Context $ctx, $type, $id) {
@@ -1366,7 +1366,7 @@ function mod_blocklist_delete(Context $ctx, $type, $id) {
 	$q->execute() or error(db_error($q));
 	modLog("Deleted a blocked " . rtrim($type, 's') . " (#" . (int)$id . ")");
 	cache_delete_blocklist($type);
-	header('Location: ?/blocked-' . $type, true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('blocked-') . $type, true, $config['redirect_http']);
 }
 
 /* ----------------------------------------------------------------------- *
@@ -1925,7 +1925,7 @@ function mod_pow_check_toggle(Context $ctx) {
 	}
 	if (!($on ? @touch($flag) : @unlink($flag))) error('Could not change the proof-of-work check.');
 	modLog($on ? 'Turned the proof-of-work check on' : 'Turned the proof-of-work check off');
-	header('Location: ?/dashboard', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 }
 
 function imgboard_killswitch_mode(): string {
@@ -1982,7 +1982,7 @@ function mod_jsid(Context $ctx) {
 		$new = imgboard_killswitch_mode() === 'jsid' ? 'none' : 'jsid';
 		imgboard_killswitch_set($new, $mod['username']);
 		modLog($new === 'jsid' ? 'Activated JSID (site down)' : 'Deactivated JSID (site restored)');
-		header('Location: ?/jsid', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('jsid'), true, $config['redirect_http']);
 		return;
 	}
 	imgboard_killswitch_page('jsid', make_secure_link_token('jsid'));
@@ -1997,7 +1997,7 @@ function mod_temp_jsid(Context $ctx) {
 		$new = imgboard_killswitch_mode() === 'temp' ? 'none' : 'temp';
 		imgboard_killswitch_set($new, $mod['username']);
 		modLog($new === 'temp' ? 'Activated Temp-JSID (site down)' : 'Deactivated Temp-JSID (site restored)');
-		header('Location: ?/temp-jsid', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('temp-jsid'), true, $config['redirect_http']);
 		return;
 	}
 	imgboard_killswitch_page('temp', make_secure_link_token('temp-jsid'));
@@ -2111,7 +2111,7 @@ function mod_schizo(Context $ctx) {
 			error('Reset not confirmed - type SCHIZO exactly to proceed.');
 		}
 		imgboard_schizo_reset($ctx->get(\Vichan\Data\Driver\CacheDriver::class));
-		header('Location: ?/dashboard', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 		return;
 	}
 
@@ -2227,7 +2227,7 @@ function mod_modlog_edit(Context $ctx) {
 				modLog('Added a moderation log entry');
 			}
 		}
-		header('Location: ?/modlog-edit', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('modlog-edit'), true, $config['redirect_http']);
 		return;
 	}
 
@@ -3165,7 +3165,7 @@ function mod_fp_ban_delete(Context $ctx, $id) {
 	if (!hasPermission($config['mod']['ban'], '*') || !hasPermission($config['mod']['show_ip'], '*')) error($config['error']['noaccess']);
 	imgboard_fp_ban_delete((int)$id);
 	modLog('Removed the fingerprint links of ban #' . (int)$id);
-	header('Location: ?/fp-bans', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('fp-bans'), true, $config['redirect_http']);
 }
 
 /* ----------------------------------------------------------------------- *
@@ -3326,7 +3326,7 @@ function mod_imgboard_viewas(Context $ctx, $to) {
 			setcookie('imgboard_viewas', (string)$as, 0, '/', '', $secure, false);
 		}
 	}
-	header('Location: ?/dashboard', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 }
 
 // Mediator-tier super-hashed IP: a double, heavily salted hash of the IP, so a
@@ -4025,7 +4025,7 @@ function mod_imgboard_fp_list(Context $ctx) {
 		$label = mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/u', '', (string)$_POST['fp_label'])), 0, 40);
 		imgboard_setting_set('fp_label', $label !== '' ? $label : 'DTEG');
 		modLog('Changed the fingerprinting label');
-		header('Location: ?/fingerprints', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('fingerprints'), true, $config['redirect_http']);
 		return;
 	}
 
@@ -4277,7 +4277,7 @@ function imgboard_pending_commit(string $board_uri, array $post): int {
 // keep ?/ppa working by redirecting there.
 function mod_ppa(Context $ctx) {
 	global $config;
-	header('Location: ?/pending', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('pending'), true, $config['redirect_http']);
 }
 
 function mod_ppa_toggle(Context $ctx, $board) {
@@ -4294,7 +4294,7 @@ function mod_ppa_toggle(Context $ctx, $board) {
 	$list = $on ? array_merge($list, [$board]) : array_values(array_diff($list, [$board]));
 	imgboard_setting_set('ppa_boards', implode(',', array_unique($list)));
 	modLog('Turned Post Pending approval ' . ($on ? 'ON' : 'OFF') . ' for /' . $board . '/', $board);
-	header('Location: ?/pending', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('pending'), true, $config['redirect_http']);
 }
 
 function mod_ppa_approve(Context $ctx, $id) {
@@ -4318,7 +4318,7 @@ function mod_ppa_approve(Context $ctx, $id) {
 		$d->execute();
 		modLog('Approved pending post #' . $id . ' on /' . $row['board'] . '/');
 	}
-	header('Location: ?/pending', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('pending'), true, $config['redirect_http']);
 }
 
 function mod_ppa_reject(Context $ctx, $id) {
@@ -4346,7 +4346,7 @@ function mod_ppa_reject(Context $ctx, $id) {
 		$d->execute();
 		modLog('Rejected pending post #' . $id . ' on /' . $row['board'] . '/');
 	}
-	header('Location: ?/pending', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('pending'), true, $config['redirect_http']);
 }
 
 /* ----------------------------------------------------------------------- *

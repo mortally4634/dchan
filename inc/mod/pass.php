@@ -446,7 +446,7 @@ function mod_passes(Context $ctx) {
 				imgboard_pass_name($new);
 				imgboard_topbar_rebuild_all();
 			}
-			header('Location: ?/passes', true, $config['redirect_http']);
+			header('Location: ?/' . imgboard_mod_ext('passes'), true, $config['redirect_http']);
 			return;
 		}
 
@@ -459,7 +459,7 @@ function mod_passes(Context $ctx) {
 			}
 			imgboard_pass_unblock($type, $ip);
 			modLog("Lifted the $hname " . ($type === 'login' ? 'login' : 'application') . ' limit for an address');
-			header('Location: ?/passes', true, $config['redirect_http']);
+			header('Location: ?/' . imgboard_mod_ext('passes'), true, $config['redirect_http']);
 			return;
 		}
 
@@ -523,7 +523,7 @@ function mod_passes(Context $ctx) {
 			default:
 				error('Unknown action.');
 		}
-		header('Location: ?/passes', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('passes'), true, $config['redirect_http']);
 		return;
 	}
 

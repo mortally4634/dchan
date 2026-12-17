@@ -106,7 +106,7 @@ function mod_login(Context $ctx, $redirect = false) {
 			if ($redirect)
 				header('Location: ?' . $redirect, true, $config['redirect_http']);
 			else
-				header('Location: ?/dashboard', true, $config['redirect_http']);
+				header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 		}
 	}
 
@@ -137,7 +137,7 @@ function mod_logout(Context $ctx) {
 	imgboard_setting_set('logout_' . $mod['id'], (string)time());
 	destroyCookies();
 
-	header('Location: ?/dashboard', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 }
 
 function mod_dashboard(Context $ctx) {
@@ -259,13 +259,13 @@ function mod_search_redirect(Context $ctx) {
 		$query = str_replace('+', '_', $query);
 
 		if ($query === '') {
-			header('Location: ?/dashboard', true, $config['redirect_http']);
+			header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 			return;
 		}
 
 		header('Location: ?/search/' . $_POST['type'] . '/' . $query, true, $config['redirect_http']);
 	} else {
-		header('Location: ?/dashboard', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 	}
 }
 
@@ -532,7 +532,7 @@ function mod_edit_board(Context $ctx, $boardName) {
 
 		Vichan\Functions\Theme\rebuild_themes('boards');
 
-		header('Location: ?/dashboard', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 	} else {
 		mod_page(
 			sprintf('%s: ' . $config['board_abbreviation'], _('Edit board'), $board['uri']),
@@ -707,7 +707,7 @@ function mod_noticeboard_delete(Context $ctx, $id) {
 	$cache = $ctx->get(CacheDriver::class);
 	$cache->delete('noticeboard_preview');
 
-	header('Location: ?/noticeboard', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('noticeboard'), true, $config['redirect_http']);
 }
 
 function mod_news(Context $ctx, $page_no = 1) {
@@ -784,7 +784,7 @@ function mod_news_delete(Context $ctx, $id) {
 
 	modLog('Deleted a news entry');
 
-	header('Location: ?/edit_news', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('edit_news'), true, $config['redirect_http']);
 }
 
 function mod_log(Context $ctx, $page_no = 1) {
@@ -1129,7 +1129,7 @@ function mod_edit_ban(Context $ctx, $ban_id) {
 		if (function_exists('imgboard_fp_ban_move')) imgboard_fp_ban_move((int)$ban_id, $new_id);
 		Bans::delete($ban_id);
 
-		header('Location: ?/dashboard', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 	}
 
 	$args['token'] = make_secure_link_token('edit_ban/' . $ban_id);
@@ -1180,7 +1180,7 @@ function mod_ban(Context $ctx) {
 	if (!empty($_POST['redirect']))
 		header('Location: ' . $_POST['redirect'], true, $config['redirect_http']);
 	else
-		header('Location: ?/dashboard', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 }
 
 function mod_bans(Context $ctx) {
@@ -1206,7 +1206,7 @@ function mod_bans(Context $ctx) {
 			Bans::delete($id, true, $mod['boards'], true);
 		}
 		Vichan\Functions\Theme\rebuild_themes('bans');
-		header('Location: ?/bans', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('bans'), true, $config['redirect_http']);
 		return;
 	}
 
@@ -1265,7 +1265,7 @@ function mod_ban_appeals(Context $ctx) {
 			query("UPDATE ``ban_appeals`` SET `denied` = 1 WHERE `id` = " . $ban['id']) or error(db_error());
 		}
 
-		header('Location: ?/ban-appeals', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('ban-appeals'), true, $config['redirect_http']);
 		return;
 	}
 
@@ -2145,7 +2145,7 @@ function mod_user(Context $ctx, $uid) {
 
 			modLog('Deleted user ' . utf8tohtml($user['username']) . ' <small>(#' . $user['id'] . ')</small>');
 
-			header('Location: ?/users', true, $config['redirect_http']);
+			header('Location: ?/' . imgboard_mod_ext('users'), true, $config['redirect_http']);
 
 			return;
 		}
@@ -2175,9 +2175,9 @@ function mod_user(Context $ctx, $uid) {
 		}
 
 		if (hasPermission($config['mod']['manageusers']))
-			header('Location: ?/users', true, $config['redirect_http']);
+			header('Location: ?/' . imgboard_mod_ext('users'), true, $config['redirect_http']);
 		else
-			header('Location: ?/dashboard', true, $config['redirect_http']);
+			header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 
 		return;
 	}
@@ -2201,9 +2201,9 @@ function mod_user(Context $ctx, $uid) {
 		}
 
 		if (hasPermission($config['mod']['manageusers']))
-			header('Location: ?/users', true, $config['redirect_http']);
+			header('Location: ?/' . imgboard_mod_ext('users'), true, $config['redirect_http']);
 		else
-			header('Location: ?/dashboard', true, $config['redirect_http']);
+			header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 
 		return;
 	}
@@ -2386,7 +2386,7 @@ function mod_user_promote(Context $ctx, $uid, $action) {
 	modLog(($action == 'promote' ? 'Promoted' : 'Demoted') . ' user "' .
 		utf8tohtml($mod['username']) . '" to ' . $config['mod']['groups'][$new_group]);
 
-	header('Location: ?/users', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('users'), true, $config['redirect_http']);
 }
 
 function mod_pm(Context $ctx, $id, $reply = false) {
@@ -2411,7 +2411,7 @@ function mod_pm(Context $ctx, $id, $reply = false) {
 		$cache->delete('pm_unread_' . $mod['id']);
 		$cache->delete('pm_unreadcount_' . $mod['id']);
 
-		header('Location: ?/dashboard', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 		return;
 	}
 
@@ -2517,7 +2517,7 @@ function mod_new_pm(Context $ctx, $username) {
 
 		modLog('Sent a PM to ' . utf8tohtml($username));
 
-		header('Location: ?/dashboard', true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 	}
 
 	mod_page(
@@ -2758,7 +2758,7 @@ function mod_report_dismiss(Context $ctx, $id, $action) {
 	}
 	$query->execute() or error(db_error($query));
 
-	header('Location: ?/reports', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('reports'), true, $config['redirect_http']);
 }
 
 function mod_recent_posts(Context $ctx, $lim) {
@@ -2847,7 +2847,7 @@ function mod_config(Context $ctx, $board_config = false) {
 			file_put_contents($config_file, $code);
 			$resp = shell_exec_error('php -l ' . $config_file);
 			if (preg_match('/No syntax errors detected/', $resp)) {
-				header('Location: ?/config' . ($board_config ? '/' . $board_config : ''), true, $config['redirect_http']);
+				header('Location: ?/' . imgboard_mod_ext('config') . ($board_config ? '/' . $board_config : ''), true, $config['redirect_http']);
 				return;
 			}
 			else {
@@ -2967,7 +2967,7 @@ function mod_config(Context $ctx, $board_config = false) {
 			}
 		}
 
-		header('Location: ?/config' . ($board_config ? '/' . $board_config : ''), true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('config') . ($board_config ? '/' . $board_config : ''), true, $config['redirect_http']);
 
 		exit;
 	}
@@ -3137,7 +3137,7 @@ function mod_theme_uninstall(Context $ctx, $theme_name) {
 	$cache->delete("themes");
 	$cache->delete("theme_settings_$theme_name");
 
-	header('Location: ?/themes', true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('themes'), true, $config['redirect_http']);
 }
 
 function mod_theme_rebuild(Context $ctx, $theme_name) {
@@ -3184,7 +3184,7 @@ function delete_page_base(Context $ctx, $page = '', $board = false) {
 	$query->bindValue(':name', $page);
 	$query->execute() or error(db_error($query));
 
-	header('Location: ?/edit_pages' . ($board ? ('/' . $board) : ''), true, $config['redirect_http']);
+	header('Location: ?/' . imgboard_mod_ext('edit_pages') . ($board ? ('/' . $board) : ''), true, $config['redirect_http']);
 }
 
 function mod_delete_page(Context $ctx, $page = '') {
