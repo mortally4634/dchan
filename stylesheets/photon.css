@@ -7,7 +7,7 @@ a:link, a:visited {
 	color: #F60;
 }
 a:link:hover {
-	color: #06F;
+	color: #C00;
 }
 a.post_no {
 	color: #333;
@@ -17,8 +17,8 @@ div.post.reply {
 	border-color: #CCC;
 }
 div.post.reply.highlighted {
-	background: #EEDACB;
-	border-color: #E60;
+	background: #EBD0D0;
+	border-color: #C00;
 }
 div.post.reply div.body a {
 	color: #F60;
@@ -36,7 +36,7 @@ header div.subtitle, h1 {
 	color: #333;
 }
 span.heading {
-	color: #9A3F00;
+	color: #900;
 }
 form table tr th {
 	background: #DDD;
@@ -46,13 +46,13 @@ form table tr th {
 }
 div.banner {
 	background: #DDD;
-	color: #004A99;
+	color: #C00;
 }
 div.banner a, div.banner a:link, div.banner a:visited {
-	color: #004A99;
+	color: #C00;
 }
 div.blotter {
-	color: #004A99;
+	color: #C00;
 }
 div.ban {
 	border-color: #CCC;
