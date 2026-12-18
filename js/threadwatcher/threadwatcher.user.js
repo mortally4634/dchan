@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Soyjak Party Threadwatcher by Doot
 // @namespace    https://soyjak.st/
-// @version      2.1.8
+// @version      2.1.9
 // @description  Watch threads on soyjak.st and track unread replies in a floating panel.
 // @match        https://soyjak.st/*
 // @match        https://www.soyjak.st/*
@@ -49,13 +49,17 @@
   const UI = 'sjtw:ui';             // panel UI state (collapsed, position)
   const SETTINGS = 'sjtw:settings'; // user settings
   const PENDING = 'sjtw:pending';   // pending auto-watch flags across redirects
+  const QUIET = 'sjtw:quiet';       // per-thread check schedule, shared so page loads don't reset it
+  const OWN = 'sjtw:own';           // your post numbers, used alongside the site's own list
   const LOCK_TTL = 5000;            // leader heartbeats every second; stale after this
   const SETTINGS_REV = 4;           // bump to migrate stored settings
   const LOAD_MS = 20_000;           // time allowed for one thread page to load
+  const GAP_MS = 400;               // pause between two thread loads in the same round
   const BLOCK_MS = 30_000;          // pause after a failed load, doubles each time
   const BLOCK_MAX_MS = 5 * 60_000;
   const CHECK_SECS = 5;             // countdown between rounds
   const QUIET_MAX_MS = 60_000;      // slowest check rate for a thread with no new posts
+  const UNDO_MS = 8000;             // how long the undo line stays up
   const TAB_ID = Math.random().toString(36).slice(2);
 
   const DEFAULTS = {
@@ -66,6 +70,10 @@
     titleBadge: true,      // prefix the tab title with the new-reply count
     notify: false,         // desktop notifications on new replies
     sound: true,           // beep on new replies
+    alertYouOnly: false,   // only notify and beep when someone quotes one of your posts
+    unreadLine: true,      // mark the first unread post on the thread page
+    hotkeys: true,         // Alt+W and Alt+N
+    showStatus: false,     // the "[Update] (Auto) 5" line at the bottom of the panel
     autoRemove404: true,   // drop threads as soon as they 404
     autoWatchReply: false, // auto-watch threads you reply to
     autoWatchCreate: true, // auto-watch threads you create
@@ -73,7 +81,10 @@
 
   // ---------- storage ----------
   const readJSON = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
-  const writeJSON = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  const writeJSON = (k, v) => {
+    try { localStorage.setItem(k, JSON.stringify(v)); }
+    catch (e) { console.warn('[thread watcher] could not save', k, e); } // storage full or blocked
+  };
 
   const load = () => readJSON(KEY, {});
   const save = t => writeJSON(KEY, t);
@@ -104,16 +115,43 @@
   const keyOf = (board, no) => `${board}/${no}`;
   const hereKey = here ? keyOf(here.board, here.no) : null;
 
-  function resolveJsonUrl(w) {
-    const raw = (w && w.jsonUrl) ||
-      (w && w.url ? w.url.replace(/\.html(?=$|[?#])/, '.json') : '') ||
-      (w && w.board && w.no ? `/${w.board}/thread/${w.no}.json` : '');
-    if (!raw) return null;
+  // Only ever returns a page on this site, whatever the stored entry says
+  function pageUrl(w) {
     try {
-      return new URL(raw, location.origin).href;
+      const u = new URL(w.url || `/${w.board}/thread/${w.no}.html`, location.origin);
+      return u.origin === location.origin ? u.href : null;
     } catch {
       return null;
     }
+  }
+  // Link to a watched thread, jumping to the last post you read when there are new ones
+  const threadLink = w => (pageUrl(w) || '#') + (w.unread && !w.dead && w.seenNo ? `#${w.seenNo}` : '');
+
+  // Rebuild an imported entry from its parts so nothing unexpected gets stored
+  function cleanEntry(w) {
+    const board = String(w?.board ?? ''), no = +w?.no;
+    if (!/^[^/\\?#%.\s]+$/.test(board) || !Number.isSafeInteger(no) || no <= 0) return null;
+    const num = v => (+v > 0 && Number.isFinite(+v) ? +v : 0);
+    const dir = /\/res\//.test(w.url) ? 'res' : 'thread';
+    return {
+      board, no, url: `/${board}/${dir}/${no}.html`, jsonUrl: `/${board}/${dir}/${no}.json`,
+      subject: String(w.subject || '').slice(0, 80),
+      seenNo: w.seenNo == null ? null : num(w.seenNo), lastNo: w.lastNo == null ? null : num(w.lastNo),
+      unread: num(w.unread), you: num(w.you), replies: num(w.replies), dead: !!w.dead,
+      added: num(w.added) || Date.now(), checked: num(w.checked), lastTime: num(w.lastTime),
+    };
+  }
+
+  // ---------- your own posts ----------
+  // vichan keeps these in localStorage.own_posts as { board: [ids] }
+  function ownPosts(board) {
+    const lists = [readJSON('own_posts', {})[board], readJSON(OWN, {})[board]];
+    return new Set(lists.filter(Array.isArray).flat().map(Number));
+  }
+  function recordOwn(board, no) {
+    const all = readJSON(OWN, {});
+    all[board] = [...(all[board] || []).filter(n => n !== no), no].slice(-200);
+    writeJSON(OWN, all);
   }
 
   function maxPostNo(root) {
@@ -176,7 +214,7 @@
     if (!IS_CATALOG) return;
     document.querySelectorAll('a[href]').forEach(thumb => {
       if (!thumb.querySelector('img')) return;
-      const m = new URL(thumb.href, location.origin).pathname.match(THREAD_RE);
+      const m = thumb.origin === location.origin && thumb.pathname.match(THREAD_RE);
       if (!m) return;
       const card = thumb.closest('.mix, .thread, .catalog-thread, li') || thumb.parentElement;
       if (card.querySelector('.sjtw-toggle')) return;
@@ -223,7 +261,7 @@
       if (minSeenNo != null) max = Math.max(max || 0, minSeenNo);
       t[k] = {
         board: info.board, no: info.no, url: info.url, jsonUrl: info.jsonUrl,
-        subject: info.subject, seenNo: max, lastNo: max, unread: 0,
+        subject: info.subject, seenNo: max, lastNo: max, unread: 0, you: 0,
         replies: info.thread ? info.thread.querySelectorAll('div.post.reply').length : 0,
         dead: false, added: Date.now(), checked: 0, lastTime: 0,
       };
@@ -232,14 +270,28 @@
     refreshToggles();
   }
 
+  function unwatch(k) {
+    const old = load()[k];
+    if (!old) return;
+    update(t => { delete t[k]; });
+    refreshToggles();
+    offerUndo('Unwatched.', { [k]: old });
+  }
+
   function toggleWatch(info) {
     const k = keyOf(info.board, info.no);
-    if (load()[k]) {
-      update(t => { delete t[k]; });
-      refreshToggles();
-    } else {
-      watchThread(info);
-    }
+    if (load()[k]) unwatch(k); else watchThread(info);
+  }
+
+  function markAllRead() {
+    const old = Object.fromEntries(Object.entries(load()).filter(([, w]) => w.unread));
+    if (!Object.keys(old).length) return;
+    update(t => {
+      for (const k in old) {
+        if (t[k]) Object.assign(t[k], { seenNo: Math.max(t[k].seenNo || 0, t[k].lastNo || 0), unread: 0, you: 0 });
+      }
+    });
+    offerUndo('Marked as read.', old);
   }
 
   // ---------- auto-watch on post / thread creation ----------
@@ -254,12 +306,19 @@
     if (info) watchThread(info, minSeenNo);
   }
 
+  // A failed submit leaves its flag behind, so check that this thread is the one just made
+  function isFreshThread(pending) {
+    if (pending.no) return pending.no === here.no;
+    const made = Date.parse(document.querySelector('div.post.op .intro time')?.getAttribute('datetime'));
+    return !made || made > pending.ts - 5 * 60_000;
+  }
+
   function setupAutoWatch() {
     // 1. Check if we just landed on a thread after submitting a post/thread form
     const pending = readJSON(PENDING, null);
     if (pending && Date.now() - pending.ts < 60_000) {
       if (here && pending.board === here.board) {
-        if (pending.type === 'create' && S.autoWatchCreate) {
+        if (pending.type === 'create' && S.autoWatchCreate && isFreshThread(pending)) {
           localStorage.removeItem(PENDING);
           watchCurrentThread();
         } else if (pending.type === 'reply' && pending.no === here.no && S.autoWatchReply) {
@@ -271,17 +330,23 @@
       localStorage.removeItem(PENDING);
     }
 
-    // 2. Listen for vichan's custom AJAX post event (fired when quick-reply or inline post succeeds)
-    document.addEventListener('ajax_after_post', e => {
-      const postNo = +e?.detail?.id || null;
-      if (here && S.autoWatchReply) {
+    // 2. vichan's AJAX post event. The site fires it through jQuery, which plain
+    // addEventListener never hears, so listen both ways.
+    let submitted = null; // board and thread of the last form sent from this page
+    const onPosted = res => {
+      const postNo = +res?.id || null;
+      const board = submitted?.board || here?.board || location.pathname.split('/')[1];
+      const thread = submitted ? submitted.no : here?.no;
+      if (!board) return;
+      if (postNo) recordOwn(board, postNo);
+      if (!thread) {
+        if (S.autoWatchCreate) writeJSON(PENDING, { type: 'create', board, no: postNo, ts: Date.now() });
+      } else if (S.autoWatchReply && hereKey === keyOf(board, thread)) {
         watchCurrentThread(postNo);
-      } else if (!here && S.autoWatchCreate) {
-        // Fallback if a thread is created via AJAX without immediate navigation
-        const board = location.pathname.split('/')[1];
-        if (board) writeJSON(PENDING, { type: 'create', board, ts: Date.now() });
       }
-    });
+    };
+    document.addEventListener('ajax_after_post', e => { if (e.detail) onPosted(e.detail); });
+    window.jQuery?.(document).on('ajax_after_post', (e, res) => { if (res) onPosted(res); });
 
     // 3. Intercept standard HTML form submissions (post.php)
     document.addEventListener('submit', e => {
@@ -294,6 +359,7 @@
       const boardInput = form.querySelector('input[name="board"]');
       const board = boardInput?.value || here?.board || location.pathname.split('/')[1];
       if (!board) return;
+      submitted = { board, no: +threadInput?.value || null };
 
       if (threadInput && threadInput.value) {
         // Replying to an existing thread
@@ -315,10 +381,25 @@
   }
 
   // ---------- mark current thread as read ----------
-  function markHereSeen() {
+  // Marks the first unread post, so you can see where you left off
+  function drawUnreadLine(w) {
+    if (!S.unreadLine || w.seenNo == null) return;
+    const own = ownPosts(here.board);
+    const first = [...document.querySelectorAll('div.post.reply[id^="reply_"]')].find(p => {
+      const no = +p.id.split('_')[1];
+      return no > w.seenNo && !own.has(no);
+    });
+    if (!first) return;
+    document.querySelectorAll('.sjtw-first-new').forEach(p => p.classList.remove('sjtw-first-new'));
+    first.classList.add('sjtw-first-new');
+  }
+
+  // `arrived` is set when you open the thread or come back to its tab
+  function markHereSeen(arrived = false) {
     if (!here || document.hidden) return;
     const w = load()[hereKey];
     if (!w) return;
+    if (arrived) drawUnreadLine(w);
     const max = maxPostNo(document);
     // Only clear the badge once the page has actually loaded the newest known post
     const caughtUp = max >= (w.lastNo || 0);
@@ -328,33 +409,45 @@
       if (!cur) return;
       cur.seenNo = Math.max(cur.seenNo, max);
       cur.lastNo = Math.max(cur.lastNo || 0, max);
-      if (caughtUp) cur.unread = 0;
+      if (caughtUp) cur.unread = cur.you = 0;
       cur.replies = document.querySelectorAll('div.post.reply').length;
     });
   }
 
   // ---------- alerts ----------
   let audioCtx;
-  function beep() {
+  // One beep for new replies, two rising ones when someone replied to you
+  function beep(toYou = false) {
+    // Before the first click a beep would be held back and play at a random later moment
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     try {
       audioCtx ||= new AudioContext();
       audioCtx.resume();
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), now = audioCtx.currentTime;
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.08, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(now);
-      o.stop(now + 0.25);
+      (toYou ? [880, 1175] : [880]).forEach((freq, i) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain(), at = audioCtx.currentTime + i * 0.16;
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.08, at);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.25);
+        o.connect(g).connect(audioCtx.destination);
+        o.start(at);
+        o.stop(at + 0.25);
+      });
     } catch { /* autoplay blocked or no audio */ }
   }
 
-  function notifyNew(w, n) {
+  function notifyNew(k, w, n, you) {
     if (!S.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const note = new Notification(`/${w.board}/ ${w.no} — ${n} new repl${n === 1 ? 'y' : 'ies'}`, {
-      body: w.subject || '', tag: keyOf(w.board, w.no), icon: '/favicon.ico',
-    });
-    note.onclick = () => { window.focus(); location.href = `${w.url}#${w.seenNo}`; note.close(); };
+    try {
+      const note = new Notification(`/${w.board}/ ${w.no}: ${n} new repl${n === 1 ? 'y' : 'ies'}${you ? ` (${you} to you)` : ''}`, {
+        body: w.subject || '', tag: k, icon: '/favicon.ico',
+      });
+      note.onclick = () => {
+        note.close();
+        window.focus();
+        // Open a new tab so a half-written post in this one is not lost
+        if (k !== hereKey && !window.open(threadLink(w), '_blank')) location.href = threadLink(w);
+      };
+    } catch { /* mobile browsers only allow notifications from service workers */ }
   }
 
   // ---------- polling (single leader tab, shared schedule) ----------
@@ -375,12 +468,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let polling = false;
 
-  // Rolling average of request round-trip time, shared with every tab for the live indicator
-  function recordOk(ms) {
-    const prev = loadMeta().latency;
-    patchMeta({ latency: Math.round(prev ? prev * 0.7 + ms * 0.3 : ms), lastOk: Date.now(), lastErr: null, blocks: 0, blockedUrl: null });
-    renderStatus();
-  }
+  const recordOk = () => patchMeta({ lastOk: Date.now(), lastErr: null, blocks: 0, blockedUrl: null });
   const recordErr = msg => { patchMeta({ lastErr: { msg, ts: Date.now() } }); renderStatus(); };
 
   // Threads are opened as ordinary pages in one hidden frame, so they use the
@@ -389,14 +477,15 @@
   // Scripts and rendering stay off to save CPU. They are only switched on when a
   // page comes back without a thread, so that a bot check can run.
   function loadPage(url, scripts = false) {
-    if (!frame?.isConnected) {
-      frame = document.createElement('iframe');
-      frame.id = 'sjtw-frame';
-      document.body.append(frame);
-    }
-    if (scripts) frame.removeAttribute('sandbox');
-    else frame.setAttribute('sandbox', 'allow-same-origin');
-    frame.style.cssText = scripts
+    // A new frame each time: pointing an existing one at another page adds an
+    // entry to the tab's history, which breaks the Back button
+    frame?.remove();
+    const f = frame = document.createElement('iframe');
+    f.id = 'sjtw-frame';
+    f.tabIndex = -1;
+    f.setAttribute('aria-hidden', 'true');
+    if (!scripts) f.setAttribute('sandbox', 'allow-same-origin');
+    f.style.cssText = scripts
       ? 'position:fixed;left:-9999px;width:800px;height:600px;border:0'
       : 'display:none';
     const path = new URL(url).pathname;
@@ -404,12 +493,12 @@
       const started = Date.now();
       const finish = (fn, value) => {
         clearInterval(timer);
-        frame.src = 'about:blank'; // stop loading images and ads
+        f.remove(); // also stops loading images and ads
         fn(value);
       };
       const timer = setInterval(() => {
         let doc = null;
-        try { doc = frame.contentDocument; } catch { /* not readable yet */ }
+        try { doc = f.contentDocument; } catch { /* not readable yet */ }
         if (doc && doc.location?.pathname === path) {
           if (/^404\b/.test(doc.title)) return finish(resolve, null);
           // the footer comes after the last post, so the thread is complete
@@ -423,7 +512,8 @@
           finish(reject, Object.assign(new Error(why), { blocked: url }));
         }
       }, 200);
-      frame.src = url;
+      f.src = url;
+      document.body.append(f);
     });
   }
 
@@ -441,6 +531,7 @@
     return [op, ...doc.querySelectorAll('div.post.reply[id^="reply_"]')].map(el => ({
       no: +el.id.split('_')[1],
       time: Date.parse(el.querySelector('.intro time')?.getAttribute('datetime')) / 1000 || 0,
+      quotes: [...el.querySelectorAll('.body a')].map(a => +a.textContent.match(/^>>(\d+)/)?.[1]).filter(Boolean),
       subject: el === op
         ? (el.querySelector('.subject')?.textContent || el.querySelector('.body')?.textContent || '')
           .replace(/\s+/g, ' ').trim().slice(0, 80)
@@ -448,90 +539,112 @@
     }));
   }
 
+  // Resolves to the number of new replies, and how many of those quote you
   async function checkThread(k, w) {
-    const targetUrl = resolveJsonUrl(w)?.replace(/\.json(?=$|[?#])/, '.html');
+    const none = { gained: 0, you: 0 };
+    const targetUrl = pageUrl(w);
     if (!targetUrl) throw new Error(`${w?.url || k} is not a valid URL`);
 
-    const t0 = performance.now();
     const posts = await loadPage(targetUrl);
-    recordOk(performance.now() - t0);
+    recordOk();
     if (!posts) { // 404
       update(t => {
         if (!t[k]) return;
+        t[k].misses = (t[k].misses || 0) + 1;
+        if (t[k].misses < 2) return; // could be a hiccup, so look once more before believing it
         if (S.autoRemove404) delete t[k];
         else { t[k].dead = true; t[k].checked = Date.now(); }
       });
-      if (S.autoRemove404) refreshToggles();
-      return 0;
+      refreshToggles();
+      return none;
     }
     const last = posts[posts.length - 1];
-    const replies = Math.max(0, posts.length - 1);
+    const replies = posts.length - 1;
 
     // Skip the write (and the re-render in every tab) when nothing changed
     const known = load()[k];
-    if (!known || (known.lastNo === last?.no && known.replies === replies && known.subject)) return 0;
+    if (!known || (known.lastNo === last.no && known.replies === replies && !known.misses &&
+      (known.subject || !posts[0].subject))) return none;
 
-    let gained = 0, snapshot;
+    const own = ownPosts(w.board);
+    let gained = 0, you = 0, snapshot;
     update(t => {
       const cur = t[k];
       if (!cur) return;
       // Watched from the catalog: everything posted so far counts as already seen
-      if (cur.seenNo == null) cur.seenNo = last?.no ?? cur.no;
-      const unread = posts.filter(p => p.no > cur.seenNo).length;
-      gained = Math.max(0, unread - (cur.unread || 0));
-      cur.unread = unread;
-      cur.replies = replies;
-      cur.checked = Date.now();
-      if (last) { cur.lastNo = last.no; cur.lastTime = (last.time || 0) * 1000; }
-      if (!cur.subject && posts[0]) {
-        cur.subject = posts[0].subject;
-      }
+      if (cur.seenNo == null) cur.seenNo = last.no;
+      const fresh = posts.filter(p => p.no > cur.seenNo && !own.has(p.no));
+      const quoting = fresh.filter(p => p.quotes.some(q => own.has(q))).length;
+      gained = Math.max(0, fresh.length - (cur.unread || 0));
+      you = Math.max(0, quoting - (cur.you || 0));
+      Object.assign(cur, {
+        unread: fresh.length, you: quoting, replies, checked: Date.now(),
+        lastNo: last.no, lastTime: last.time * 1000, subject: cur.subject || posts[0].subject,
+      });
+      delete cur.misses;
       snapshot = { ...cur };
     });
     // Don't alert about the thread you're looking at right now
-    if (gained && !(k === hereKey && !document.hidden)) notifyNew(snapshot, gained);
-    return gained;
+    if (k === hereKey && !document.hidden) return none;
+    if (S.alertYouOnly ? you : gained) notifyNew(k, snapshot, gained, you);
+    return { gained, you };
   }
 
-  const quiet = new Map(); // key -> { at: next check, wait: current delay }
+  // key -> { at: next check, wait: current delay, ts: last check }
+  const loadQuiet = () => readJSON(QUIET, {});
+  function setQuiet(k, wait) {
+    const watched = load();
+    const q = Object.fromEntries(Object.entries(loadQuiet()).filter(([key]) => watched[key]));
+    if (watched[k]) q[k] = { at: Date.now() + wait, wait, ts: Date.now() };
+    writeJSON(QUIET, q);
+  }
 
   async function poll() {
     if (polling) return;
     polling = true;
     patchMeta({ lastPoll: Date.now() }); // claim this cycle so other tabs don't duplicate it
-    let anyNew = false;
+    let gained = 0, you = 0, opened = 0;
     try {
-      const entries = Object.entries(load()).filter(([, w]) => !w.dead);
-      for (const [k, w] of entries) {
+      // Longest waiting first, so one broken thread can't keep the rest from being checked
+      const schedule = loadQuiet();
+      const keys = Object.keys(load()).sort((a, b) => (schedule[a]?.at || 0) - (schedule[b]?.at || 0));
+      for (const k of keys) {
+        const q = loadQuiet()[k];
+        if (q && Date.now() < q.at - 1000) continue;
+        if (opened) await sleep(GAP_MS);
         if (!isLeader()) break; // a visible tab took over mid-round
+        const w = load()[k];
+        if (!w || w.dead) continue; // unwatched since the round began
         // The open, visible thread is tracked live by the page itself
         if (k === hereKey && !document.hidden) continue;
-        const q = quiet.get(k);
-        if (q && Date.now() < q.at - 1000) continue;
+        opened++;
         try {
-          if (await checkThread(k, w)) anyNew = true;
+          const found = await checkThread(k, w);
+          gained += found.gained;
+          you += found.you;
           const cur = load()[k];
-          const same = cur && cur.lastNo === w.lastNo && cur.replies === w.replies;
-          const wait = same ? Math.min(QUIET_MAX_MS, (q?.wait || CHECK_SECS * 1000) * 2) : CHECK_SECS * 1000;
-          quiet.set(k, { at: Date.now() + wait, wait });
+          const same = cur && cur.lastNo === w.lastNo && cur.replies === w.replies && !cur.misses;
+          setQuiet(k, same ? Math.min(QUIET_MAX_MS, (q?.wait || CHECK_SECS * 1000) * 2) : CHECK_SECS * 1000);
         } catch (e) {
+          console.warn('[thread watcher] check failed', k, e);
+          setQuiet(k, Math.min(BLOCK_MAX_MS, Math.max(BLOCK_MS, (q?.wait || 0) * 2)));
           if (e.blocked) {
-            console.warn('[thread watcher]', k, e.message);
             handleBlock(e.blocked, e.message);
             break;
           }
           recordErr(navigator.onLine ? (e.message || 'request failed') : 'offline');
-          console.warn('[thread watcher] check failed', k, e);
         }
       }
     } finally {
       polling = false;
+      panel.classList.remove('busy');
+      renderStatus();
     }
-    if (anyNew && S.sound) beep();
+    if (S.sound && (S.alertYouOnly ? you : gained)) beep(you > 0);
   }
 
   function forcePoll() {
-    quiet.clear();
+    localStorage.removeItem(QUIET);
     patchMeta({ lastPoll: 0, backoffUntil: 0 });
     if (tryLead()) poll();
   }
@@ -545,18 +658,25 @@
       z-index: 100; min-width: 160px;
       padding: 0 3px 5px; border: 1px solid; box-sizing: border-box; }
     #sjtw.dragging { opacity: .85; }
-    #sjtw .sjtw-head { display: flex; align-items: center; gap: 3px; padding: 2px 0 3px; font-weight: bold;
+    #sjtw .sjtw-head { position: relative; display: flex; align-items: center; gap: 3px; padding: 2px 0 3px; font-weight: bold;
       cursor: move; user-select: none; touch-action: none; white-space: nowrap; }
     #sjtw .sjtw-title { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; }
     #sjtw .sjtw-btn { cursor: pointer; opacity: .65; font-weight: normal; padding: 0 1px; }
     #sjtw .sjtw-btn:hover { opacity: 1; }
     #sjtw .sjtw-notice { display: block; text-align: center; font-weight: bold; }
-    #sjtw .sjtw-notice[hidden] { display: none; }
-    #sjtw.collapsed .sjtw-list { display: none; }
-    #sjtw .sjtw-foot { display: none; }
-    #sjtw .sjtw-gear { visibility: hidden; }
-    #sjtw .sjtw-head:hover .sjtw-gear { visibility: visible; }
+    #sjtw [hidden], #sjtw.collapsed .sjtw-list, #sjtw.collapsed .sjtw-undo, #sjtw.collapsed .sjtw-foot { display: none; }
+    #sjtw .sjtw-foot { display: none; text-align: center; white-space: nowrap; }
+    #sjtw.status:not(.collapsed) .sjtw-foot { display: block; }
+    #sjtw .sjtw-foot input { margin: 0; vertical-align: middle; }
+    #sjtw .sjtw-gear, #sjtw .sjtw-readall { visibility: hidden; }
+    #sjtw .sjtw-readall { position: absolute; right: 1.7em; }
+    #sjtw .sjtw-head:hover .sjtw-btn, #sjtw .sjtw-btn:focus-visible { visibility: visible; }
+    @media (hover: none) { #sjtw .sjtw-btn { visibility: visible; } }
     #sjtw .sjtw-reload { display: flex; }
+    #sjtw .sjtw-reload g { transform-origin: 8px 8px; }
+    #sjtw.busy .sjtw-reload g { animation: sjtw-spin 1s linear infinite; }
+    @keyframes sjtw-spin { to { transform: rotate(360deg); } }
+    #sjtw .sjtw-undo { text-align: center; }
     #sjtw.collapsed { padding-bottom: 0; }
     #sjtw .sjtw-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
     #sjtw .sjtw-list li { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; }
@@ -567,6 +687,8 @@
     #sjtw li.unread .sjtw-link { font-weight: bold; }
     #sjtw li.dead .sjtw-link { text-decoration: line-through; }
     #sjtw .sjtw-empty { opacity: .7; text-align: center; font-style: italic; }
+    @media (prefers-reduced-motion: reduce) { #sjtw * { animation: none !important; } }
+    .sjtw-first-new { box-shadow: 0 -2px 0 #d00 !important; }
 
     .sjtw-modal { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.4);
       display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -591,10 +713,10 @@
   // the same way 4chan gives its watcher the "reply" class
   function themeColors() {
     const solid = c => c && c !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(c);
-    let el = document.querySelector('div.post.reply'), probe = null;
+    let el = document.querySelector('div.post.reply:not(.highlighted)'), probe = null;
     if (!el) {
       probe = el = document.createElement('div');
-      el.className = 'post reply';
+      el.className = 'post reply sjtw-probe';
       el.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden';
       document.body.append(el);
     }
@@ -607,34 +729,50 @@
   }
 
   let panel, theme;
+  function applyTheme() {
+    theme = themeColors();
+    Object.assign(panel.style, { background: theme.bg, borderColor: theme.border, color: theme.color });
+  }
+
+  // Make a plain element work as a button for mouse, touch and keyboard
+  function asButton(el, fn) {
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    if (el.title) el.setAttribute('aria-label', el.title);
+    el.addEventListener('click', fn);
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      fn(e);
+    });
+  }
+
   function buildPanel() {
     const style = document.createElement('style');
     style.textContent = css;
     document.head.append(style);
 
-    theme = themeColors();
     panel = document.createElement('div');
     panel.id = 'sjtw';
-    Object.assign(panel.style, { background: theme.bg, borderColor: theme.border, color: theme.color });
+    applyTheme();
     panel.innerHTML = `
       <div class="sjtw-head">
         <span class="sjtw-btn sjtw-gear" title="Settings">⚙</span>
         <span class="sjtw-title" title="Soyjak Party Threadwatcher by Doot v${VERSION}"></span>
+        <span class="sjtw-btn sjtw-readall" title="Mark all as read" hidden>✓</span>
         <span class="sjtw-btn sjtw-reload" title="Refresh"><svg viewBox="0 0 16 16" width="1.15em" height="1.15em">
           <rect width="16" height="16" rx="3" fill="currentColor" opacity=".75"/>
-          <path d="M11.5 8a3.5 3.5 0 1 1-1.2-2.64" fill="none" stroke="#fff" stroke-width="1.8"/>
-          <path d="M12.6 3v4.4H8.2z" fill="#fff"/></svg></span>
+          <g><path d="M11.5 8a3.5 3.5 0 1 1-1.2-2.64" fill="none" stroke="#fff" stroke-width="1.8"/>
+          <path d="M12.6 3v4.4H8.2z" fill="#fff"/></g></svg></span>
       </div>
       <a class="sjtw-notice" target="_blank" rel="noopener" hidden>Load failed: click to open thread</a>
       <ul class="sjtw-list"></ul>
+      <div class="sjtw-undo" hidden><span></span> [<a href="javascript:void(0)">Undo</a>]</div>
       <div class="sjtw-foot">[<a href="javascript:void(0)" class="sjtw-refresh">Update</a>]
         (<label><input type="checkbox" class="sjtw-auto"> Auto</label>) <span class="sjtw-timer"></span></div>`;
     document.body.append(panel);
     applyAppearance();
-
-    const ui = loadUI();
-    if (ui.collapsed) panel.classList.add('collapsed');
-    if (ui.pos) placePanel(ui.pos.left, ui.pos.top); else defaultPosition();
+    applyUI();
 
     // Drag by the header; a press that barely moves counts as a click (collapse toggle)
     const head = panel.querySelector('.sjtw-head');
@@ -650,7 +788,7 @@
         if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
         moved = true;
         panel.classList.add('dragging');
-        placePanel(ev.clientX - dx, ev.clientY - dy);
+        setPanelXY(ev.clientX - dx, ev.clientY - dy);
       };
       const onUp = () => {
         head.removeEventListener('pointermove', onMove);
@@ -659,7 +797,9 @@
         panel.classList.remove('dragging');
         if (moved) {
           const p = panel.getBoundingClientRect();
-          saveUI({ ...loadUI(), pos: { left: p.left, top: p.top } });
+          pos = anchor(p.left, p.top);
+          placePanel();
+          saveUI({ ...loadUI(), pos });
         } else {
           toggleCollapsed();
         }
@@ -668,43 +808,86 @@
       head.addEventListener('pointerup', onUp);
       head.addEventListener('pointercancel', onUp);
     });
-    window.addEventListener('resize', clampPanel);
-    panel.querySelectorAll('.sjtw-refresh, .sjtw-reload').forEach(b => b.addEventListener('click', () => {
-      siteUpdater()?.link.click();
+    window.addEventListener('resize', placePanel);
+    const refresh = () => {
+      document.getElementById('update_thread')?.click();
+      panel.classList.add('busy');
       forcePoll();
-    }));
+      if (!polling) panel.classList.remove('busy'); // another tab is doing the checking
+    };
+    const reload = panel.querySelector('.sjtw-reload');
+    asButton(reload, refresh);
+    reload.addEventListener('pointerenter', () => { reload.title = `Refresh (${statusText(true) || 'auto-check is off'})`; });
+    panel.querySelector('.sjtw-refresh').addEventListener('click', refresh);
     panel.querySelector('.sjtw-auto').addEventListener('change', e => {
       const site = siteUpdater();
       if (!site) saveSettings({ ...S, live: e.target.checked });
       else if (site.auto.checked !== e.target.checked) site.auto.click();
       renderStatus();
     });
-    panel.querySelector('.sjtw-gear').addEventListener('click', openSettings);
+    asButton(panel.querySelector('.sjtw-gear'), openSettings);
+    asButton(panel.querySelector('.sjtw-readall'), markAllRead);
+  }
+
+  let undoTimer;
+  function offerUndo(text, entries) {
+    const line = panel.querySelector('.sjtw-undo');
+    const done = () => { line.hidden = true; placePanel(); };
+    line.querySelector('span').textContent = text;
+    line.querySelector('a').onclick = () => {
+      clearTimeout(undoTimer);
+      update(t => {
+        for (const [k, w] of Object.entries(entries)) {
+          t[k] = { ...(t[k] || w), seenNo: w.seenNo, unread: w.unread, you: w.you };
+        }
+      });
+      refreshToggles();
+      done();
+    };
+    line.hidden = false;
+    placePanel();
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(done, UNDO_MS);
   }
 
   function toggleCollapsed() {
-    panel.classList.toggle('collapsed');
-    saveUI({ ...loadUI(), collapsed: panel.classList.contains('collapsed') });
-    clampPanel();
+    saveUI({ ...loadUI(), collapsed: !panel.classList.contains('collapsed') });
+    applyUI();
+  }
+
+  // Apply the stored collapsed state and position, which another tab may have changed
+  function applyUI() {
+    const ui = loadUI();
+    panel.classList.toggle('collapsed', !!ui.collapsed);
+    renderHead();
+    // Positions saved by 2.0 only have left and top
+    pos = ui.pos && 'left' in ui.pos ? anchor(ui.pos.left, ui.pos.top) : ui.pos || null;
+    if (pos) placePanel(); else defaultPosition();
   }
 
   function applyAppearance() {
     panel.style.maxWidth = `min(${S.width}px, calc(100vw - 24px))`;
     panel.style.fontSize = `${S.fontSize}px`;
-    clampPanel();
+    panel.classList.toggle('status', S.showStatus);
+    placePanel();
   }
 
-  // Switch from right/bottom anchoring to explicit left/top, kept inside the viewport
-  function placePanel(left, top) {
-    const w = panel.offsetWidth, h = panel.offsetHeight;
-    left = Math.min(Math.max(0, left), Math.max(0, window.innerWidth - w));
-    top = Math.min(Math.max(0, top), Math.max(0, window.innerHeight - h));
-    Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, right: 'auto', bottom: 'auto' });
+  // Where you dropped the panel: x from the nearer side edge, y from the top. It is only
+  // clamped on screen, never overwritten, so it returns after the window or list shrinks.
+  let pos = null; // { x, y, right } or null for the default corner
+  const viewWidth = () => document.documentElement.clientWidth || window.innerWidth;
+  const clamp = (v, max) => Math.min(Math.max(0, v), Math.max(0, max));
+  function anchor(left, top) {
+    const gapRight = viewWidth() - left - panel.offsetWidth;
+    return gapRight < left ? { x: gapRight, y: top, right: true } : { x: left, y: top, right: false };
   }
-
-  function clampPanel() {
-    if (!panel || panel.style.left === '') return; // still using default corner position
-    placePanel(parseFloat(panel.style.left), parseFloat(panel.style.top));
+  function setPanelXY(x, y, right = false) {
+    x = `${clamp(x, viewWidth() - panel.offsetWidth)}px`;
+    y = `${clamp(y, window.innerHeight - panel.offsetHeight)}px`;
+    Object.assign(panel.style, { left: right ? 'auto' : x, right: right ? x : 'auto', top: y, bottom: 'auto' });
+  }
+  function placePanel() {
+    if (pos && !panel.classList.contains('dragging')) setPanelXY(pos.x, pos.y, pos.right);
   }
 
   // Default spot: top-right corner, tucked just under the board list bar
@@ -724,7 +907,8 @@
   }
 
   function resetPosition() {
-    saveUI({ ...loadUI(), pos: null });
+    pos = null;
+    saveUI({ ...loadUI(), pos });
     defaultPosition();
   }
 
@@ -743,55 +927,75 @@
     return `${Math.floor(s / 86400)}d ago`;
   }
 
+  // The collapsed panel still shows how many replies are waiting
+  function renderHead() {
+    const count = panel.classList.contains('collapsed') && totalUnreadCache;
+    panel.querySelector('.sjtw-title').textContent = `Thread Watcher${count ? ` (${count})` : ''}`;
+  }
+
+  // Rows are kept between renders, so an update can't swallow a click or lose focus
+  const rows = new Map();
+  function makeRow(k) {
+    const row = document.createElement('li');
+    const x = document.createElement('span');
+    x.className = 'sjtw-x';
+    x.textContent = '×';
+    x.title = 'Unwatch';
+    asButton(x, () => unwatch(k));
+    const link = document.createElement('a');
+    link.className = 'sjtw-link';
+    row.addEventListener('pointerenter', () => {
+      const w = load()[k];
+      if (!w) return;
+      const checked = loadQuiet()[k]?.ts || w.checked;
+      link.title = `${w.subject || `No.${w.no}`}\n${w.replies} replies` +
+        (w.you ? ` · ${w.you} to you` : '') +
+        (w.lastTime ? ` · last post ${ago(w.lastTime)}` : '') +
+        (checked ? ` · checked ${ago(checked)}` : '');
+    });
+    row.addEventListener('animationend', () => row.classList.remove('flash'));
+    row.append(x, link);
+    return row;
+  }
+
+  const sorted = t => Object.entries(t).sort(SORTERS[S.sort] || SORTERS.added);
+
   let lastUnread = null; // unread counts at the previous render, for the flash effect
   let activeCount = 0, totalUnreadCache = 0; // kept by render() for the 1s heartbeat
   function render() {
     if (!panel) return;
-    const t = load();
-    const list = Object.entries(t).sort(SORTERS[S.sort] || SORTERS.unread);
-    const totalUnread = list.reduce((s, [, w]) => s + (w.dead ? 0 : w.unread), 0);
+    const list = sorted(load());
     activeCount = list.filter(([, w]) => !w.dead).length;
-    totalUnreadCache = totalUnread;
-
-    panel.querySelector('.sjtw-title').textContent = 'Thread Watcher';
+    totalUnreadCache = list.reduce((s, [, w]) => s + (w.dead ? 0 : w.unread), 0);
+    renderHead();
+    panel.querySelector('.sjtw-readall').hidden = !totalUnreadCache;
 
     const body = panel.querySelector('.sjtw-list');
-    const scroll = body.scrollTop;
-    body.textContent = '';
-    if (!list.length) {
+    const wanted = list.map(([k, w]) => {
+      if (!rows.has(k)) rows.set(k, makeRow(k));
+      const row = rows.get(k), link = row.lastChild, fresh = w.unread && !w.dead;
+      row.classList.toggle('unread', !!fresh);
+      row.classList.toggle('dead', !!w.dead);
+      if (lastUnread && w.unread > (lastUnread[k] ?? 0)) row.classList.add('flash');
+      link.href = threadLink(w);
+      const text = `${fresh ? `(${w.unread}) ${w.you ? '(You) ' : ''}` : ''}/${w.board}/ - ${w.subject || `No.${w.no}`}`;
+      if (link.textContent !== text) link.textContent = text;
+      return row;
+    });
+    if (!wanted.length) {
       const d = document.createElement('li');
       d.className = 'sjtw-empty';
       d.textContent = 'Click [Watch] on a thread to add it.';
-      body.append(d);
+      wanted.push(d);
     }
-    const nextUnread = {};
-    for (const [k, w] of list) {
-      nextUnread[k] = w.unread;
-      const row = document.createElement('li');
-      row.className = (w.unread && !w.dead ? ' unread' : '') + (w.dead ? ' dead' : '');
-      if (lastUnread && w.unread > (lastUnread[k] ?? 0)) row.classList.add('flash');
+    const watched = new Set(list.map(([k]) => k));
+    for (const k of rows.keys()) if (!watched.has(k)) rows.delete(k);
+    [...body.children].forEach(el => { if (!wanted.includes(el)) el.remove(); });
+    wanted.forEach((el, i) => { if (body.children[i] !== el) body.insertBefore(el, body.children[i] || null); });
 
-      const link = document.createElement('a');
-      link.className = 'sjtw-link';
-      link.href = w.url + (w.unread && !w.dead ? `#${w.seenNo}` : '');
-      link.textContent = `${w.unread && !w.dead ? `(${w.unread}) ` : ''}/${w.board}/ - ${w.subject || `No.${w.no}`}`;
-      link.title = `${w.replies} replies` +
-        (w.lastTime ? ` · last post ${ago(w.lastTime)}` : '') +
-        (w.checked ? ` · checked ${new Date(w.checked).toLocaleTimeString()}` : '');
-
-      const x = document.createElement('span');
-      x.className = 'sjtw-x';
-      x.textContent = '×';
-      x.title = 'Unwatch';
-      x.addEventListener('click', () => { update(t2 => delete t2[k]); refreshToggles(); });
-
-      row.append(x, link);
-      body.append(row);
-    }
-    body.scrollTop = scroll;
-    lastUnread = nextUnread;
-    applyTitle(totalUnread);
-    clampPanel(); // the panel shrinks to fit, so its size can change with the list
+    lastUnread = Object.fromEntries(list.map(([k, w]) => [k, w.unread]));
+    applyTitle(totalUnreadCache);
+    placePanel(); // the panel shrinks to fit, so its size can change with the list
   }
 
   // The site's own "[Update] (Auto) 5" controls, only present on thread pages.
@@ -823,19 +1027,27 @@
     site.auto.addEventListener('change', renderStatus);
   }
 
-  // The "[Update] (Auto) 5" line, refreshed every second
-  function renderStatus() {
+  // Countdown for the status line, or a full phrase for the refresh button's tooltip
+  function statusText(long = false) {
     const meta = loadMeta();
     const now = Date.now();
     const wait = ms => Math.max(0, Math.ceil((ms - now) / 1000));
     const site = siteUpdater();
-    let text = '';
-    if (!navigator.onLine) text = 'offline';
-    else if (meta.backoffUntil > now) text = `retry ${wait(meta.backoffUntil)}`;
-    else if (site) text = site.secs.textContent;
-    else if (S.live && activeCount) text = String(wait((meta.lastPoll || 0) + CHECK_SECS * 1000));
+    const err = long && meta.lastErr ? `, last error: ${meta.lastErr.msg}` : '';
+    if (!navigator.onLine) return 'offline';
+    if (meta.backoffUntil > now) return (long ? `retrying in ${wait(meta.backoffUntil)}s` : `retry ${wait(meta.backoffUntil)}`) + err;
+    if (site) return long ? `follows this page's updater: ${site.secs.textContent}` + err : site.secs.textContent;
+    if (!S.live || !activeCount) return '';
+    const secs = wait((meta.lastPoll || 0) + CHECK_SECS * 1000);
+    return long ? `next check in ${secs}s` + err : String(secs);
+  }
+
+  // The "[Update] (Auto) 5" line, refreshed every second
+  function renderStatus() {
+    const meta = loadMeta();
+    const site = siteUpdater();
     const el = panel.querySelector('.sjtw-timer');
-    el.textContent = text;
+    el.textContent = statusText();
     el.title = meta.lastErr ? `v${VERSION} ${meta.lastErr.msg}` : `v${VERSION}`;
     panel.querySelector('.sjtw-auto').checked = site ? site.auto.checked : S.live;
     // The silent check failed, so it probably needs a click
@@ -847,7 +1059,6 @@
   // Tab title badge, e.g. "★3 /soy/ - Soyjaks"
   const BADGE_RE = /^★\d+ /;
   function applyTitle(total) {
-    if (total === undefined) total = Object.values(load()).reduce((s, w) => s + (w.dead ? 0 : w.unread), 0);
     const base = document.title.replace(BADGE_RE, '');
     const want = S.titleBadge && total ? `★${total} ${base}` : base;
     if (document.title !== want) document.title = want;
@@ -873,6 +1084,8 @@
           <label><input type="checkbox" name="notify"> Desktop notifications</label>
           <label><input type="checkbox" name="sound"> Play a sound</label>
           <div class="sjtw-hint">Sound only plays after you've clicked somewhere on the page.</div>
+          <label><input type="checkbox" name="alertYouOnly"> Only alert when someone replies to you</label>
+          <label><input type="checkbox" name="unreadLine"> Mark the first unread post in a thread</label>
         </fieldset>
         <fieldset><legend>Panel</legend>
           <label class="num">Sort by
@@ -885,12 +1098,16 @@
           </label>
           <label class="num">Max width (px) <input type="number" name="width" min="200" max="700" step="5"></label>
           <label class="num">Font size (px) <input type="number" name="fontSize" min="9" max="20"></label>
+          <label><input type="checkbox" name="showStatus"> Show the update countdown</label>
+          <label><input type="checkbox" name="hotkeys"> Keyboard shortcuts</label>
+          <div class="sjtw-hint">Alt+W watches this thread, Alt+N opens the next unread one.</div>
           <div class="sjtw-tools"><button type="button" data-act="resetpos">Reset position</button></div>
         </fieldset>
         <fieldset><legend>Watch list</legend>
           <div class="sjtw-tools">
             <button type="button" data-act="export">Export</button>
             <button type="button" data-act="import">Import</button>
+            <button type="button" data-act="readall">Mark all read</button>
             <button type="button" data-act="prune">Remove 404'd threads</button>
             <button type="button" data-act="clearall">Unwatch all</button>
           </div>
@@ -930,6 +1147,7 @@
       if (act === 'cancel') close();
       else if (act === 'defaults') fill(DEFAULTS);
       else if (act === 'resetpos') resetPosition();
+      else if (act === 'readall') markAllRead();
       else if (act === 'prune') update(t => { for (const k in t) if (t[k].dead) delete t[k]; });
       else if (act === 'export') {
         const json = JSON.stringify(load());
@@ -942,8 +1160,10 @@
           const incoming = JSON.parse(raw);
           let n = 0;
           update(t => {
-            for (const [k, w] of Object.entries(incoming)) {
-              if (!w || !w.board || !w.no || !w.jsonUrl || t[k]) continue;
+            for (const raw of Object.values(incoming)) {
+              const w = cleanEntry(raw);
+              const k = w && keyOf(w.board, w.no);
+              if (!w || t[k]) continue;
               t[k] = w; n++;
             }
           });
@@ -951,7 +1171,12 @@
           alert(`Imported ${n} thread${n === 1 ? '' : 's'}.`);
         } catch { alert("That doesn't look like an exported watch list."); }
       } else if (act === 'clearall') {
-        if (confirm('Stop watching every thread?')) { save({}); render(); refreshToggles(); }
+        const old = load();
+        if (!Object.keys(old).length || !confirm('Stop watching every thread?')) return;
+        save({});
+        render();
+        refreshToggles();
+        offerUndo('Unwatched all.', old);
       }
     });
 
@@ -959,18 +1184,8 @@
       e.preventDefault();
       const f = form.elements;
       const num = (name, min, max) => Math.min(max, Math.max(min, Math.round(+f[name].value) || DEFAULTS[name]));
-      const next = {
-        live: f.live.checked,
-        width: num('width', 200, 700),
-        fontSize: num('fontSize', 9, 20),
-        sort: f.sort.value,
-        titleBadge: f.titleBadge.checked,
-        notify: f.notify.checked,
-        sound: f.sound.checked,
-        autoRemove404: f.autoRemove404.checked,
-        autoWatchReply: f.autoWatchReply.checked,
-        autoWatchCreate: f.autoWatchCreate.checked,
-      };
+      const next = { width: num('width', 200, 700), fontSize: num('fontSize', 9, 20), sort: f.sort.value };
+      for (const [k, v] of Object.entries(DEFAULTS)) if (typeof v === 'boolean') next[k] = f[k].checked;
       // Ask for notification permission while we still have the click's user gesture
       if (next.notify && 'Notification' in window && Notification.permission !== 'granted') {
         const perm = await Notification.requestPermission();
@@ -990,6 +1205,24 @@
     form.elements.live.focus();
   }
 
+  // ---------- keyboard shortcuts ----------
+  function openNextUnread() {
+    const list = sorted(load());
+    const at = list.findIndex(([k]) => k === hereKey);
+    const next = [...list.slice(at + 1), ...list.slice(0, at + 1)].find(([k, w]) => k !== hereKey && w.unread && !w.dead);
+    if (next) location.href = threadLink(next[1]);
+  }
+
+  document.addEventListener('keydown', e => {
+    if (!S.hotkeys || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (e.code === 'KeyW' && here) {
+      if (load()[hereKey]) unwatch(hereKey); else watchCurrentThread();
+    } else if (e.code === 'KeyN') openNextUnread();
+    else return;
+    e.preventDefault();
+  });
+
   // ---------- init ----------
   buildPanel();
   if (loadMeta().version !== VERSION) {
@@ -1000,11 +1233,19 @@
   render();
   followUpdater();
   renderStatus();
-  markHereSeen();
+  markHereSeen(true);
+
+  // Follow the board's style switcher
+  let themeTimer;
+  const themeSoon = () => { clearTimeout(themeTimer); themeTimer = setTimeout(applyTheme, 100); };
+  document.addEventListener('load', e => { if (e.target.matches?.('link[rel~="stylesheet"]')) themeSoon(); }, true);
+  new MutationObserver(themeSoon).observe(document.head, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'disabled'],
+  });
 
   // New posts (vichan auto-update, infinite index loading) → add toggles + mark seen
   let moTimer;
-  const OURS = '#sjtw, #sjtw-frame, .sjtw-modal, .sjtw-toggle';
+  const OURS = '#sjtw, #sjtw-frame, .sjtw-modal, .sjtw-toggle, .sjtw-probe';
   const isOurs = n => n.nodeType === 1 && (n.matches(OURS) || n.closest(OURS));
   new MutationObserver(records => {
     // Panel redraws and toggle label changes don't need a page rescan
@@ -1014,7 +1255,7 @@
   }).observe(document.body, { childList: true, subtree: true });
 
   document.addEventListener('visibilitychange', () => {
-    markHereSeen();
+    markHereSeen(true);
     if (document.hidden) return;
     if (loadMeta().blocks) forcePoll(); // you may have just passed the check in another tab
     renderStatus();
@@ -1022,8 +1263,22 @@
 
   // Sync across tabs
   window.addEventListener('storage', e => {
-    if (e.key === KEY) { render(); refreshToggles(); }
-    if (e.key === SETTINGS) { S = loadSettings(); applyAppearance(); render(); }
+    if (e.key === KEY || e.key === null) { render(); refreshToggles(); }
+    if (e.key === SETTINGS || e.key === null) { S = loadSettings(); applyAppearance(); render(); }
+    if (e.key === UI) applyUI();
+  });
+
+  window.addEventListener('online', () => patchMeta({ lastPoll: 0 }));
+
+  // Coming back with the Back button restores an old copy of the page, so catch up
+  window.addEventListener('pageshow', e => {
+    if (!e.persisted) return;
+    S = loadSettings();
+    applyAppearance();
+    applyUI();
+    render();
+    refreshToggles();
+    markHereSeen(true);
   });
 
   // Release the poll lock when this tab closes so another tab takes over quickly
@@ -1036,9 +1291,10 @@
     const now = Date.now();
     const meta = loadMeta();
     followUpdater();
-    // With a site counter, only new watches and retries are scheduled here
+    // With a site counter, only new watches, retries and overdue rounds are scheduled here.
+    // The site slows its counter down on quiet threads, and that shouldn't delay the others.
     const scheduled = siteUpdater()
-      ? meta.lastPoll === 0 || meta.blocks > 0
+      ? meta.lastPoll === 0 || meta.blocks > 0 || now >= (meta.lastPoll || 0) + QUIET_MAX_MS
       : S.live && now >= (meta.lastPoll || 0) + CHECK_SECS * 1000;
     const due = S.live && scheduled && now >= (meta.backoffUntil || 0);
     if (tryLead() && due && !polling && navigator.onLine) poll();
