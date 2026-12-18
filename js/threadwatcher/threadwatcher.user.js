@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Soyjak Party Threadwatcher by Doot
 // @namespace    https://soyjak.st/
-// @version      2.1.9
+// @version      2.2.0
 // @description  Watch threads on soyjak.st and track unread replies in a floating panel.
 // @match        https://soyjak.st/*
 // @match        https://www.soyjak.st/*
@@ -59,6 +59,8 @@
   const BLOCK_MAX_MS = 5 * 60_000;
   const CHECK_SECS = 5;             // countdown between rounds
   const QUIET_MAX_MS = 60_000;      // slowest check rate for a thread with no new posts
+  const MISS_MS = 20_000;           // wait before looking again at a thread that returned 404
+  const PENDING_MS = 5 * 60_000;    // how long a sent post may take to land, uploads can be slow
   const UNDO_MS = 8000;             // how long the undo line stays up
   const TAB_ID = Math.random().toString(36).slice(2);
 
@@ -137,7 +139,7 @@
       board, no, url: `/${board}/${dir}/${no}.html`, jsonUrl: `/${board}/${dir}/${no}.json`,
       subject: String(w.subject || '').slice(0, 80),
       seenNo: w.seenNo == null ? null : num(w.seenNo), lastNo: w.lastNo == null ? null : num(w.lastNo),
-      unread: num(w.unread), you: num(w.you), replies: num(w.replies), dead: !!w.dead,
+      unread: num(w.unread), you: num(w.you), replies: num(w.replies), dead: !!w.dead, mute: !!w.mute,
       added: num(w.added) || Date.now(), checked: num(w.checked), lastTime: num(w.lastTime),
     };
   }
@@ -283,6 +285,10 @@
     if (load()[k]) unwatch(k); else watchThread(info);
   }
 
+  function toggleMute(k) {
+    update(t => { if (t[k]) t[k].mute = !t[k].mute; });
+  }
+
   function markAllRead() {
     const old = Object.fromEntries(Object.entries(load()).filter(([, w]) => w.unread));
     if (!Object.keys(old).length) return;
@@ -306,29 +312,37 @@
     if (info) watchThread(info, minSeenNo);
   }
 
-  // A failed submit leaves its flag behind, so check that this thread is the one just made
-  function isFreshThread(pending) {
-    if (pending.no) return pending.no === here.no;
-    const made = Date.parse(document.querySelector('div.post.op .intro time')?.getAttribute('datetime'));
-    return !made || made > pending.ts - 5 * 60_000;
+  // A failed submit leaves its flag behind, so check that the post was made after it was sent
+  function madeSince(pending, post) {
+    const made = Date.parse(post?.querySelector('.intro time')?.getAttribute('datetime'));
+    return !made || made > pending.ts - 60_000; // a minute of leeway for clocks that disagree
+  }
+
+  // Landing on a thread after sending a post: remember the post as yours and auto-watch
+  function landPending() {
+    const pending = readJSON(PENDING, null);
+    if (!pending) return;
+    if (!(Date.now() - pending.ts < PENDING_MS)) return localStorage.removeItem(PENDING);
+    // No opening post means a bot check or error page came up first
+    if (!document.querySelector('div.post.op') || pending.board !== here?.board) return;
+    if (pending.type === 'create') {
+      const mine = pending.no ? pending.no === here.no : madeSince(pending, document.querySelector('div.post.op'));
+      if (!mine) return;
+      localStorage.removeItem(PENDING);
+      recordOwn(here.board, here.no);
+      if (S.autoWatchCreate) watchCurrentThread();
+    } else if (pending.no === here.no) {
+      localStorage.removeItem(PENDING);
+      // The site sends you to your new post, e.g. /soy/thread/1.html#5
+      const post = document.getElementById(`reply_${location.hash.slice(1)}`);
+      if (post && madeSince(pending, post)) recordOwn(here.board, +location.hash.slice(1));
+      if (S.autoWatchReply) watchCurrentThread();
+    }
   }
 
   function setupAutoWatch() {
     // 1. Check if we just landed on a thread after submitting a post/thread form
-    const pending = readJSON(PENDING, null);
-    if (pending && Date.now() - pending.ts < 60_000) {
-      if (here && pending.board === here.board) {
-        if (pending.type === 'create' && S.autoWatchCreate && isFreshThread(pending)) {
-          localStorage.removeItem(PENDING);
-          watchCurrentThread();
-        } else if (pending.type === 'reply' && pending.no === here.no && S.autoWatchReply) {
-          localStorage.removeItem(PENDING);
-          watchCurrentThread();
-        }
-      }
-    } else if (pending) {
-      localStorage.removeItem(PENDING);
-    }
+    landPending();
 
     // 2. vichan's AJAX post event. The site fires it through jQuery, which plain
     // addEventListener never hears, so listen both ways.
@@ -340,7 +354,7 @@
       if (!board) return;
       if (postNo) recordOwn(board, postNo);
       if (!thread) {
-        if (S.autoWatchCreate) writeJSON(PENDING, { type: 'create', board, no: postNo, ts: Date.now() });
+        writeJSON(PENDING, { type: 'create', board, no: postNo, ts: Date.now() });
       } else if (S.autoWatchReply && hereKey === keyOf(board, thread)) {
         watchCurrentThread(postNo);
       }
@@ -361,45 +375,44 @@
       if (!board) return;
       submitted = { board, no: +threadInput?.value || null };
 
-      if (threadInput && threadInput.value) {
-        // Replying to an existing thread
-        if (!S.autoWatchReply) return;
-        const no = +threadInput.value;
-        if (here && here.board === board && here.no === no) {
-          // Record pending in case the form does a full page reload, and also watch immediately
-          writeJSON(PENDING, { type: 'reply', board, no, ts: Date.now() });
-          watchCurrentThread();
-        } else {
-          writeJSON(PENDING, { type: 'reply', board, no, ts: Date.now() });
-        }
-      } else {
-        // Creating a new thread
-        if (!S.autoWatchCreate) return;
-        writeJSON(PENDING, { type: 'create', board, ts: Date.now() });
-      }
+      const { no } = submitted;
+      // Picked up by landPending() if the site reloads or moves to the new thread
+      writeJSON(PENDING, { type: no ? 'reply' : 'create', board, no, ts: Date.now() });
+      if (no && S.autoWatchReply && hereKey === keyOf(board, no)) watchCurrentThread();
     }, true);
   }
 
   // ---------- mark current thread as read ----------
-  // Marks the first unread post, so you can see where you left off
+  // Finds the first unread post and marks it, so you can see where you left off
   function drawUnreadLine(w) {
-    if (!S.unreadLine || w.seenNo == null) return;
+    if (w.seenNo == null) return;
     const own = ownPosts(here.board);
     const first = [...document.querySelectorAll('div.post.reply[id^="reply_"]')].find(p => {
       const no = +p.id.split('_')[1];
       return no > w.seenNo && !own.has(no);
     });
     if (!first) return;
+    if (!S.unreadLine) return first;
     document.querySelectorAll('.sjtw-first-new').forEach(p => p.classList.remove('sjtw-first-new'));
     first.classList.add('sjtw-first-new');
+    return first;
   }
 
-  // `arrived` is set when you open the thread or come back to its tab
+  // The link points at the last post you read. If that one was deleted the browser
+  // stays at the top, so go to the first new post instead.
+  function followHash(firstNew) {
+    const no = location.hash.slice(1);
+    if (!firstNew || !/^\d+$/.test(no)) return;
+    if (![no, `reply_${no}`, `op_${no}`].some(id => document.getElementById(id))) firstNew.scrollIntoView({ block: 'center' });
+  }
+
+  // `arrived` is 'load' when the page just opened and true when you come back to its tab
   function markHereSeen(arrived = false) {
     if (!here || document.hidden) return;
     const w = load()[hereKey];
     if (!w) return;
-    if (arrived) drawUnreadLine(w);
+    const firstNew = arrived ? drawUnreadLine(w) : null;
+    if (arrived === 'load') followHash(firstNew);
     const max = maxPostNo(document);
     // Only clear the badge once the page has actually loaded the newest known post
     const caughtUp = max >= (w.lastNo || 0);
@@ -490,13 +503,18 @@
       : 'display:none';
     const path = new URL(url).pathname;
     return new Promise((resolve, reject) => {
-      const started = Date.now();
+      let waited = 0, lastTick = Date.now(), done = false;
       const finish = (fn, value) => {
+        done = true;
         clearInterval(timer);
         f.remove(); // also stops loading images and ads
         fn(value);
       };
-      const timer = setInterval(() => {
+      const tick = () => {
+        if (done) return;
+        // Waking from sleep shows up as one huge gap, which isn't the page being slow
+        waited += Math.min(5000, Date.now() - lastTick);
+        lastTick = Date.now();
         let doc = null;
         try { doc = f.contentDocument; } catch { /* not readable yet */ }
         if (doc && doc.location?.pathname === path) {
@@ -505,13 +523,16 @@
           if (doc.querySelector('div.post.op') && (doc.querySelector('footer') || doc.readyState === 'complete')) {
             return finish(resolve, parseThread(doc));
           }
-          if (!scripts && doc.readyState === 'complete') { clearInterval(timer); return resolve(loadPage(url, true)); }
+          if (!scripts && doc.readyState === 'complete') return finish(resolve, loadPage(url, true));
         }
-        if (Date.now() - started > LOAD_MS) {
+        if (waited > LOAD_MS) {
           const why = doc ? `thread page did not load (${doc.title || 'no title'})` : 'thread page cannot be framed';
           finish(reject, Object.assign(new Error(why), { blocked: url }));
         }
-      }, 200);
+      };
+      const timer = setInterval(tick, 200);
+      // Browsers slow timers in background tabs to one a minute, but not this event
+      f.addEventListener('load', tick);
       f.src = url;
       document.body.append(f);
     });
@@ -584,8 +605,8 @@
       delete cur.misses;
       snapshot = { ...cur };
     });
-    // Don't alert about the thread you're looking at right now
-    if (k === hereKey && !document.hidden) return none;
+    // Don't alert about muted threads or the one you're looking at right now
+    if (!snapshot || snapshot.mute || (k === hereKey && !document.hidden)) return none;
     if (S.alertYouOnly ? you : gained) notifyNew(k, snapshot, gained, you);
     return { gained, you };
   }
@@ -615,8 +636,9 @@
         if (!isLeader()) break; // a visible tab took over mid-round
         const w = load()[k];
         if (!w || w.dead) continue; // unwatched since the round began
-        // The open, visible thread is tracked live by the page itself
-        if (k === hereKey && !document.hidden) continue;
+        // The open, visible thread is tracked live by the page itself, unless the page
+        // lacks posts we know of: those were deleted, or it is an old copy
+        if (k === hereKey && !document.hidden && !w.unread) continue;
         opened++;
         try {
           const found = await checkThread(k, w);
@@ -624,11 +646,11 @@
           you += found.you;
           const cur = load()[k];
           const same = cur && cur.lastNo === w.lastNo && cur.replies === w.replies && !cur.misses;
-          setQuiet(k, same ? Math.min(QUIET_MAX_MS, (q?.wait || CHECK_SECS * 1000) * 2) : CHECK_SECS * 1000);
+          setQuiet(k, cur?.misses ? MISS_MS : same ? Math.min(QUIET_MAX_MS, (q?.wait || CHECK_SECS * 1000) * 2) : CHECK_SECS * 1000);
         } catch (e) {
           console.warn('[thread watcher] check failed', k, e);
           setQuiet(k, Math.min(BLOCK_MAX_MS, Math.max(BLOCK_MS, (q?.wait || 0) * 2)));
-          if (e.blocked) {
+          if (e.blocked && navigator.onLine) {
             handleBlock(e.blocked, e.message);
             break;
           }
@@ -680,6 +702,18 @@
     #sjtw.collapsed { padding-bottom: 0; }
     #sjtw .sjtw-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
     #sjtw .sjtw-list li { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; }
+    #sjtw .sjtw-list li { position: relative; }
+    #sjtw .sjtw-mute { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 2px;
+      background: var(--sjtw-bg); cursor: pointer; visibility: hidden; }
+    #sjtw .sjtw-mute path { opacity: .65; }
+    #sjtw .sjtw-mute:hover path { opacity: 1; }
+    #sjtw .sjtw-mute .off { display: none; }
+    #sjtw li.muted .sjtw-mute .on { display: none; }
+    #sjtw li.muted .sjtw-mute .off { display: inline; }
+    #sjtw li.muted .sjtw-mute { position: static; margin-left: auto; background: none; }
+    #sjtw li:hover .sjtw-mute, #sjtw li.muted .sjtw-mute, #sjtw .sjtw-mute:focus-visible { visibility: visible; }
+    #sjtw li.dead .sjtw-mute { display: none; }
+    @media (hover: none) { #sjtw .sjtw-mute { visibility: visible; position: static; margin-left: auto; background: none; } }
     #sjtw .sjtw-list li.flash { animation: sjtw-flash 2.5s ease-out; }
     @keyframes sjtw-flash { from { background: rgba(255,190,0,.55); } to { background: transparent; } }
     #sjtw .sjtw-x { cursor: pointer; }
@@ -732,6 +766,9 @@
   function applyTheme() {
     theme = themeColors();
     Object.assign(panel.style, { background: theme.bg, borderColor: theme.border, color: theme.color });
+    panel.style.setProperty('--sjtw-bg', theme.bg);
+    const dialog = document.querySelector('.sjtw-dialog');
+    if (dialog) Object.assign(dialog.style, { background: theme.bg, borderColor: theme.border, color: theme.color });
   }
 
   // Make a plain element work as a button for mouse, touch and keyboard
@@ -808,6 +845,15 @@
       head.addEventListener('pointerup', onUp);
       head.addEventListener('pointercancel', onUp);
     });
+    // Clicks are handled by the drag code above, so this only adds the keyboard
+    const title = panel.querySelector('.sjtw-title');
+    title.tabIndex = 0;
+    title.setAttribute('role', 'button');
+    title.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      toggleCollapsed();
+    });
     window.addEventListener('resize', placePanel);
     const refresh = () => {
       document.getElementById('update_thread')?.click();
@@ -838,7 +884,8 @@
       clearTimeout(undoTimer);
       update(t => {
         for (const [k, w] of Object.entries(entries)) {
-          t[k] = { ...(t[k] || w), seenNo: w.seenNo, unread: w.unread, you: w.you };
+          // lastNo goes back too, so the next check counts anything posted since
+          t[k] = { ...(t[k] || w), seenNo: w.seenNo, lastNo: w.lastNo, unread: w.unread, you: w.you };
         }
       });
       refreshToggles();
@@ -859,6 +906,7 @@
   function applyUI() {
     const ui = loadUI();
     panel.classList.toggle('collapsed', !!ui.collapsed);
+    panel.querySelector('.sjtw-title').setAttribute('aria-expanded', String(!ui.collapsed));
     renderHead();
     // Positions saved by 2.0 only have left and top
     pos = ui.pos && 'left' in ui.pos ? anchor(ui.pos.left, ui.pos.top) : ui.pos || null;
@@ -942,6 +990,12 @@
     x.textContent = '×';
     x.title = 'Unwatch';
     asButton(x, () => unwatch(k));
+    const mute = document.createElement('span');
+    mute.className = 'sjtw-mute';
+    mute.innerHTML = `<svg viewBox="0 0 16 16" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor"/>
+      <path class="on" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.4 6.4 0 0 1 0 9"/><path class="off" d="M10.5 6l4 4M14.5 6l-4 4"/></svg>`;
+    asButton(mute, () => toggleMute(k));
     const link = document.createElement('a');
     link.className = 'sjtw-link';
     row.addEventListener('pointerenter', () => {
@@ -954,7 +1008,7 @@
         (checked ? ` · checked ${ago(checked)}` : '');
     });
     row.addEventListener('animationend', () => row.classList.remove('flash'));
-    row.append(x, link);
+    row.append(x, link, mute);
     return row;
   }
 
@@ -973,7 +1027,10 @@
     const body = panel.querySelector('.sjtw-list');
     const wanted = list.map(([k, w]) => {
       if (!rows.has(k)) rows.set(k, makeRow(k));
-      const row = rows.get(k), link = row.lastChild, fresh = w.unread && !w.dead;
+      const row = rows.get(k), link = row.querySelector('.sjtw-link'), mute = row.lastChild, fresh = w.unread && !w.dead;
+      row.classList.toggle('muted', !!w.mute);
+      mute.title = w.mute ? 'Unmute' : 'Mute alerts for this thread';
+      mute.setAttribute('aria-label', mute.title);
       row.classList.toggle('unread', !!fresh);
       row.classList.toggle('dead', !!w.dead);
       if (lastUnread && w.unread > (lastUnread[k] ?? 0)) row.classList.add('flash');
@@ -1233,7 +1290,7 @@
   render();
   followUpdater();
   renderStatus();
-  markHereSeen(true);
+  markHereSeen('load');
 
   // Follow the board's style switcher
   let themeTimer;
@@ -1257,7 +1314,9 @@
   document.addEventListener('visibilitychange', () => {
     markHereSeen(true);
     if (document.hidden) return;
-    if (loadMeta().blocks) forcePoll(); // you may have just passed the check in another tab
+    // you may have just passed the check in another tab
+    const { blocks, lastErr } = loadMeta();
+    if (blocks && Date.now() - (lastErr?.ts || 0) > 10_000) forcePoll();
     renderStatus();
   });
 
