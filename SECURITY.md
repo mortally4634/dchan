@@ -6,7 +6,7 @@ All versions of dchan work. Your installed version is shown in the page footer.
 
 ## Reporting a vulnerability
 
-Email <nukoma@proton.me>. Please include:
+Email <root@doctos.party>. Please include:
 
 - the dchan version
 - what the problem is and what it allows someone to do

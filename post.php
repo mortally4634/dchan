@@ -982,10 +982,18 @@ if (isset($_POST['delete'])) {
 	$may_trip = ((!$config['field_disable_name'] || in_array('trips', $thread_opts)) && ($mod || !$config['disable_tripcodes']))
 		|| ($mod && hasPermission($config['mod']['tripcode_box'], $board['uri']));
 	if ($may_trip && !empty($_POST['use_tripcode']) && is_string($_POST['tripcode'] ?? null) && $_POST['tripcode'] !== '') {
-		// "#secret" gives the !trip, "##secret" gives the secure !!trip
-		if (!preg_match('/^##?[^#]/', $_POST['tripcode']))
-			error('The tripcode must start with # (normal) or ## (secure) followed by the password.');
-		$trip = generate_tripcode($_POST['tripcode'])[1] ?? '';
+		// Admin+ custom capcode: "## " then the capcode text. The space after ## is what tells it
+		// apart from a "##secure" tripcode. Escaped and length-capped since it renders to everyone.
+		if ($mod && (int)$mod['type'] >= IMGBOARD_ROLE_RANKS['Admin'] && preg_match('/^##\s+(.+)$/u', $_POST['tripcode'], $m)) {
+			$cc = mb_substr(trim($m[1]), 0, 30);
+			if ($cc !== '')
+				$post['capcode'] = mb_substr(htmlspecialchars($cc, ENT_QUOTES, 'UTF-8'), 0, 50);
+		} else {
+			// "#secret" gives the !trip, "##secret" gives the secure !!trip
+			if (!preg_match('/^##?[^#]/', $_POST['tripcode']))
+				error('The tripcode must start with # (normal) or ## (secure) followed by the password.');
+			$trip = generate_tripcode($_POST['tripcode'])[1] ?? '';
+		}
 	}
 
 	// example.com nameroll: on boards with no name field, a non-staff post gets a random name

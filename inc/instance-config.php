@@ -237,7 +237,8 @@
 
 	// Software versions shown in the footer. vichan's own version comes from the
 	// .installed file (config.version); set the Tinyboard base and dchan versions here.
-	// Bump the dchan patch number (1.0.X) by one for every change to the software.
+	// Bump the dchan version by 0.0.1 for every change; each segment is one digit, so
+	// .9 rolls to the next-higher segment (e.g. 1.6.9 -> 1.7.0).
 	$config['imgboard_tinyboard_version'] = '0.9.6';
 	// vichan's version normally comes from the .installed file (config.version),
 	// but that file doesn't exist until install.php runs, so the footer would show
@@ -245,7 +246,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.2';
 
-	$config['imgboard_dchan_version']     = '1.6.9';
+	$config['imgboard_dchan_version']     = '1.7.0';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
