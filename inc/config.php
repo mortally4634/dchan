@@ -809,6 +809,12 @@
 	// respected by 'convert'; will just resize all frames if this is > 1.
 	$config['thumb_keep_animation_frames'] = 1;
 
+	// example.com: animated thumbnails. Animated GIF, WebP and PNG (APNG) uploads get a thumbnail
+	// that plays on its own, every frame kept (inc/lib/animated.php), regardless of the still-image
+	// thumb_method above. Still images and video (webm/mp4) are left untouched. Needs ImageMagick
+	// (`magick`). Set to false to keep still thumbnails for animated uploads too.
+	$config['imgboard_animated_thumbs'] = true;
+
 	/*
 	 * Thumbnailing method:
 	 *
@@ -881,7 +887,7 @@
 	$config['allowed_ext_files'][] = 'webm';
 	$config['allowed_ext_files'][] = 'mp4';
 	// Formats PHP can't read: kept as-is, thumbnailed by ImageMagick (see inc/lib/exotic.php).
-	foreach (['jxl', 'avif', 'heic', 'heif', 'tif', 'tiff', 'ico'] as $imgboard_ext) {
+	foreach (['jxl', 'avif', 'heic', 'heif', 'tif', 'tiff', 'ico', 'psd'] as $imgboard_ext) {
 		$config['allowed_ext_files'][] = $imgboard_ext;
 	}
 

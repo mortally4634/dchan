@@ -1,7 +1,7 @@
 <?php
 /*
  *  exotic.php  --  uploads in image formats PHP's own image functions can't read
- *  (JPEG XL, AVIF, HEIC/HEIF, TIFF, ICO).
+ *  (JPEG XL, AVIF, HEIC/HEIF, TIFF, ICO, PSD).
  *
  *  They are stored untouched as downloadable files (like WebM) and get a thumbnail made by
  *  ImageMagick. ImageMagick is always given an explicit coder prefix (jxl:, tiff:, ...), so an
@@ -15,7 +15,7 @@ defined('TINYBOARD') or exit;
 function imgboard_exotic_coders(): array {
 	return [
 		'jxl' => 'jxl', 'avif' => 'avif', 'heic' => 'heic', 'heif' => 'heif',
-		'tif' => 'tiff', 'tiff' => 'tiff', 'ico' => 'ico',
+		'tif' => 'tiff', 'tiff' => 'tiff', 'ico' => 'ico', 'psd' => 'psd',
 	];
 }
 

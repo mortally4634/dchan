@@ -247,8 +247,11 @@ function loadConfig() {
 		if (in_array('webm', $config['allowed_ext_files']) || in_array('mp4',  $config['allowed_ext_files'])) {
 			event_handler('post', 'postHandler');
 		}
-		if (array_intersect(['jxl', 'avif', 'heic', 'heif', 'tif', 'tiff', 'ico'], $config['allowed_ext_files'])) {
+		if (array_intersect(['jxl', 'avif', 'heic', 'heif', 'tif', 'tiff', 'ico', 'psd'], $config['allowed_ext_files'])) {
 			event_handler('post', 'imgboard_exoticImageHandler');
+		}
+		if (!empty($config['imgboard_animated_thumbs']) && array_intersect(['gif', 'png', 'webp'], $config['allowed_ext'])) {
+			event_handler('post', 'imgboard_animatedThumbHandler');
 		}
 	}
 	// Effectful config processing below:
@@ -285,8 +288,11 @@ function loadConfig() {
 	if (in_array('webm', $config['allowed_ext_files']) || in_array('mp4',  $config['allowed_ext_files']))
 		require_once 'inc/lib/webm/posthandler.php';
 
-	if (array_intersect(['jxl', 'avif', 'heic', 'heif', 'tif', 'tiff', 'ico'], $config['allowed_ext_files']))
+	if (array_intersect(['jxl', 'avif', 'heic', 'heif', 'tif', 'tiff', 'ico', 'psd'], $config['allowed_ext_files']))
 		require_once 'inc/lib/exotic.php';
+
+	if (!empty($config['imgboard_animated_thumbs']) && array_intersect(['gif', 'png', 'webp'], $config['allowed_ext']))
+		require_once 'inc/lib/animated.php';
 
 	event('load-config');
 

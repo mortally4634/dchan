@@ -258,7 +258,8 @@ an Atom feed (`feed.xml`) of recent threads. Staff boards are never listed.
 ### Posting
 - Cloudflare Turnstile on new threads, image-captcha fallback, country flags from
   Cloudflare's header.
-- Extra upload types: WebM (with audio) and JPEG XL, AVIF, HEIC/HEIF, TIFF, ICO, MP4, all validated by ffmpeg or ImageMagick and thumbnailed. Ctrl+Enter submits the post form and quick reply.
+- Extra upload types: WebM (with audio) and JPEG XL, AVIF, HEIC/HEIF, TIFF, ICO, PSD, MP4, all validated by ffmpeg or ImageMagick and thumbnailed. Ctrl+Enter submits the post form and quick reply.
+- Animated thumbnails: animated GIF, WebP and PNG (APNG) uploads get a thumbnail that plays on its own without being clicked (`inc/lib/animated.php`, toggle `imgboard_animated_thumbs`); still images and video are unaffected.
 - Admins and up can also attach OpenPGP files (`.asc`, `.gpg`, `.pgp`, `.sig`), offered as downloads.
 - URL embeds (YouTube, Vimeo, Dailymotion, Rumble and more), polls, Tegaki and wPaint
   drawing, MathJax, themed effects, ImgOps link.
@@ -298,7 +299,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.7.1 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.7.2 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.
