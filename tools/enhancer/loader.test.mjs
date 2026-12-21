@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const loader = new URL('../../js/threadwatcher/loader.js', import.meta.url);
+const loader = new URL('../../js/enhancer/loader.js', import.meta.url);
 
 function run({ stored, inMod = false, options = true, general = true } = {}) {
-  const storage = stored === undefined ? {} : { threadwatcher: stored };
+  const storage = stored === undefined ? {} : { enhancer: stored };
   const injected = [];
   const tabs = [];
   const box = { checked: false, handler: null };
@@ -21,7 +21,7 @@ function run({ stored, inMod = false, options = true, general = true } = {}) {
   const context = {
     $, inMod, configRoot: '/', localStorage: storage, URL, _: (s) => s,
     document: {
-      currentScript: { src: 'https://x.test/js/threadwatcher/loader.js?v=42' },
+      currentScript: { src: 'https://x.test/js/enhancer/loader.js?v=42' },
       createElement: (tag) => ({ tag }),
       head: { appendChild: (el) => injected.push(el) },
     },
@@ -50,33 +50,33 @@ test('enabled: loads the userscript with the page script version', () => {
   assert.equal(page.box.checked, true);
   assert.equal(page.injected.length, 1);
   assert.equal(page.injected[0].tag, 'script');
-  assert.equal(page.injected[0].src, '/js/threadwatcher/threadwatcher.user.js?v=42');
+  assert.equal(page.injected[0].src, '/js/enhancer/enhancer.user.js?v=42');
 });
 
 test('ticking, unticking and ticking again stores the choice and loads once', () => {
   const page = run();
   page.toggle(true);
-  assert.equal(page.storage.threadwatcher, 'true');
+  assert.equal(page.storage.enhancer, 'true');
   assert.equal(page.injected.length, 1);
   page.toggle(false);
-  assert.equal(page.storage.threadwatcher, 'false');
+  assert.equal(page.storage.enhancer, 'false');
   page.toggle(true);
-  assert.equal(page.storage.threadwatcher, 'true');
+  assert.equal(page.storage.enhancer, 'true');
   assert.equal(page.injected.length, 1);
 });
 
-test('staff mod view gets neither the box nor the watcher', () => {
+test('staff mod view gets neither the box nor the enhancer', () => {
   const page = run({ stored: 'true', inMod: true });
   assert.deepEqual(page.tabs, []);
   assert.equal(page.injected.length, 0);
 });
 
-test('without the Options panel an enabled watcher still loads', () => {
+test('without the Options panel an enabled enhancer still loads', () => {
   const page = run({ stored: 'true', options: false });
   assert.equal(page.injected.length, 1);
 });
 
-test('an Options panel without a General tab still loads an enabled watcher', () => {
+test('an Options panel without a General tab still loads an enabled enhancer', () => {
   const page = run({ stored: 'true', general: false });
   assert.deepEqual(page.tabs, []);
   assert.equal(page.injected.length, 1);

@@ -264,9 +264,9 @@ an Atom feed (`feed.xml`) of recent threads. Staff boards are never listed.
   drawing, MathJax, themed effects, ImgOps link.
 - Many optional client scripts: quick reply, inline expanding, hover previews, thread
   watcher, infinite scroll, catalog search, post filtering, favourites and the rest of `js/`.
-- Opt-in thread watcher (Options > General, off by default; not in the staff mod view):
-  [Soyjak Party Threadwatcher by Doot](https://greasyfork.org/en/scripts/600983-soyjak-party-threadwatcher-by-doot),
-  GPL-3.0-or-later, vendored unmodified in `js/threadwatcher/`. A daily GitHub Action in
+- Opt-in Soyjak Party Enhancer (Options > General, off by default; not in the staff mod view):
+  [Soyjak Party Enhancer](https://greasyfork.org/en/scripts/612049-soyjak-party-enhancer),
+  Apache-2.0, vendored unmodified in `js/enhancer/`. A daily GitHub Action in
   `mortally4634/dchan` opens a pull request when a newer release is published.
 
 ### Hosting
@@ -298,7 +298,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.7.0 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.7.1 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.

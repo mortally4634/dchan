@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-branch=threadwatcher-update
-script=js/threadwatcher/threadwatcher.user.js
-title="Update thread watcher to $NEW (dchan $DCHAN)"
-body="Thread watcher $OLD to $NEW from [Greasy Fork](https://greasyfork.org/en/scripts/600983-soyjak-party-threadwatcher-by-doot); dchan $DCHAN.
+branch=enhancer-update
+script=js/enhancer/enhancer.user.js
+title="Update enhancer to $NEW (dchan $DCHAN)"
+body="Soyjak Party Enhancer $OLD to $NEW from [Greasy Fork](https://greasyfork.org/en/scripts/612049-soyjak-party-enhancer); dchan $DCHAN.
 
-Review the change to \`$script\` before merging: it runs in the browser of every visitor who enables the watcher, staff included."
+Review the change to \`$script\` before merging: it runs in the browser of every visitor who enables the enhancer, staff included."
 
 prs=$(gh pr list --head "$branch" --state all --limit 100 --json state,title --jq '.[] | .state + "\t" + .title')
 
 # Closed unmerged = declined.
-if grep -qF "$(printf 'CLOSED\tUpdate thread watcher to %s (' "$NEW")" <<<"$prs"; then
+if grep -qF "$(printf 'CLOSED\tUpdate enhancer to %s (' "$NEW")" <<<"$prs"; then
 	echo "Version $NEW was closed without merging; leaving it."
 	exit 0
 fi

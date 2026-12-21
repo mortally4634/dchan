@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const URL_RELEASE = 'https://update.greasyfork.org/scripts/600983/Soyjak%20Party%20Threadwatcher%20by%20Doot.user.js';
-const NAME = 'Soyjak Party Threadwatcher by Doot';
-const SCRIPT = 'js/threadwatcher/threadwatcher.user.js';
+const URL_RELEASE = 'https://update.greasyfork.org/scripts/612049/Soyjak%20Party%20Enhancer.user.js';
+const NAME = 'Soyjak Party Enhancer';
+const SCRIPT = 'js/enhancer/enhancer.user.js';
 const VERSION_LINES = {
   'inc/instance-config.php': /(\$config\['imgboard_dchan_version'\]\s*=\s*')(\d+\.\d+\.\d+)/,
   'README.md': /(\*\*dchan\*\* )(\d+\.\d+\.\d+)/,
@@ -42,7 +42,7 @@ export function bumpVersion(version) {
 }
 
 function syntaxError(download) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'threadwatcher-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'enhancer-'));
   const file = path.join(directory, 'release.cjs');
   try {
     fs.writeFileSync(file, download);
@@ -92,7 +92,7 @@ async function main(args) {
     download = fs.readFileSync(args[1]);
   } else {
     const response = await fetch(URL_RELEASE, {
-      headers: { 'user-agent': 'threadwatcher-update' },
+      headers: { 'user-agent': 'enhancer-update' },
       signal: AbortSignal.timeout(60_000),
     });
     if (!response.ok) throw new Error(`download failed: HTTP ${response.status}`);

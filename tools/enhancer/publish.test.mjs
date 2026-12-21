@@ -7,9 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const publish = fileURLToPath(new URL('./publish.sh', import.meta.url)).replaceAll('\\', '/');
-const SCRIPT = 'js/threadwatcher/threadwatcher.user.js';
-const BRANCH = 'threadwatcher-update';
-const TITLE = 'Update thread watcher to 1.7.5 (dchan 1.2.8)';
+const SCRIPT = 'js/enhancer/enhancer.user.js';
+const BRANCH = 'enhancer-update';
+const TITLE = 'Update enhancer to 1.7.5 (dchan 1.2.8)';
 
 function world() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'twp-'));
@@ -100,6 +100,6 @@ test('a version closed without merging is not proposed again', () => {
 
 test('closing an older version does not block a newer one', () => {
   const w = world();
-  w.setPrs('CLOSED\tUpdate thread watcher to 1.7 (dchan 1.2.7)\nMERGED\tUpdate thread watcher to 1.7.4 (dchan 1.2.7)\n');
+  w.setPrs('CLOSED\tUpdate enhancer to 1.7 (dchan 1.2.7)\nMERGED\tUpdate enhancer to 1.7.4 (dchan 1.2.7)\n');
   assert.deepEqual(w.run(), ['pr create']);
 });

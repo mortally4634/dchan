@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { apply, bumpVersion, compareVersions, parseHeader } from './update.mjs';
 
-const SCRIPT = 'js/threadwatcher/threadwatcher.user.js';
+const SCRIPT = 'js/enhancer/enhancer.user.js';
 const CONFIG = 'inc/instance-config.php';
 const README = 'README.md';
 
-const release = (version, { name = 'Soyjak Party Threadwatcher by Doot', body = '(() => {})();' } = {}) =>
+const release = (version, { name = 'Soyjak Party Enhancer', body = '(() => {})();' } = {}) =>
   `// ==UserScript==\n// @name         ${name}\n// @version      ${version}\n// ==/UserScript==\n${body}\n`;
 
 const CONFIG_TEXT = "<?php\r\n\t$config['imgboard_dchan_version']     = '1.2.7';\r\n";
@@ -93,6 +93,6 @@ test('dchan patch rolls to the next minor instead of reaching 10', () => {
 });
 
 test('reads name and version from the metadata block', () => {
-  assert.deepEqual(parseHeader(release('1.7.4')), { name: 'Soyjak Party Threadwatcher by Doot', version: '1.7.4' });
+  assert.deepEqual(parseHeader(release('1.7.4')), { name: 'Soyjak Party Enhancer', version: '1.7.4' });
   assert.equal(parseHeader('alert(1)'), null);
 });
