@@ -12,6 +12,11 @@ const IMGBOARD_ROLE_RANKS = [
 
 const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 => 'Root'];
 
+// Bump to the current unix epoch whenever a moderation feature changes what a role
+// guide should say. Delivery re-sends every staff member their guide when it changes,
+// and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
+const IMGBOARD_ROLE_GUIDE_VERSION = 1797907182;
+
 // The capcode a role posts with from the Capcode box, or null if it gets no box.
 function imgboard_role_capcode(int $type): ?string {
 	global $config;
@@ -28,7 +33,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 	$mediator = $type < 10;
 	$ban = $mediator ? 'propose a ban' : 'ban';
 
-	$out = "<p><strong>Role guide: $role</strong></p>";
+	$out = "<p><strong>$role Role Guide, Updated " . IMGBOARD_ROLE_GUIDE_VERSION . "</strong></p>";
 
 	if ($type <= 30) {
 		$anon = $type < 20
@@ -44,6 +49,12 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 	$anon[] = 'On /j/ the #number after your name is your account number in Manage users.';
 	$anon[] = 'Anything you see in the mod panel stays among staff.';
 	$out .= $section($title, $list($anon));
+
+	$out .= $section('Private messages', $list([
+		'Staff PMs and these role guides are internal. Never screenshot, forward, quote or paste them anywhere off the site.',
+		'Open your inbox at <b>Inbox</b> in the mod panel. Tick the boxes beside messages to <b>mark selected read</b> or <b>delete selected</b>; you stay on the inbox after either.',
+		'Delete a PM once you have acted on it, so its contents cannot be leaked from your account later. Deleting is permanent and cannot be undone.',
+	]));
 
 	$duties = [
 		5 => [ 'Work the pending queues: media (MPA), links (LPA) and held posts.',
@@ -124,13 +135,16 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 	return $out . $section('Current rules (<a href="/rules.php">rules page</a>)', $body);
 }
 
-// Sends a staff account the guide for its real rank, once each time the rank changes.
+// Sends a staff account the guide for its real rank, once each time the rank changes
+// or the guide is updated (IMGBOARD_ROLE_GUIDE_VERSION bumps).
 function imgboard_deliver_role_guide(array $mod): bool {
 	$id = (int)$mod['id'];
 	$type = (int)($mod['real_type'] ?? $mod['type']);
 	if (!in_array($type, IMGBOARD_ROLE_RANKS, true)) return false;
 	$key = 'role_guide_' . $id;
-	if (imgboard_setting_get($key) === (string)$type) return false;
+	// The stored marker is "<rank>:<guide version>"; a change in either re-delivers.
+	$want = $type . ':' . IMGBOARD_ROLE_GUIDE_VERSION;
+	if (imgboard_setting_get($key) === $want) return false;
 	$guide = imgboard_role_guide($type, imgboard_rules_list(2000));
 
 	// Claim before sending: of simultaneous page loads, only the one that changes the row sends.
@@ -139,8 +153,8 @@ function imgboard_deliver_role_guide(array $mod): bool {
 	$q->execute() or error(db_error($q));
 	$q = prepare("UPDATE ``imgboard_settings`` SET `value` = :v WHERE `name` = :n AND (`value` IS NULL OR `value` <> :old)");
 	$q->bindValue(':n', $key);
-	$q->bindValue(':v', (string)$type);
-	$q->bindValue(':old', (string)$type);
+	$q->bindValue(':v', $want);
+	$q->bindValue(':old', $want);
 	$q->execute() or error(db_error($q));
 	if ($q->rowCount() !== 1) return false;
 

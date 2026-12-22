@@ -18,6 +18,11 @@ if (!headers_sent()) {
 	header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 	header('Pragma: no-cache');
 	header('Expires: 0');
+	// Keep private panel content (PMs, role guides, IPs) from leaking: don't send the
+	// mod URL as a Referer to anything a staff member clicks through to, and don't let
+	// the panel be framed by another site for clickjacking.
+	header('Referrer-Policy: no-referrer');
+	header('X-Frame-Options: DENY');
 }
 
 $ctx = Vichan\build_context($config);
@@ -61,7 +66,7 @@ $pages = [
 
 	'/new_PM/([^/]+)'			=> 'secure_POST new_pm',	// create a new pm
 	'/PM/(\d+)(/reply)?'			=> 'secure_POST pm',			// read a pm
-	'/inbox'				=> 'inbox',			// pm inbox
+	'/inbox'				=> 'secure_POST inbox',		// pm inbox (bulk actions POST a token)
 
 	'/log'					=> 'log',			// modlog
 	'/log/(\d+)'				=> 'log',			// modlog

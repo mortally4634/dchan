@@ -2411,7 +2411,8 @@ function mod_pm(Context $ctx, $id, $reply = false) {
 		$cache->delete('pm_unread_' . $mod['id']);
 		$cache->delete('pm_unreadcount_' . $mod['id']);
 
-		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
+		// Return to the inbox, not the dashboard, after deleting a message.
+		header('Location: ?/' . imgboard_mod_ext('inbox'), true, $config['redirect_http']);
 		return;
 	}
 
@@ -2452,6 +2453,39 @@ function mod_inbox(Context $ctx) {
 	global $mod;
 	$config = $ctx->get('config');
 
+	// Bulk actions on selected messages. Every id is scoped to `to` = this mod, so a
+	// request can never touch another staff member's inbox even with forged ids.
+	if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['delete_selected']) || isset($_POST['markread_selected']))) {
+		$ids = isset($_POST['pms']) && is_array($_POST['pms']) ? $_POST['pms'] : [];
+		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($v) => $v > 0)));
+
+		if ($ids) {
+			$in = implode(',', array_fill(0, count($ids), '?'));
+			if (isset($_POST['delete_selected'])) {
+				$query = prepare("DELETE FROM ``pms`` WHERE `to` = ? AND `id` IN ($in)");
+			} else {
+				$query = prepare("UPDATE ``pms`` SET `unread` = 0 WHERE `to` = ? AND `id` IN ($in)");
+			}
+			$query->bindValue(1, $mod['id'], PDO::PARAM_INT);
+			foreach ($ids as $i => $pmid) {
+				$query->bindValue($i + 2, $pmid, PDO::PARAM_INT);
+			}
+			$query->execute() or error(db_error($query));
+
+			$cache = $ctx->get(CacheDriver::class);
+			$cache->delete('pm_unread_' . $mod['id']);
+			$cache->delete('pm_unreadcount_' . $mod['id']);
+
+			modLog(isset($_POST['delete_selected'])
+				? 'Deleted ' . count($ids) . ' PM(s) from the inbox'
+				: 'Marked ' . count($ids) . ' PM(s) as read');
+		}
+
+		// Stay on the inbox.
+		header('Location: ?/' . imgboard_mod_ext('inbox'), true, $config['redirect_http']);
+		return;
+	}
+
 	$query = prepare('SELECT `unread`,``pms``.`id`, `time`, `sender`, `to`, `message`, `username` FROM ``pms`` LEFT JOIN ``mods`` ON ``mods``.`id` = `sender` WHERE `to` = :mod ORDER BY `unread` DESC, `time` DESC');
 	$query->bindValue(':mod', $mod['id']);
 	$query->execute() or error(db_error($query));
@@ -2471,7 +2505,8 @@ function mod_inbox(Context $ctx) {
 		$config['file_mod_inbox'],
 		[
 			'messages' => $messages,
-			'unread' => $unread
+			'unread' => $unread,
+			'token' => make_secure_link_token('inbox')
 		],
 		$mod
 	);

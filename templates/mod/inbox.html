@@ -1,38 +1,49 @@
 {% if messages|length == 0 %}
 	<p style="text-align:center" class="unimportant">({% trans 'No private messages for you.' %})</p>
 {% else %}
-	<table class="modlog">
-		<tr>
-			<th>{% trans 'ID' %}</th>
-			<th>{% trans 'From' %}</th>
-			<th>{% trans 'Date' %}</th>
-			<th>{% trans 'Message snippet' %}</th>
-		</tr>
-		{% for message in messages %}
-			<tr{% if message.unread %} style="font-weight:bold"{% endif %}>
-				<td class="minimal">
-					<a href="?/PM/{{ message.id }}">
-						{{ message.id }}
-					</a>
-				</td>
-				<td class="minimal">
-					{% if message.sender == 0 %}
-						{% trans 'Site' %}
-					{% elseif message.username %}
-						<a href="?/new_PM/{{ message.username|e }}">{{ message.username|e }}</a>
-					{% else %}
-						<em>{% trans 'deleted?' %}</em>
-					{% endif %}
-				</td>
-				<td class="minimal">
-					{{ message.time|date(config.post_date) }}
-				</td>
-				<td>
-					<a href="?/PM/{{ message.id }}">
-						{{ message.snippet }}
-					</a>
-				</td>
+	<form action="" method="post">
+		<input type="hidden" name="token" value="{{ token }}">
+		<table class="modlog">
+			<tr>
+				<th><input type="checkbox" onclick="var b=this.form.querySelectorAll('input[name=&quot;pms[]&quot;]');for(var i=0;i&lt;b.length;i++)b[i].checked=this.checked" title="{% trans 'Select all' %}"></th>
+				<th>{% trans 'ID' %}</th>
+				<th>{% trans 'From' %}</th>
+				<th>{% trans 'Date' %}</th>
+				<th>{% trans 'Message snippet' %}</th>
 			</tr>
-		{% endfor %}
-	</table>
+			{% for message in messages %}
+				<tr{% if message.unread %} style="font-weight:bold"{% endif %}>
+					<td class="minimal">
+						<input type="checkbox" name="pms[]" value="{{ message.id }}">
+					</td>
+					<td class="minimal">
+						<a href="?/PM/{{ message.id }}">
+							{{ message.id }}
+						</a>
+					</td>
+					<td class="minimal">
+						{% if message.sender == 0 %}
+							{% trans 'Site' %}
+						{% elseif message.username %}
+							<a href="?/new_PM/{{ message.username|e }}">{{ message.username|e }}</a>
+						{% else %}
+							<em>{% trans 'deleted?' %}</em>
+						{% endif %}
+					</td>
+					<td class="minimal">
+						{{ message.time|date(config.post_date) }}
+					</td>
+					<td>
+						<a href="?/PM/{{ message.id }}">
+							{{ message.snippet }}
+						</a>
+					</td>
+				</tr>
+			{% endfor %}
+		</table>
+		<p style="text-align:center;padding:5px 0">
+			<input type="submit" name="markread_selected" value="{% trans 'Mark selected as read' %}">
+			<input type="submit" name="delete_selected" value="{% trans 'Delete selected' %}" onclick="return confirm('{% trans 'Delete the selected messages forever?' %}')">
+		</p>
+	</form>
 {% endif %}
