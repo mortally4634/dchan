@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Soyjak Party Enhancer
 // @namespace    https://soyjak.st/
-// @version      0.8.7
+// @version      0.9.0
 // @icon         https://www.google.com/s2/favicons?domain=soyjak.st&sz=64
 // @description  Thread watcher with live new-reply alerts, (You) markers, mass reply and saved drafts, plus site filters on the catalog (file hash, subject, comment) and quote/formatting helpers.
 // @author       Doot
@@ -18,41 +18,36 @@
 // @updateURL https://update.greasyfork.org/scripts/612049/Soyjak%20Party%20Enhancer.meta.js
 // ==/UserScript==
 const INTEGRITY = (() => {
-  const state = { mode: 'off', blocked: 0, leaked: 0 }, listeners = new Set(), held = [];
-  const api = { state, release: () => {}, onChange: fn => listeners.add(fn) };
-  const changed = () => listeners.forEach(fn => { try { fn(state); } catch {  } });
-  let mode = 'off';
+  const state = { mode: 'on', blocked: 0 }, listeners = new Set();
+  const api = { state, hits: () => 0, onChange: fn => listeners.add(fn) };
+  let on = true;
   try {
     const st = JSON.parse(localStorage.getItem('sjtw:settings'));
     if (st) {
-      if (typeof st.integrityMode === 'string') mode = st.integrityMode;
-      else if ((st.rev || 0) >= 7 && 'blockIntegrity' in st) mode = 'off';
+      if (typeof st.integrityOn === 'boolean') on = st.integrityOn;
+      else if (typeof st.integrityMode === 'string') on = st.integrityMode !== 'block';
     }
   } catch {  }
-  if (mode === 'pause') mode = 'off';
-  if (!['off', 'minimal', 'block'].includes(mode)) mode = 'off';
   let once = false;
   try { once = sessionStorage.getItem('sjtw:integrityOnce') === '1'; sessionStorage.removeItem('sjtw:integrityOnce'); } catch {  }
-  if (mode === 'off' || window.top !== window.self) return api;
+  if (on || window.top !== window.self) return api;
   if (once) { state.mode = 'once'; return api; }
   const isIntegrity = u => {
     try { const x = new URL(String(u), location.href); return x.origin === location.origin && x.pathname.startsWith('/_integrity/'); } catch { return false; }
   };
-  state.mode = mode;
+  state.mode = 'blocked';
   const root = () => document.documentElement;
   const mark = () => { const r = root(); if (r) r.dataset.sjtwIntegrity = state.mode; };
-  if (mode === 'block') {
-    const watch = new MutationObserver(records => {
-      for (const r of records) for (const n of r.addedNodes) {
-        if (n.nodeName !== 'SCRIPT' || n.dataset.sjtwOwn || !n.src || !isIntegrity(n.src)) continue;
-        n.type = 'javascript/blocked';
-        n.remove();
-        state.blocked++;
-      }
-      mark();
-    });
-    watch.observe(document, { childList: true, subtree: true });
-  }
+  const watch = new MutationObserver(records => {
+    for (const r of records) for (const n of r.addedNodes) {
+      if (n.nodeName !== 'SCRIPT' || n.dataset.sjtwOwn || !n.src || !isIntegrity(n.src)) continue;
+      n.type = 'javascript/blocked';
+      n.remove();
+      state.blocked++;
+    }
+    mark();
+  });
+  watch.observe(document, { childList: true, subtree: true });
   const PATCH = `(() => {
     const root = document.documentElement;
     if (!root || root.dataset.sjtwPatched) return;
@@ -61,9 +56,10 @@ const INTEGRITY = (() => {
     const shard = x => !!x && x.hostname.endsWith('.p.soyjak.st');
     const integ = x => !!x && x.origin === location.origin && x.pathname.startsWith('/_integrity/');
     const stop = u => {
-      const x = parse(u), m = root.dataset.sjtwIntegrity;
-      if (shard(x) && (m === 'block' || /webrtc/i.test(x.pathname))) return true;
-      if (m === 'block' && integ(x)) { root.dataset.sjtwHits = String((+root.dataset.sjtwHits || 0) + 1); return true; }
+      if (root.dataset.sjtwIntegrity !== 'blocked') return false;
+      const x = parse(u);
+      if (shard(x)) return true;
+      if (integ(x)) { root.dataset.sjtwHits = String((+root.dataset.sjtwHits || 0) + 1); return true; }
       return false;
     };
     const EMPTY = 'data:text/javascript,';
@@ -113,7 +109,7 @@ function sjtwMain() {
   const QUIET = 'sjtw:quiet';
   const OWN = 'sjtw:own';
   const LOCK_TTL = 5000;
-  const SETTINGS_REV = 9;
+  const SETTINGS_REV = 10;
   const LOAD_MS = 20_000;
   const GAP_MS = 400;
   const BLOCK_MS = 30_000;
@@ -164,7 +160,7 @@ function sjtwMain() {
     getSound: true,
     gallery: true,
     followNew: true,
-    integrityMode: 'off',
+    integrityOn: true,
   };
   const readJSON = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
   const writeJSON = (k, v) => {
@@ -183,8 +179,8 @@ function sjtwMain() {
     if ((stored.rev || 0) < 5) delete stored.markYou;
     if ((stored.rev || 0) < 6) delete stored.cooldownSend;
     if ((stored.rev || 0) < 7) delete stored.blockIntegrity;
-    if ((stored.rev || 0) < 8 && !('integrityMode' in stored)) stored.integrityMode = 'off';
-    if (stored.integrityMode === 'pause') stored.integrityMode = 'off';
+    if (!('integrityOn' in stored)) stored.integrityOn = stored.integrityMode !== 'block';
+    delete stored.integrityMode;
     delete stored.blockIntegrity;
     return { ...DEFAULTS, ...stored, rev: SETTINGS_REV };
   };
@@ -1538,14 +1534,8 @@ function sjtwMain() {
         <fieldset><legend>Posting</legend>
           <label><input type="checkbox" name="stripMeta"> Strip metadata from attached images</label>
           <div class="sjtw-hint">JPEG, PNG and WebP files lose their EXIF (camera, GPS location, dates), XMP, IPTC and text data the moment you add them, by the file picker, drag and drop or paste. The picture itself is not re-compressed. A JPEG keeps only which way up it goes, so phone photos don't turn sideways.</div>
-          <label class="num">integrity.js
-            <select name="integrityMode">
-              <option value="off">Let it run fully (the site's default)</option>
-              <option value="minimal">Run it for posting, block its IP-leak</option>
-              <option value="block">Block it completely (can't post)</option>
-            </select>
-          </label>
-          <div class="sjtw-hint">integrity.js is the site's fingerprinting/datamining check (canvas, hardware, extensions, WebRTC, key and mouse logging). <b>The site checks its fingerprint upload to let you post</b>, so that part can't be blocked &mdash; blocking it gets the post refused ("Integrity check failed"). What <em>can</em> be cut is the extra <b>WebRTC IP-leak</b> (the request to <code>*.p.soyjak.st/webrtc</code> that exposes your real IP behind a VPN). <b>Run it for posting, block its IP-leak</b> lets integrity run and upload its fingerprint (so posting, voice chat and the rest work) but blocks only that <code>/webrtc</code> leak. <b>Block it completely</b> stops integrity running at all &mdash; most private, but you can't post; use the &quot;reload with it on&quot; link by the Post button for a page where you need to. <b>Let it run fully</b> turns the suppression off. Changing this takes effect from the next page you open.</div>
+          <label><input type="checkbox" name="integrityOn"> Let integrity.js run</label>
+          <div class="sjtw-hint">integrity.js is the site's fingerprinting/datamining check (canvas, hardware, extensions, WebRTC, key and mouse logging). <b>On</b> (the default) lets it run normally &mdash; the site's behaviour, and the only way posting works, since the site checks its fingerprint to let you post. <b>Off</b> blocks it completely for browsing &mdash; most private, but <b>you can't post</b> (the post is refused, "Integrity payload missing"/"check failed"); use the &quot;reload with it on&quot; link by the Post button to switch it on for a single page when you need to post. Changing this takes effect from the next page you open.</div>
           <label><input type="checkbox" name="cooldownSend"> Send after the cooldown</label>
           <label class="num">Cooldown (seconds) <input type="number" name="cooldownSecs" min="1" max="600"></label>
           <div class="sjtw-hint">Press Post before the wait since your last post is over and the button counts down, then sends your post once by itself. Press it again to cancel. If the site still refuses the post for posting too fast, it is tried once more after the cooldown. Set this to the site's wait between posts. Off by default: the site's rules forbid bots and automated posting scripts, and even though this only sends a post you wrote, once, staff could see it that way. Your call.</div>
@@ -1714,7 +1704,6 @@ function sjtwMain() {
         width: num('width', 200, 700), fontSize: num('fontSize', 9, 20), sort: f.sort.value,
         cooldownSecs: num('cooldownSecs', 1, 600), getDigits: num('getDigits', 2, 10), getNear: num('getNear', 1, 100000),
         getMode: ['auto', 'kind', 'number'].includes(f.getMode.value) ? f.getMode.value : 'auto',
-        integrityMode: ['off', 'minimal', 'block'].includes(f.integrityMode.value) ? f.integrityMode.value : 'off',
         getTarget: Math.min(Number.MAX_SAFE_INTEGER, +String(f.getTarget.value).replace(/\D/g, '') || 0),
         getBigNear: num('getBigNear', 1, 1000000),
         massReplyStyle: f.massReplyStyle.value === 'inline' ? 'inline' : 'lines',
@@ -2054,8 +2043,12 @@ function sjtwMain() {
     ['Red text', '==', '=='], ['Blue text', '--', '--'], ['Purple text', '-=', '-='],
     ['Jew text', '(((', ')))'], ['Bold', "'''", "'''"], ['Italic', "''", "''"],
     ['Strikethrough', '~~', '~~'], ['Spoiler', '**', '**'], ['Underline', '__', '__'],
-    ['Code', '```', '```'], ['Big text', '+=', '=-'], ['Doll text', '-~-', '-~-'],
+    ['Code', '```', '```'], ['Big text', '+=', '=+'], ['Doll text', '-~-', '-~-'],
     ['SoyBooru image (put the post ID inside)', '[thumb]', '[/thumb]'],
+    ['Big Red Bold', "==+='''", "'''=+=="], ['Jew Glow', '(((%%', '%%)))'],
+    ['Big Blue', '--+=', '=+--'], ['Big Purple', '-=+=', '=+-='],
+    ['Big Jew', '+=(((', ')))=+'], ['Big Green Glow', '+=%%', '%%=+'],
+    ['Underlined Red', '==__', '__=='], ['Yellow Glow Bold', "::'''", "'''::"],
   ];
   const EMOJI_GUIDE = [
     [['a24'], 'A24 Slow-Burn Soyjak'], [['ack'], 'Hanging troonjak'], [['amerimutt'], 'Amerimutt'],
@@ -3238,13 +3231,12 @@ function sjtwMain() {
     document.querySelectorAll('textarea[name="body"]').forEach(box => {
       const btn = box.form?.querySelector('input[type="submit"], button[type="submit"]');
       let note = box.form?.querySelector('.sjtw-integ');
-      if (st.mode === 'off' || !btn) { note?.remove(); return; }
+      if (st.mode === 'on' || !btn) { note?.remove(); return; }
       if (!note) { note = document.createElement('span'); note.className = 'sjtw-integ'; btn.after(note); }
       const [text, tip] =
-        st.mode === 'minimal' ? ['integrity.js: IP-leak blocked', 'It runs so you can post (the site checks its fingerprint upload), but its WebRTC IP-leak to *.p.soyjak.st/webrtc is blocked.']
-          : st.mode === 'block' ? ['integrity.js blocked', `Not running${INTEGRITY.hits() ? ` (${INTEGRITY.hits()} load${INTEGRITY.hits() === 1 ? '' : 's'} stopped)` : ''}. Posting needs it — use “reload with it on” for this page.`]
-            : ['integrity.js on', 'Reloaded with it running so you can post here.'];
-      const html = `${escHtml(text)}${st.mode === 'block' ? ' · <a href="javascript:void(0)">reload with it on</a>' : ''}`;
+        st.mode === 'blocked' ? ['integrity.js off', `Not running${INTEGRITY.hits() ? ` (${INTEGRITY.hits()} load${INTEGRITY.hits() === 1 ? '' : 's'} stopped)` : ''}. Posting needs it — use “reload with it on” for this page.`]
+          : ['integrity.js on', 'Reloaded with it running so you can post here.'];
+      const html = `${escHtml(text)}${st.mode === 'blocked' ? ' · <a href="javascript:void(0)">reload with it on</a>' : ''}`;
       note.classList.remove('warn');
       if (note.title !== tip) note.title = tip;
       if (note.innerHTML !== html) note.innerHTML = html;
