@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS ``posts_{{ board }}`` (
    `num_files` int(11) DEFAULT 0,
    `filehash` text CHARACTER SET ascii,
    `password` varchar(64) DEFAULT NULL,
+   `unhashed_password` varchar(8) DEFAULT NULL,
    `ip` varchar(39) CHARACTER SET ascii NOT NULL,
    `sticky` int(1) NOT NULL,
    `locked` int(1) NOT NULL,
