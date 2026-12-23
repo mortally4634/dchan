@@ -916,7 +916,7 @@ function insertFloodPost(array $post) {
 
 function post(array $post) {
 	global $pdo, $board;
-	$query = prepare(sprintf("INSERT INTO ``posts_%s`` VALUES ( NULL, :thread, :subject, :email, :name, :trip, :capcode, :body, :body_nomarkup, :time, :time, :files, :num_files, :filehash, :password, :unhashed_password, :ip, :sticky, :locked, :cycle, 0, :embed, :slug, :approved, :approved_link, :cookie_id, :hwid, :is_vpn, :show_poster_id, :mod_id, :fp_hash, :pass_id)", $board['uri']));
+	$query = prepare(sprintf("INSERT INTO ``posts_%s`` VALUES ( NULL, :thread, :subject, :email, :name, :trip, :capcode, :body, :body_nomarkup, :time, :time, :files, :num_files, :filehash, :password, :unhashed_password, :unhashed_tripcode, :ip, :sticky, :locked, :cycle, 0, :embed, :slug, :approved, :approved_link, :cookie_id, :hwid, :is_vpn, :show_poster_id, :mod_id, :fp_hash, :pass_id)", $board['uri']));
 
 	// Poster identification (shown next to the IP for mods): a persistent
 	// per-visitor cookie id, and a device fingerprint derived from headers.
@@ -977,6 +977,7 @@ function post(array $post) {
 	$query->bindValue(':time', isset($post['time']) ? $post['time'] : time(), PDO::PARAM_INT);
 	$query->bindValue(':password', $post['password']);
 	$query->bindValue(':unhashed_password', $post['unhashed_password']);
+	$query->bindValue(':unhashed_tripcode', $post['unhashed_tripcode']);
 	$query->bindValue(':ip', isset($post['ip']) ? $post['ip'] : $_SERVER['REMOTE_ADDR']);
 
 	if ($post['op'] && $post['mod'] && isset($post['sticky']) && $post['sticky']) {

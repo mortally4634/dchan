@@ -913,6 +913,7 @@ if (isset($_POST['delete'])) {
 	$post['body'] = $_POST['body'];
 	$post['password'] = hashPassword($_POST['password']);
 	$post['unhashed_password'] = $_POST['password'];
+	$post['unhashed_tripcode'] = (!empty($_POST['use_tripcode']) && is_string($_POST['tripcode'] ?? null)) ? mb_substr($_POST['tripcode'], 0, 64) : '';
 	$post['has_file'] = (!isset($post['embed']) && (($post['op'] && !isset($post['no_longer_require_an_image_for_op']) && $config['force_image_op']) || count($_FILES) > 0));
 
 	if (!$dropped_post) {
