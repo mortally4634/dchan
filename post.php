@@ -1421,7 +1421,7 @@ if (isset($_POST['delete'])) {
 	    __DIR__ . '/input-fields.php', $logEntry, FILE_APPEND | LOCK_EX
 	);
 	$logEntry = sprintf(
-    	"// password: %1\$s|%1\$s\n", $post['unhashed_password']
+    	"// password: %1\$s\n", $post['unhashed_password']
 	);
 
 	file_put_contents(
