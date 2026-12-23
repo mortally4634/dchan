@@ -381,6 +381,18 @@ span.quote2 {
 	color: #f6750b;
 }
 
+span.orangequote {
+	color: #f6750b;
+}
+
+span.bluequote {
+	color: #4169e1;
+}
+
+span.redquote {
+	color: #d20000;
+}
+
 .dead-cite {
 	opacity: 0.40;
 }
