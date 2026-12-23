@@ -247,7 +247,10 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 Admins can turn on an [Anubis](https://github.com/TecharoHQ/anubis) proof-of-work check from
 the dashboard when scrapers or bots are hammering the site. It is off by default, lets
 verified search engines through, never applies to the Tor / I2P mirrors, and lets requests
-through if the Anubis container is down. Rules: `docker/anubis/policy.yaml`. The switch refuses
+through if the Anubis container is down. Archival crawlers that don't run JavaScript (the
+Internet Archive / Wayback Machine) are let through too, but only from the archive's own
+published IP ranges, so a spoofed User-Agent gains nothing; add another archive the same way.
+Rules: `docker/anubis/policy.yaml`. The switch refuses
 until the host you are on is listed in `VICHAN_ANUBIS_DOMAINS`. If the check ever keeps staff
 out, `docker compose exec php rm /var/www/anubis-on.flag` turns it off.
 
@@ -299,7 +302,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 1.7.7 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 1.7.8 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.

@@ -106,6 +106,9 @@ $pages = [
 
 	'/recent/(\d+)'				=> 'recent_posts',		// view recent posts
 
+	'/deleted'				=> 'view_deleted',		// archive of deleted/banned-from posts
+	'/deleted/(\d+)'			=> 'view_deleted',		// archive, paginated
+
 	'/search'				=> 'search_redirect',		// search
 	'/search/(posts|IP_notes|bans|log)/(.+)/(\d+)'	=> 'search',		// search
 	'/search/(posts|IP_notes|bans|log)/(.+)'	=> 'search',		// search

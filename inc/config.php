@@ -1509,6 +1509,7 @@
 	$config['file_mod_report'] = 'mod/report.html';
 	$config['file_mod_reports'] = 'mod/reports.html';
 	$config['file_mod_recent_posts'] = 'mod/recent_posts.html';
+	$config['file_mod_deleted_posts'] = 'mod/deleted_posts.html';
 
 	$config['file_mod_config_editor'] = 'mod/config-editor.html';
 	$config['file_mod_config_editor_php'] = 'mod/config-editor-php.html';
@@ -1886,6 +1887,8 @@
 	$config['mod']['report_dismiss_ip'] = JANITOR;
 	// Dismiss all abuse reports for a post
 	$config['mod']['report_dismiss_post'] = JANITOR;
+	// View the archive of deleted / banned-from posts (text only; files are shredded)
+	$config['mod']['view_deleted'] = MOD;
 	// View list of bans
 	$config['mod']['view_banlist'] = MOD;
 	// View the username of the mod who made a ban

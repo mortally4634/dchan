@@ -667,6 +667,43 @@ function file_unlink($path) {
 	return $ret;
 }
 
+// Securely remove an uploaded file: overwrite its bytes before unlinking so a deleted
+// upload (e.g. illegal content) can't be recovered from the disk. Best effort - on any
+// failure it still falls through to the normal unlink.
+function file_shred($path) {
+	global $config;
+
+	$overwrite = function($p) {
+		if (!@is_file($p))
+			return;
+		$size = @filesize($p);
+		if (!$size || !($fp = @fopen($p, 'r+b')))
+			return;
+		try {
+			$written = 0;
+			$chunk = 1 << 16;
+			while ($written < $size) {
+				$n = min($chunk, $size - $written);
+				@fwrite($fp, random_bytes($n));
+				$written += $n;
+			}
+			@fflush($fp);
+			if (function_exists('fsync'))
+				@fsync($fp);
+			@ftruncate($fp, 0);
+		} catch (\Throwable $e) {
+			// best effort; fall through to unlink
+		}
+		@fclose($fp);
+	};
+
+	$overwrite($path);
+	if (!empty($config['gzip_static']))
+		$overwrite("$path.gz");
+
+	return file_unlink($path);
+}
+
 function hasPermission($action = null, $board = null, $_mod = null) {
 	global $config;
 
@@ -1084,12 +1121,12 @@ function deleteFile($id, $remove_entirely_if_already=true, $file=null) {
 			if (($file !== false && $i == $file) || $file === null) {
 				// Delete thumbnail
 				if (isset ($f->thumb) && $f->thumb) {
-					file_unlink($board['dir'] . $config['dir']['thumb'] . $f->thumb);
+					file_shred($board['dir'] . $config['dir']['thumb'] . $f->thumb);
 					unset($files[$i]->thumb);
 				}
 
 				// Delete file
-				file_unlink($board['dir'] . $config['dir']['img'] . $f->file);
+				file_shred($board['dir'] . $config['dir']['img'] . $f->file);
 				$files[$i]->file = 'deleted';
 			}
 		}
@@ -1133,11 +1170,12 @@ function rebuildPost($id) {
 }
 
 // Delete a post (reply or thread)
-function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true) {
+function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $archive=false, $archive_meta=array()) {
 	global $board, $config;
 
-	// Select post and replies (if thread) in one query
-	$query = prepare(sprintf("SELECT `id`,`thread`,`files`,`slug` FROM ``posts_%s`` WHERE `id` = :id OR `thread` = :id", $board['uri']));
+	// Select post and replies (if thread) in one query. The extra text/metadata columns
+	// are only used when $archive is set, but cost nothing to fetch.
+	$query = prepare(sprintf("SELECT `id`,`thread`,`files`,`slug`,`subject`,`email`,`name`,`trip`,`capcode`,`body`,`body_nomarkup`,`num_files`,`time`,`ip` FROM ``posts_%s`` WHERE `id` = :id OR `thread` = :id", $board['uri']));
 	$query->bindValue(':id', $id, PDO::PARAM_INT);
 	$query->execute() or error(db_error($query));
 
@@ -1152,6 +1190,45 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true) {
 	// Delete posts and maybe replies
 	while ($post = $query->fetch(PDO::FETCH_ASSOC)) {
 		event('delete', $post);
+
+		// Keep the text + metadata of a staff deletion so mods can review it later. The
+		// files themselves are shredded below, never archived: strip every path first.
+		if ($archive) {
+			$arch_files = null;
+			if ($post['files']) {
+				$decoded = json_decode($post['files']);
+				if (is_array($decoded)) {
+					foreach ($decoded as $af) {
+						if (isset($af->file)) $af->file = 'deleted';
+						if (isset($af->thumb)) $af->thumb = 'deleted';
+					}
+					$arch_files = json_encode($decoded);
+				}
+			}
+			$aq = prepare("INSERT INTO ``deleted_posts`` (`board`, `post_id`, `thread`, `subject`, `email`, `name`, `trip`, `capcode`, `body`, `body_nomarkup`, `files`, `num_files`, `time`, `ip`, `deleted_at`, `deleted_by`, `reason`, `was_banned`) VALUES (:board, :post_id, :thread, :subject, :email, :name, :trip, :capcode, :body, :body_nomarkup, :files, :num_files, :time, :ip, :deleted_at, :deleted_by, :reason, :was_banned)");
+			$aq->bindValue(':board', $board['uri']);
+			$aq->bindValue(':post_id', (int)$post['id'], PDO::PARAM_INT);
+			if ($post['thread'])
+				$aq->bindValue(':thread', (int)$post['thread'], PDO::PARAM_INT);
+			else
+				$aq->bindValue(':thread', null, PDO::PARAM_NULL);
+			$aq->bindValue(':subject', $post['subject']);
+			$aq->bindValue(':email', $post['email']);
+			$aq->bindValue(':name', $post['name']);
+			$aq->bindValue(':trip', $post['trip']);
+			$aq->bindValue(':capcode', $post['capcode']);
+			$aq->bindValue(':body', $post['body']);
+			$aq->bindValue(':body_nomarkup', $post['body_nomarkup']);
+			$aq->bindValue(':files', $arch_files);
+			$aq->bindValue(':num_files', (int)$post['num_files'], PDO::PARAM_INT);
+			$aq->bindValue(':time', (int)$post['time'], PDO::PARAM_INT);
+			$aq->bindValue(':ip', $post['ip']);
+			$aq->bindValue(':deleted_at', time(), PDO::PARAM_INT);
+			$aq->bindValue(':deleted_by', isset($archive_meta['mod']) ? $archive_meta['mod'] : null);
+			$aq->bindValue(':reason', isset($archive_meta['reason']) ? $archive_meta['reason'] : null);
+			$aq->bindValue(':was_banned', !empty($archive_meta['banned']) ? 1 : 0, PDO::PARAM_INT);
+			$aq->execute() or error(db_error($aq));
+		}
 
 		$thread_id = $post['thread'];
 		if (!$post['thread']) {
@@ -1172,8 +1249,8 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true) {
 			// Delete file
 			foreach (json_decode($post['files']) as $i => $f) {
 				if ($f->file !== 'deleted') {
-					file_unlink($board['dir'] . $config['dir']['img'] . $f->file);
-					file_unlink($board['dir'] . $config['dir']['thumb'] . $f->thumb);
+					file_shred($board['dir'] . $config['dir']['img'] . $f->file);
+					file_shred($board['dir'] . $config['dir']['thumb'] . $f->thumb);
 				}
 			}
 		}

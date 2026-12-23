@@ -551,8 +551,8 @@ function mod_overboard(Context $ctx) {
  *  Mirrors mod_deletebyip's deletion loop, minus the permission check and
  *  redirect (the caller owns those). $boardName is the current board uri.
  * ----------------------------------------------------------------------- */
-function imgboard_delete_posts_by_ip(string $ip, bool $global, string $boardName): void {
-	global $config, $board;
+function imgboard_delete_posts_by_ip(string $ip, bool $global, string $boardName, $reason = null): void {
+	global $config, $board, $mod;
 
 	$boards = $global ? listBoards() : [ [ 'uri' => $boardName ] ];
 
@@ -572,7 +572,11 @@ function imgboard_delete_posts_by_ip(string $ip, bool $global, string $boardName
 	$threads_deleted    = [];
 	while ($row = $q->fetch(PDO::FETCH_ASSOC)) {
 		openBoard($row['board']);
-		deletePost($row['id'], false, false);
+		deletePost($row['id'], false, false, true, array(
+			'mod' => isset($mod['username']) ? $mod['username'] : null,
+			'reason' => $reason,
+			'banned' => true,
+		));
 		\Vichan\Functions\Theme\rebuild_themes('post-delete', $board['uri']);
 		buildIndex();
 		if ($row['thread']) {

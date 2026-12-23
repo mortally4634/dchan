@@ -135,6 +135,9 @@
 		{% if mod|hasPermission(config.mod.view_banlist) %}
 			<li><a href="?/bans">{% trans 'Ban list' %}</a></li>
 		{% endif %}
+		{% if mod|hasPermission(config.mod.view_deleted) %}
+			<li><a href="?/deleted">{% trans 'Deleted posts' %}</a></li>
+		{% endif %}
 		{% if mod|hasPermission(config.mod.pow_check) %}
 			{% set pow_on = imgboard_pow_on() %}
 			<li>Proof-of-work check: <strong>{{ pow_on ? 'on' : 'off' }}</strong>

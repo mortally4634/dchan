@@ -19,6 +19,32 @@ bots:
       - 172.16.0.0/12
       - 192.168.0.0/16
 
+  # --- Archival crawlers ---------------------------------------------------------------
+  # Archives that fetch plain HTML can't solve the proof-of-work check (no JavaScript), so
+  # let them through - but ONLY from the archive's own published IP range. The User-Agent is
+  # never trusted on its own: anyone can send it, so without the range check a scraper would
+  # just claim to be an archive and walk straight in. Allow an archive only by a range it has
+  # actually published for its crawler; never a shared-cloud range (a whole hosting provider),
+  # which would let every other tenant through too.
+  #
+  # Most other archives need no rule here: archive.today, ghostarchive.org, perma.cc and
+  # conifer render each page in a real browser, so they run the challenge's JavaScript and
+  # pass on their own. megalodon.jp / gyo.tc runs on shared SAKURA Internet hosting (AS9370)
+  # and publishes no crawler range, so it can't be allowed by IP without opening that whole
+  # network; add the block below only after confirming its current, dedicated address and UA.
+  - name: internet-archive
+    action: ALLOW
+    user_agent_regex: (?i)(archive\.org_bot|ia_archiver|special_archiver)
+    remote_addresses:
+      - 207.241.224.0/20
+      - 208.70.24.0/21
+      - 2620:0:9c0::/48
+  # - name: megalodon
+  #   action: ALLOW
+  #   user_agent_regex: (?i)megalodon
+  #   remote_addresses:
+  #     - 160.16.237.251/32   # verify before enabling; SAKURA Internet, may change
+
   # Trust nobody else until they have done the work.
   - name: everyone
     path_regex: .*

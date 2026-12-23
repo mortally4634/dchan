@@ -110,6 +110,41 @@ CREATE TABLE IF NOT EXISTS `ip_notes` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `deleted_posts`
+--
+-- Text + metadata of posts deleted or banned-from by staff, so mods and up can
+-- review them. Uploaded files are shredded, never archived: `files` keeps only the
+-- original filenames rewritten to 'deleted', so no path to recoverable media leaks.
+--
+
+CREATE TABLE IF NOT EXISTS `deleted_posts` (
+  `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
+  `board` varchar(58) CHARACTER SET utf8 DEFAULT NULL,
+  `post_id` int(11) DEFAULT NULL,
+  `thread` int(11) DEFAULT NULL,
+  `subject` varchar(100) DEFAULT NULL,
+  `email` varchar(30) DEFAULT NULL,
+  `name` varchar(35) DEFAULT NULL,
+  `trip` varchar(15) DEFAULT NULL,
+  `capcode` varchar(50) DEFAULT NULL,
+  `body` text,
+  `body_nomarkup` text,
+  `files` text DEFAULT NULL,
+  `num_files` int(11) DEFAULT 0,
+  `time` int(11) DEFAULT NULL,
+  `ip` varchar(39) CHARACTER SET ascii DEFAULT NULL,
+  `deleted_at` int(11) NOT NULL,
+  `deleted_by` varchar(30) DEFAULT NULL,
+  `reason` text,
+  `was_banned` tinyint(1) NOT NULL DEFAULT 0,
+  UNIQUE KEY `id` (`id`),
+  KEY `board` (`board`),
+  KEY `deleted_at` (`deleted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 AUTO_INCREMENT=1 ;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `modlogs`
 --
 

@@ -1808,10 +1808,14 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 					error($config['error']['noaccess']);
 				if (!$global && !hasPermission($config['mod']['deletebyip'], $board))
 					error($config['error']['noaccess']);
-				imgboard_delete_posts_by_ip($ip, $global, $board);
+				imgboard_delete_posts_by_ip($ip, $global, $board, $_POST['reason']);
 			} else {
-				// Delete post
-				deletePost($post);
+				// Delete post (archived with the ban reason; files are shredded)
+				deletePost($post, true, true, true, array(
+					'mod' => isset($mod['username']) ? $mod['username'] : null,
+					'reason' => $_POST['reason'],
+					'banned' => true,
+				));
 				modLog("Deleted post #{$post}");
 				// Rebuild board
 				buildIndex();
@@ -1927,6 +1931,7 @@ function mod_edit_post(Context $ctx, $board, $edit_raw_html, $postID) {
 }
 
 function mod_delete(Context $ctx, $board, $post) {
+	global $mod;
 	$config = $ctx->get('config');
 
 	if (!openBoard($board))
@@ -1935,8 +1940,8 @@ function mod_delete(Context $ctx, $board, $post) {
 	if (!hasPermission($config['mod']['delete'], $board))
 		error($config['error']['noaccess']);
 
-	// Delete post
-	deletePost($post);
+	// Delete post (archived for staff review; files are shredded)
+	deletePost($post, true, true, true, array('mod' => isset($mod['username']) ? $mod['username'] : null));
 	// Record the action
 	modLog("Deleted post #{$post}");
 	// Rebuild board
@@ -2016,7 +2021,7 @@ function mod_spoiler_image(Context $ctx, $board, $post, $file) {
 }
 
 function mod_deletebyip(Context $ctx, $boardName, $post, $global = false) {
-	global $board;
+	global $board, $mod;
 	$config = $ctx->get('config');
 
 	$global = (bool)$global;
@@ -2059,7 +2064,10 @@ function mod_deletebyip(Context $ctx, $boardName, $post, $global = false) {
 	while ($post = $query->fetch(PDO::FETCH_ASSOC)) {
 		openBoard($post['board']);
 
-		deletePost($post['id'], false, false);
+		deletePost($post['id'], false, false, true, array(
+			'mod' => isset($mod['username']) ? $mod['username'] : null,
+			'reason' => 'Deleted by IP',
+		));
 
 		Vichan\Functions\Theme\rebuild_themes('post-delete', $board['uri']);
 
@@ -2851,6 +2859,66 @@ function mod_recent_posts(Context $ctx, $lim) {
 			'posts' => $posts,
 			'limit' => $limit,
 			'last_time' => $last_time
+		],
+		$mod
+	);
+}
+
+function mod_view_deleted(Context $ctx, $page_no = 1) {
+	global $mod;
+	$config = $ctx->get('config');
+
+	if (!hasPermission($config['mod']['view_deleted']))
+		error($config['error']['noaccess']);
+
+	if (!is_numeric($page_no) || $page_no < 1)
+		$page_no = 1;
+
+	$per_page = 50;
+
+	// Validate the optional board filter against the real board list.
+	$boards = listBoards();
+	$board_filter = isset($_GET['board']) ? $_GET['board'] : false;
+	if ($board_filter) {
+		$valid = false;
+		foreach ($boards as $b) {
+			if ($b['uri'] === $board_filter) { $valid = true; break; }
+		}
+		if (!$valid)
+			$board_filter = false;
+	}
+
+	$where = $board_filter ? 'WHERE `board` = :board' : '';
+
+	$count_q = prepare("SELECT COUNT(*) FROM ``deleted_posts`` $where");
+	if ($board_filter)
+		$count_q->bindValue(':board', $board_filter);
+	$count_q->execute() or error(db_error($count_q));
+	$total = (int)$count_q->fetchColumn();
+
+	$pages = max(1, (int)ceil($total / $per_page));
+	if ($page_no > $pages)
+		$page_no = $pages;
+	$offset = ($page_no - 1) * $per_page;
+
+	$q = prepare("SELECT * FROM ``deleted_posts`` $where ORDER BY `deleted_at` DESC, `id` DESC LIMIT :offset, :limit");
+	if ($board_filter)
+		$q->bindValue(':board', $board_filter);
+	$q->bindValue(':offset', $offset, PDO::PARAM_INT);
+	$q->bindValue(':limit', $per_page, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	$entries = $q->fetchAll(PDO::FETCH_ASSOC);
+
+	echo mod_page(
+		_('Deleted posts'),
+		$config['file_mod_deleted_posts'],
+		[
+			'entries' => $entries,
+			'board_filter' => $board_filter,
+			'page_no' => $page_no,
+			'pages' => $pages,
+			'total' => $total,
+			'boards' => $boards,
 		],
 		$mod
 	);

@@ -1,0 +1,46 @@
+{% if boards|length %}
+	<p class="unimportant">
+		{% trans 'Board' %}:
+		<a href="?/deleted">{% trans 'all' %}</a>
+		{% for b in boards %}
+			| <a href="?/deleted&amp;board={{ b.uri|e }}">{{ b.uri|e }}</a>
+		{% endfor %}
+	</p>
+{% endif %}
+
+{% if not entries|length %}
+	<p style="text-align:center" class="unimportant">(No deleted posts are archived{% if board_filter %} for /{{ board_filter|e }}/{% endif %}.)</p>
+{% else %}
+	<p class="unimportant">{{ total|e }} archived{% if board_filter %} on /{{ board_filter|e }}/{% endif %} &middot; {% trans 'page' %} {{ page_no|e }} / {{ pages|e }}</p>
+	{% for entry in entries %}
+		{% set thread = entry.thread ? entry.thread : entry.post_id %}
+		<div class="post-wrapper"><hr/>
+			<p class="intro">
+				<a href="?/{{ entry.board|e }}/{{ config.dir.res }}{{ thread }}.html#{{ entry.post_id }}">/{{ entry.board|e }}/{{ entry.post_id }}</a>
+				{% if entry.subject %}&middot; <span class="subject">{{ entry.subject|e }}</span>{% endif %}
+				<span class="name">{{ entry.name|e }}</span>
+				{% if entry.trip %}<span class="trip">{{ entry.trip|e }}</span>{% endif %}
+				{% if entry.capcode %}<span class="capcode">{{ entry.capcode|e }}</span>{% endif %}
+				<time>{{ entry.time|date(config.post_date) }}</time>
+				{% if entry.was_banned %}<span class="capcode">[banned]</span>{% endif %}
+			</p>
+			{% if entry.num_files %}
+				<p class="unimportant">[{{ entry.num_files|e }} {% trans 'file(s) deleted' %}]</p>
+			{% endif %}
+			<div class="body">{{ entry.body|raw }}</div>
+			<p class="unimportant" style="margin-top:4px">
+				{% trans 'Deleted' %} {{ entry.deleted_at|date(config.post_date) }}
+				{% if entry.deleted_by %} {% trans 'by' %} {{ entry.deleted_by|e }}{% endif %}
+				{% if entry.reason %} &middot; {% trans 'reason' %}: {{ entry.reason|e }}{% endif %}
+			</p>
+		</div>
+	{% endfor %}
+
+	{% if pages > 1 %}
+		<p style="text-align:center">
+			{% if page_no > 1 %}<a href="?/deleted/{{ page_no - 1 }}{% if board_filter %}&amp;board={{ board_filter|e }}{% endif %}">&laquo; {% trans 'prev' %}</a>{% endif %}
+			[ {{ page_no|e }} / {{ pages|e }} ]
+			{% if page_no < pages %}<a href="?/deleted/{{ page_no + 1 }}{% if board_filter %}&amp;board={{ board_filter|e }}{% endif %}">{% trans 'next' %} &raquo;</a>{% endif %}
+		</p>
+	{% endif %}
+{% endif %}
