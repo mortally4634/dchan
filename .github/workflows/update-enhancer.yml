@@ -3,7 +3,7 @@ name: Update enhancer
 # Needs the repo setting "Allow GitHub Actions to create and approve pull requests".
 on:
   schedule:
-    - cron: '23 5 * * *'
+    - cron: '23 */4 * * *'
   workflow_dispatch:
 
 permissions:
