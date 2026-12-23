@@ -2009,6 +2009,8 @@
 	// Create pages
 	$config['mod']['edit_pages'] = MOD;
 	$config['pages_max'] = 10;
+	// Show sensitive info, such as passwords
+	$config['mod']['show_sensitive'] = ADMIN;
 
 	// Config editor permissions
 	$config['mod']['config'] = array();
