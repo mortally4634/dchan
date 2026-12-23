@@ -26,6 +26,11 @@
 					localStorage.enhancer = String(this.checked);
 					if (this.checked) load();
 				});
+
+			Options.extend_tab('general', $('<div id="enhancer-note" class="unimportant" style="margin-left:1.6em">' +
+				'Like this enhancer? Use it on Soyjak.Party by installing ' +
+				'<a href="https://greasyfork.org/en/scripts/612049-soyjak-party-enhancer" target="_blank" rel="noopener">this</a> userscript.' +
+				'</div>'));
 		}
 
 		if (localStorage.enhancer === 'true') load();

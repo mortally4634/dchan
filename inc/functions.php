@@ -2173,6 +2173,9 @@ function markup(&$body, $track_cites = false, $op = false) {
 	$tracked_cites = array_unique($tracked_cites, SORT_REGULAR);
 
 	$body = preg_replace("/^\s*&gt;.*$/m", '<span class="quote">$0</span>', $body);
+	$body = preg_replace("/^\s*&lt;.*$/m", '<span class="orangequote">$0</span>', $body);
+	$body = preg_replace("/^\s*\^.*$/m", '<span class="bluequote">$0</span>', $body);
+	$body = preg_replace("/^\s*Ϫ.*$/mu", '<span class="redquote">$0</span>', $body);
 
 	if ($config['strip_superfluous_returns'])
 		$body = preg_replace('/\s+$/', '', $body);
