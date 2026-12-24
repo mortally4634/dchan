@@ -2279,8 +2279,10 @@ function imgboard_apply_capcode_styles(): void {
 	}
 }
 
-// Admin-defined custom capcodes, stored one "Name | css" per line in the capcode_custom
-// setting. Parsed into [['name'=>.., 'style'=>..], ...] for display and for the config.
+// Admin-defined custom capcodes, stored one "Name | css | min-role | members" per line in
+// the capcode_custom setting. min-role (a role name) and members (comma-separated usernames)
+// gate who may post the capcode; blank min-role means Admin+, blank members means anyone who
+// meets the role. Parsed into [['name'=>,'style'=>,'minrole'=>,'members'=>], ...].
 function imgboard_capcode_custom_list(): array {
 	try {
 		$raw = imgboard_setting_get('capcode_custom', '');
@@ -2291,11 +2293,42 @@ function imgboard_capcode_custom_list(): array {
 	foreach (preg_split('/[\r\n]+/', $raw) as $line) {
 		$line = trim($line);
 		if ($line === '' || strpos($line, '|') === false) continue;
-		list($name, $style) = explode('|', $line, 2);
-		$name = trim($name);
-		if ($name !== '') $out[] = ['name' => $name, 'style' => trim($style)];
+		$parts = explode('|', $line);
+		$name = trim($parts[0]);
+		if ($name === '') continue;
+		$out[] = [
+			'name'    => $name,
+			'style'   => isset($parts[1]) ? trim($parts[1]) : '',
+			'minrole' => isset($parts[2]) ? trim($parts[2]) : '',
+			'members' => isset($parts[3]) ? trim($parts[3]) : '',
+		];
 	}
 	return $out;
+}
+
+// The custom-capcode definition whose name matches $name (case-insensitively), or null.
+function imgboard_capcode_lookup(string $name): ?array {
+	foreach (imgboard_capcode_custom_list() as $cc) {
+		if (strcasecmp($cc['name'], $name) === 0) return $cc;
+	}
+	return null;
+}
+
+// Whether $mod may post the given custom-capcode definition: rank must meet its min-role
+// (blank min-role = Admin+), and if a members list is set the username must be on it.
+function imgboard_capcode_allowed(array $cc, array $mod): bool {
+	$min = $cc['minrole'] ?? '';
+	$minRank = ($min !== '' && isset(IMGBOARD_ROLE_RANKS[$min]))
+		? IMGBOARD_ROLE_RANKS[$min] : IMGBOARD_ROLE_RANKS['Admin'];
+	if ((int) ($mod['type'] ?? 0) < $minRank) return false;
+
+	$members = trim($cc['members'] ?? '');
+	if ($members === '') return true;
+	$uname = (string) ($mod['username'] ?? '');
+	foreach (array_filter(array_map('trim', explode(',', $members))) as $m) {
+		if (strcasecmp($m, $uname) === 0) return true;
+	}
+	return false;
 }
 
 function mod_capcode_styles(Context $ctx) {
@@ -2311,16 +2344,26 @@ function mod_capcode_styles(Context $ctx) {
 			$style = mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', $raw)), 0, 200);
 			imgboard_setting_set('capcode_style_' . $name, $style);
 		}
-		// Custom capcodes: one "Name | css" per line. The name must survive htmlspecialchars
-		// unchanged, so a posted "## Name" matches this config key - strip &<>"' and | from it.
+		// Custom capcodes: one "Name | css | min-role | members" per line. The name must survive
+		// htmlspecialchars unchanged so a posted "## Name" matches this config key - strip &<>"'
+		// and | from it. min-role is validated against the known roles (blank = Admin+); members
+		// is a comma list of usernames.
 		$lines = [];
 		foreach (preg_split('/[\r\n]+/', (string) ($_POST['custom'] ?? '')) as $line) {
 			$line = trim($line);
 			if ($line === '') continue;
-			$parts = explode('|', $line, 2);
+			$parts = explode('|', $line);
 			$nm = mb_substr(trim(preg_replace('/[<>"&\'|\\\\]+/', '', $parts[0])), 0, 30);
+			if ($nm === '') continue;
 			$st = isset($parts[1]) ? mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', $parts[1])), 0, 200) : '';
-			if ($nm !== '') $lines[] = $nm . ' | ' . $st;
+			// Normalise the role name to a known capitalised role, else blank (= Admin+).
+			$role = isset($parts[2]) ? trim($parts[2]) : '';
+			$roleNorm = '';
+			foreach (array_keys(IMGBOARD_ROLE_RANKS) as $r) {
+				if (strcasecmp($r, $role) === 0) { $roleNorm = $r; break; }
+			}
+			$mem = isset($parts[3]) ? mb_substr(trim(preg_replace('/[<>"\'|\\\\]+/', '', $parts[3])), 0, 200) : '';
+			$lines[] = $nm . ' | ' . $st . ' | ' . $roleNorm . ' | ' . $mem;
 		}
 		imgboard_setting_set('capcode_custom', implode("\n", array_slice($lines, 0, 100)));
 		header('Location: ?/' . imgboard_mod_ext('capcode-styles'), true, $config['redirect_http']);

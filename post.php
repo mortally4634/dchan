@@ -1000,16 +1000,23 @@ if (isset($_POST['delete'])) {
 		|| ($mod && hasPermission($config['mod']['bypass_field_disable'], $board['uri']));
 	$raw_name = ($name_allowed && is_string($_POST['name'] ?? null)) ? trim($_POST['name']) : '';
 
-	// Staff capcode: "## <text>" at the end of the name. Admin+ may set any text; lower
-	// ranks that get a capcode box post with their own role capcode. The text is escaped
-	// and length-capped since it renders to everyone.
+	// Staff capcode: "## <text>" at the end of the name. A defined custom capcode enforces its
+	// own role/member restrictions on everyone (Admins included); an undefined name is an ad-hoc
+	// capcode for Admin+, and lower ranks otherwise post their own role capcode. The text is
+	// escaped and length-capped since it renders to everyone.
 	if ($mod && $raw_name !== '' && hasPermission($config['mod']['capcode_box'], $board['uri'])
 			&& preg_match('/^(.*?)\s*##\s+(.+)$/u', $raw_name, $m)) {
-		if ((int)$mod['type'] >= IMGBOARD_ROLE_RANKS['Admin']) {
-			$cc = mb_substr(trim($m[2]), 0, 30);
-			if ($cc !== '')
-				$post['capcode'] = mb_substr(htmlspecialchars($cc, ENT_QUOTES, 'UTF-8'), 0, 50);
-		} elseif (($role_cap = imgboard_role_capcode((int)$mod['type'])) !== null) {
+		$want = mb_substr(trim($m[2]), 0, 30);
+		$type = (int)$mod['type'];
+		$def = ($want !== '' && function_exists('imgboard_capcode_lookup')) ? imgboard_capcode_lookup($want) : null;
+		if ($def !== null) {
+			if (!imgboard_capcode_allowed($def, $mod))
+				error('You are not allowed to use the ## ' . htmlspecialchars($want, ENT_QUOTES, 'UTF-8') . ' capcode.');
+			$post['capcode'] = mb_substr(htmlspecialchars($want, ENT_QUOTES, 'UTF-8'), 0, 50);
+		} elseif ($type >= IMGBOARD_ROLE_RANKS['Admin']) {
+			if ($want !== '')
+				$post['capcode'] = mb_substr(htmlspecialchars($want, ENT_QUOTES, 'UTF-8'), 0, 50);
+		} elseif (($role_cap = imgboard_role_capcode($type)) !== null) {
 			$post['capcode'] = $role_cap;
 		}
 		if ($post['capcode'] !== false)

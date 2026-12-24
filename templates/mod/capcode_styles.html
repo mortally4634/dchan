@@ -27,23 +27,35 @@
 		</table>
 		<h3 style="margin-top:1.5em;">Custom capcodes</h3>
 		<p>
-			Add your own named capcodes, one per line as <code>Name | css</code> &mdash; e.g.
-			<code>Founder | color:gold;font-weight:bold</code>. Any staffer who can post a capcode
-			can then use it by ending their name with <code>## Founder</code>. Names are plain text
-			(no <code>&lt; &gt; " &amp; '</code> or <code>|</code>); drop a line to remove that capcode.
+			Add your own named capcodes, one per line as
+			<code>Name | css | min-role | members</code> &mdash; e.g.
+			<code>Founder | color:gold;font-weight:bold | Manager | root1,manager2</code>.
+			A staffer uses one by ending their name with <code>## Founder</code>.
+		</p>
+		<ul class="unimportant" style="margin-top:0;">
+			<li><strong>css</strong> &mdash; colour or any pattern (may be blank).</li>
+			<li><strong>min-role</strong> &mdash; the lowest role that may use it: one of
+				Mediator, Janitor, Mod, Admin, Manager, Root. <em>Blank = Admin and above.</em></li>
+			<li><strong>members</strong> &mdash; comma-separated usernames; only they may use it
+				(and they must still meet min-role). <em>Blank = anyone who meets the role.</em></li>
+		</ul>
+		<p class="unimportant" style="margin-top:0;">
+			Names are plain text (no <code>&lt; &gt; " &amp; '</code> or <code>|</code>); drop a line to remove that capcode.
 		</p>
 		{% if customs %}
 		<table class="modlog" style="width:100%;margin-bottom:8px;">
-			<tr><th>Name</th><th>Preview</th></tr>
+			<tr><th>Name</th><th>Preview</th><th>Min role</th><th>Members</th></tr>
 			{% for c in customs %}
 			<tr>
 				<td class="minimal">{{ c.name|e }}</td>
 				<td><span class="name" {% if c.style %}style="{{ c.style|e('html_attr') }}"{% endif %}>Anonymous</span><span class="capcode" {% if c.style %}style="{{ c.style|e('html_attr') }}"{% endif %}> ## {{ c.name|e }}</span></td>
+				<td class="minimal">{{ c.minrole ? c.minrole|e : 'Admin' }}</td>
+				<td class="minimal">{{ c.members ? c.members|e : 'anyone' }}</td>
 			</tr>
 			{% endfor %}
 		</table>
 		{% endif %}
-		<textarea name="custom" rows="6" style="width:100%;font-family:monospace;" spellcheck="false" placeholder="Founder | color:gold;font-weight:bold">{{ custom|e }}</textarea>
+		<textarea name="custom" rows="6" style="width:100%;font-family:monospace;" spellcheck="false" placeholder="Founder | color:gold;font-weight:bold | Manager | root1,manager2">{{ custom|e }}</textarea>
 
 		<p><input type="submit" value="Save"></p>
 	</form>
