@@ -2270,9 +2270,32 @@ function imgboard_apply_capcode_styles(): void {
 				$config['custom_capcode'][$name] = '<span class="capcode" style="' . $style . '"> ## %s</span>';
 			}
 		}
+		// Admin-defined custom capcodes ("## <name>"), styled the same way.
+		foreach (imgboard_capcode_custom_list() as $cc) {
+			$config['custom_capcode'][$cc['name']] = '<span class="capcode" style="' . $cc['style'] . '"> ## %s</span>';
+		}
 	} catch (\Throwable $e) {
 		// DB not ready during an early config load - keep the config defaults.
 	}
+}
+
+// Admin-defined custom capcodes, stored one "Name | css" per line in the capcode_custom
+// setting. Parsed into [['name'=>.., 'style'=>..], ...] for display and for the config.
+function imgboard_capcode_custom_list(): array {
+	try {
+		$raw = imgboard_setting_get('capcode_custom', '');
+	} catch (\Throwable $e) {
+		return [];
+	}
+	$out = [];
+	foreach (preg_split('/[\r\n]+/', $raw) as $line) {
+		$line = trim($line);
+		if ($line === '' || strpos($line, '|') === false) continue;
+		list($name, $style) = explode('|', $line, 2);
+		$name = trim($name);
+		if ($name !== '') $out[] = ['name' => $name, 'style' => trim($style)];
+	}
+	return $out;
 }
 
 function mod_capcode_styles(Context $ctx) {
@@ -2288,6 +2311,18 @@ function mod_capcode_styles(Context $ctx) {
 			$style = mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', $raw)), 0, 200);
 			imgboard_setting_set('capcode_style_' . $name, $style);
 		}
+		// Custom capcodes: one "Name | css" per line. The name must survive htmlspecialchars
+		// unchanged, so a posted "## Name" matches this config key - strip &<>"' and | from it.
+		$lines = [];
+		foreach (preg_split('/[\r\n]+/', (string) ($_POST['custom'] ?? '')) as $line) {
+			$line = trim($line);
+			if ($line === '') continue;
+			$parts = explode('|', $line, 2);
+			$nm = mb_substr(trim(preg_replace('/[<>"&\'|\\\\]+/', '', $parts[0])), 0, 30);
+			$st = isset($parts[1]) ? mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', $parts[1])), 0, 200) : '';
+			if ($nm !== '') $lines[] = $nm . ' | ' . $st;
+		}
+		imgboard_setting_set('capcode_custom', implode("\n", array_slice($lines, 0, 100)));
 		header('Location: ?/' . imgboard_mod_ext('capcode-styles'), true, $config['redirect_http']);
 		return;
 	}
@@ -2303,8 +2338,10 @@ function mod_capcode_styles(Context $ctx) {
 		$caps[] = ['name' => $name, 'style' => $style];
 	}
 	echo mod_page('Capcode styles', 'mod/capcode_styles.html', [
-		'caps'  => $caps,
-		'token' => make_secure_link_token('capcode-styles'),
+		'caps'    => $caps,
+		'customs' => imgboard_capcode_custom_list(),
+		'custom'  => imgboard_setting_get('capcode_custom', ''),
+		'token'   => make_secure_link_token('capcode-styles'),
 	], $mod);
 }
 
@@ -2362,8 +2399,36 @@ function imgboard_ip_blocked(string $ip, array $list): bool {
 	return false;
 }
 
+// Directory of per-exact-IP flag files that nginx stat()s on every request (see
+// docker/nginx/vichan.conf). Shared with nginx: PHP's /var/www == nginx /var/www/html.
+function imgboard_ipblock_flag_dir(): string {
+	global $config;
+	$root = ($config['root_file'] ?? false) ?: (getcwd() ?: '/var/www');
+	return rtrim($root, '/') . '/ipblock';
+}
+
+// Reconcile the flag-file directory with the exact IPs in the blocklist, so nginx can 403
+// blocked IPs on every page (static included). CIDR entries are skipped here - nginx can't
+// range-match a flag file - and stay enforced in PHP by imgboard_enforce_ip_block().
+function imgboard_ipblock_sync_flags(): void {
+	$dir = imgboard_ipblock_flag_dir();
+	if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) return;
+	$want = [];
+	foreach (imgboard_ip_blocklist() as $e) {
+		if (strpos($e, '/') === false && @inet_pton($e) !== false) $want[$e] = true;
+	}
+	foreach (glob($dir . '/*') ?: [] as $f) {
+		if (!isset($want[basename($f)])) @unlink($f);
+	}
+	foreach (array_keys($want) as $ip) {
+		$p = $dir . '/' . $ip;
+		if (!file_exists($p)) @touch($p);
+	}
+}
+
 // Called from inc/instance-config.php on every request. Blocked IPs get a 403 and
-// stop here; the mod panel and CLI are exempt so admins keep access.
+// stop here; the mod panel and CLI are exempt so admins keep access. nginx already
+// 403s blocked exact IPs at the edge; this also covers CIDR ranges and dynamic pages.
 function imgboard_enforce_ip_block(): void {
 	if (PHP_SAPI === 'cli' || empty($_SERVER['REMOTE_ADDR'])) return;
 	if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'mod.php') return;
@@ -2388,6 +2453,7 @@ function mod_ip_block(Context $ctx) {
 			if ($line !== '') $lines[] = mb_substr($line, 0, 64);
 		}
 		imgboard_setting_set('ip_blocklist', implode("\n", array_slice($lines, 0, 5000)));
+		imgboard_ipblock_sync_flags();
 		modLog('Edited the IP blocklist (' . count($lines) . ' entr' . (count($lines) === 1 ? 'y' : 'ies') . ')');
 		header('Location: ?/' . imgboard_mod_ext('ip-block'), true, $config['redirect_http']);
 		return;

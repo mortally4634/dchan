@@ -7,8 +7,9 @@
 		Currently blocking {{ count }} entr{{ count == 1 ? 'y' : 'ies' }}.
 	</p>
 	<p class="unimportant">
-		Note: this stops posting and every dynamic page. Cached board pages served straight from
-		nginx are not covered by this PHP-level block.
+		Exact IPs are blocked on <strong>every page</strong> (static board HTML included) at the
+		nginx edge; CIDR ranges are enforced on posting and all dynamic pages. The mod panel stays
+		reachable either way, so you can't lock yourself out.
 	</p>
 
 	<form method="post" action="?/ip-block">
