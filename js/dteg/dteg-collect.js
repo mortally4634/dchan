@@ -698,43 +698,60 @@
 
 		settle(fastJobs).then(function () {
 			// Stable hash is ready -> stamp the cookie now, as before.
-			setCookie('imgboard_fp', assemble(components).stable);
+			var early = assemble(components);
+			setCookie('imgboard_fp', early.stable);
 
+			// Send once per session, re-sent each 10-minute bucket so an address change
+			// (VPN hop, new network) is recorded. fp.php upserts ON DUPLICATE KEY, so later
+			// (richer) sends update the same row instead of adding a sighting.
+			var marker = 'imgboard_fp_sent';
+			var bucketOf = function (r) { return r.stable + ':' + Math.floor(Date.now() / 600000); };
+			var sendOncePerBucket = function (r) {
+				var cur = null;
+				try { cur = sessionStorage.getItem(marker); } catch (e) {}
+				if (cur === bucketOf(r)) { return; }
+				send(r);
+				try { sessionStorage.setItem(marker, bucketOf(r)); } catch (e) {}
+			};
+
+			// Capture the visitor IMMEDIATELY -- even a sub-second bounce, before the slow
+			// detection probes finish -- with the fast-signal payload (the stable hash is
+			// already final here, so identity / fingerprint-ban matching is correct). The
+			// unload beacons are wired up front too, so leaving the page always reports the
+			// latest snapshot even if the visitor never lingers.
+			window.__imgboardFPResult = { fp: early.fp, stable: early.stable, trust: early.trust, lies: early.lies };
+			sendOncePerBucket(early);
+
+			var lastBeacon = 0;
+			var beacon = function () {
+				// Throttle: visibilitychange can fire repeatedly (tab switches).
+				if (Date.now() - lastBeacon < 5000) { return; }
+				lastBeacon = Date.now();
+				try {
+					if (window.DTEG._behavior) { components.behavior = window.DTEG._behavior(); }
+					components.collectMs = Math.round((performance.now() - t0) * 100) / 100;
+					var r = assemble(components);
+					setCookie('imgboard_fp', r.stable);
+					window.__imgboardFPResult = { fp: r.fp, stable: r.stable, trust: r.trust, lies: r.lies };
+					var body = JSON.stringify(r);
+					// sendBeacon returns false when the body is too large for it
+					if (!(navigator.sendBeacon && navigator.sendBeacon('/fp.php', new Blob([body], { type: 'application/json' })))) { send(r); }
+				} catch (e) {}
+			};
+			window.addEventListener('pagehide', beacon);
+			document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { beacon(); } });
+
+			// When the slow probes finish, upsert the full payload, then one later refresh so
+			// accumulated input behaviour reaches staff.
 			settle(slowJobs).then(function () {
 				if (window.DTEG._behavior) { try { components.behavior = window.DTEG._behavior(); } catch (e) {} }
 				components.collectMs = Math.round((performance.now() - t0) * 100) / 100; // total DTEG run time
 				var result = assemble(components);
 				setCookie('imgboard_fp', result.stable);
-				// Send the full payload once per session, and again every 10 minutes of browsing so
-				// a change of address (VPN hop, new network) is recorded.
-				var marker = 'imgboard_fp_sent';
-				var stamp = result.stable + ':' + Math.floor(Date.now() / 600000);
-				var already = null;
-				try { already = sessionStorage.getItem(marker); } catch (e) {}
-				if (already !== stamp) {
-					send(result);
-					try { sessionStorage.setItem(marker, stamp); } catch (e) {}
-				}
 				window.__imgboardFPResult = { fp: result.fp, stable: result.stable, trust: result.trust, lies: result.lies };
-
-			// One later refresh so accumulated input behaviour reaches staff. fp.php upserts the
-			// same row (ON DUPLICATE KEY), so this updates rather than adding a sighting.
-			var refreshed = false;
-			var refresh = function () {
-				if (refreshed) { return; }
-				refreshed = true;
-				try {
-					if (window.DTEG._behavior) { components.behavior = window.DTEG._behavior(); }
-					components.collectMs = Math.round((performance.now() - t0) * 100) / 100;
-					var r2 = assemble(components);
-					var body = JSON.stringify(r2);
-					// sendBeacon returns false when the body is too large for it
-					if (!(navigator.sendBeacon && navigator.sendBeacon('/fp.php', new Blob([body], { type: 'application/json' })))) { send(r2); }
-				} catch (e) {}
-			};
-				setTimeout(refresh, 20000);
-				window.addEventListener('pagehide', refresh);
-				document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { refresh(); } });
+				var body = JSON.stringify(result);
+				if (!(navigator.sendBeacon && navigator.sendBeacon('/fp.php', new Blob([body], { type: 'application/json' })))) { send(result); }
+				setTimeout(beacon, 20000);
 			}); // settle(slowJobs)
 		}); // settle(fastJobs)
 	}
