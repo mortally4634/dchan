@@ -1,7 +1,7 @@
 /*
- * DTEG  --  Device Tracking & Entropy Gathering  (js/dteg/)
- * --------------------------------------------------------
- * dteg-collect.js is the core of DTEG: it defines the shared window.DTEG
+ * Detegrity  --  DTEG: Device Tracking & Entropy Gathering  (js/dteg/)
+ * -------------------------------------------------------------------
+ * dteg-collect.js is the core of Detegrity: it defines the shared window.DTEG
  * namespace (helpers + a collector registry), gathers the passive
  * device/browser signals (canvas, WebGL, audio, fonts, screen, hardware,
  * timezone, maths/engine quirks, CSS/media, a best-effort incognito check,
@@ -101,6 +101,8 @@
 		// setBehavior(fn): fn returns the current behaviour snapshot at send time.
 		setBehavior: function (fn) { window.DTEG._behavior = fn; }
 	};
+	// Detegrity is the product name; window.DTEG stays the programmatic handle.
+	window.Detegrity = window.DTEG;
 
 	/* ---- individual signal groups ---------------------------------- */
 

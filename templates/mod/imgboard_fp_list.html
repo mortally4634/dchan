@@ -5,11 +5,11 @@
 
 	<form method="post" action="?/fingerprints" style="margin:0 0 10px;">
 		<label>Fingerprinting label:
-			<input type="text" name="fp_label" value="{{ fp_label|default('DTEG')|e }}" maxlength="40" style="width:150px;">
+			<input type="text" name="fp_label" value="{{ fp_label|default('Detegrity')|e }}" maxlength="40" style="width:150px;">
 		</label>
 		<input type="hidden" name="token" value="{{ token|e }}">
 		<button type="submit">Save</button>
-		<span class="unimportant">Shown on the fingerprint viewer, the .txt reports and the zip. Default: DTEG.</span>
+		<span class="unimportant">Shown on the fingerprint viewer, the .txt reports and the zip. Default: Detegrity.</span>
 	</form>
 
 	<p>

@@ -140,7 +140,7 @@
 
 	{% if groups %}
 	<details>
-		<summary>{{ fp_label|default('DTEG')|e }} signal breakdown (latest visit)</summary>
+		<summary>{{ fp_label|default('Detegrity')|e }} signal breakdown (latest visit)</summary>
 		{% for g in groups %}
 			<h3>{{ g.name|e }} <span class="unimportant">{{ g.code|e }}</span></h3>
 			<table class="modlog">

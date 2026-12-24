@@ -87,14 +87,16 @@
 	$config['mod']['themes']      = 40; // themes write files with chosen names
 	$config['mod']['rawhtml']     = 40; // unfiltered HTML in posts and pages
 
-	// DTEG (Device Tracking & Entropy Gathering): client browser fingerprinting.
-	// Runs on every board/thread/index page, stamps a stable hash on posts
-	// (imgboard_fp cookie) and ships the full un-hashed signal breakdown to fp.php
-	// for the mod panel. Load order matters: dteg-collect.js defines window.DTEG
-	// and runs the collection; dteg-detect.js and dteg-behavior.js register extra
-	// collectors onto it. Appended here so it survives the per-board config reload.
+	// Detegrity (DTEG - Device Tracking & Entropy Gathering): client browser
+	// fingerprinting. Runs on every board/thread/index page, stamps a stable hash
+	// on posts (imgboard_fp cookie) and ships the full un-hashed signal breakdown to
+	// fp.php for the mod panel. Load order matters: dteg-collect.js defines window.DTEG
+	// and runs the collection; the other modules register extra collectors onto it
+	// (they must load after collect, before it runs on DOMContentLoaded). Appended
+	// here so it survives the per-board config reload.
 	$config['additional_javascript'][] = 'js/dteg/dteg-collect.js';
 	$config['additional_javascript'][] = 'js/dteg/dteg-detect.js';
+	$config['additional_javascript'][] = 'js/dteg/dteg-extra.js';
 	$config['additional_javascript'][] = 'js/dteg/dteg-behavior.js';
 
 	// Persistent "you are previewing as <role>" banner + exit link, shown on any
@@ -246,7 +248,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '1.8.9';
+	$config['imgboard_dchan_version']     = '1.9.0';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

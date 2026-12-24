@@ -3648,6 +3648,15 @@ function imgboard_fp_group_label(string $name): string {
 		'storage' => 'Storage estimate', 'discord' => 'Discord (local RPC)',
 		'media' => 'Media codec support', 'navigatorAll' => 'Navigator (every value)', 'screenAll' => 'Screen (every value)',
 		'permissionStates' => 'Permission states', 'webglParams' => 'WebGL parameters',
+		// Detegrity extra signal groups (dteg-extra.js)
+		'cssEnv' => 'CSS environment (gamut / prefs)', 'mediaCaps' => 'Media Capabilities (decode)',
+		'intlDeep' => 'Intl deep (formatters)', 'clock' => 'Clock resolution & jitter',
+		'jsEngine' => 'JS engine quirks', 'storageApis' => 'Storage APIs present',
+		'inputEnv' => 'Pointer / input environment', 'textMetrics' => 'Text metrics',
+		'emojiRender' => 'Emoji / glyph rendering', 'cssHoudini' => 'Houdini / modern CSS',
+		'layoutMetrics' => 'Scrollbar / layout metrics', 'dateDeep' => 'Date / timezone transitions',
+		'webglPrecision' => 'WebGL shader precision', 'permsMatrix' => 'Permissions matrix',
+		'speechDetail' => 'Speech voices (detail)',
 	];
 	return $map[$name] ?? $name;
 }
