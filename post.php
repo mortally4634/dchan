@@ -776,9 +776,25 @@ if (isset($_POST['delete'])) {
 			error($config['error']['bot']);
 
 		// Check the referrer
-		if ($config['referer_match'] !== false &&
-			(!isset($_SERVER['HTTP_REFERER']) || !preg_match($config['referer_match'], rawurldecode($_SERVER['HTTP_REFERER']))))
-			error($config['error']['referer']);
+		if ($config['referer_match'] !== false) {
+			$referer = $_SERVER['HTTP_REFERER'] ?? '';
+			$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+
+			$refererMatches = false;
+
+			if ($referer !== '') {
+				$refererMatches = preg_match(
+					$config['referer_match'], rawurldecode($referer)) === 1;
+			}
+
+			// Keep this fixed to your canonical site origin.
+			$trustedOrigin = $config['site_url'];
+			$originMatches = $origin !== '' && hash_equals($trustedOrigin, $origin);
+
+			if (!$refererMatches && !$originMatches) {
+				error($config['error']['referer']);
+			}
+		}
 
 		checkDNSBL();
 
