@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1797907182;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798079464;
 
 // The capcode a role posts with from the Capcode box, or null if it gets no box.
 function imgboard_role_capcode(int $type): ?string {
@@ -38,11 +38,11 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 	if ($type <= 30) {
 		$anon = $type < 20
 			? [ 'Your role has no capcode. Never say or hint on public boards that you are staff unless a Manager or Root tells you to.' ]
-			: [ 'Post as an ordinary user: leave the Capcode box unticked unless a Manager or Root tells you to.',
-				"When told to, tick Capcode under Flags in the post form (in the mod panel). It posts ## $role." ];
+			: [ 'Post as an ordinary user: leave your capcode off unless a Manager or Root tells you to.',
+				"When told to, put \"## $role\" at the end of the Name field (\"## $role\" on its own, or \"name ## $role\"). It posts ## $role." ];
 		$title = 'Stay anonymous';
 	} else {
-		$anon = [ "Tick Capcode under Flags in the post form (in the mod panel) to post ## $role.",
+		$anon = [ "Put \"## $role\" at the end of the Name field (\"## $role\" on its own, or \"name ## $role\") to post ## $role.",
 			'Keep it for official statements and post without it otherwise.' ];
 		$title = 'Your capcode';
 	}

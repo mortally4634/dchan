@@ -615,11 +615,12 @@
 
 	// With the following, you can disable certain superfluous fields or enable "forced anonymous".
 
-	// All posts are named $config['anonymous']. When false, the post form offers a Tripcode box.
-	// Imgboard: boards have no name field by default (forced-anon). A board
-	// can offer the Tripcode box per-board via ?/boards, which is
-	// applied in inc/instance-config.php -> imgboard_apply_board_overrides().
-	$config['field_disable_name'] = true;
+	// When false, the post form shows a Name field. It carries the name plus, vichan-native,
+	// the tripcode ("name#pass", "name##pass") and, for staff, the capcode ("name ## Role").
+	// When true, all posts are named $config['anonymous'] (forced-anon) and the nameroll
+	// assigns random names. Boards override this per-board via ?/boards
+	// (imgboard_apply_board_overrides() in inc/mod/pending.php).
+	$config['field_disable_name'] = false;
 	// When true, there will be no email field.
 	$config['field_disable_email'] = false;
 	// When true, there will be no subject field.

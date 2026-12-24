@@ -370,7 +370,7 @@ elseif (isset($_GET['Newsgroups'])) {
 
 // A field sent as an array (body[]=x) would reach string functions and crash the request.
 if (!$dropped_post) {
-	foreach (['board', 'thread', 'body', 'subject', 'email', 'password', 'post', 'reason', 'appeal', 'embed',
+	foreach (['board', 'thread', 'body', 'subject', 'name', 'email', 'password', 'post', 'reason', 'appeal', 'embed',
 			'file_url', 'captcha_text', 'captcha_cookie', 'user_flag', 'tag', 'simple_spam', 'ban_id'] as $field) {
 		if (isset($_POST[$field]) && !is_string($_POST[$field])) {
 			error($config['error']['bot']);
@@ -843,7 +843,7 @@ if (isset($_POST['delete'])) {
 		$thread_opts = explode(',', extract_modifiers((string)$thread['body_nomarkup'])['thread opts'] ?? '');
 	} elseif ($post['op']) {
 		foreach ($config['thread_opts'] as $opt) {
-			if (!empty($_POST['thread_opt_' . $opt]) || ($opt === 'trips' && empty($_POST['mod']) && !empty($_POST['use_tripcode'])))
+			if (!empty($_POST['thread_opt_' . $opt]))
 				$thread_opts[] = $opt;
 		}
 	}
@@ -913,7 +913,7 @@ if (isset($_POST['delete'])) {
 	$post['body'] = $_POST['body'];
 	$post['password'] = hashPassword($_POST['password']);
 	$post['unhashed_password'] = $_POST['password'];
-	$post['unhashed_tripcode'] = (!empty($_POST['use_tripcode']) && is_string($_POST['tripcode'] ?? null)) ? mb_substr($_POST['tripcode'], 0, 64) : '';
+	$post['unhashed_tripcode'] = '';
 	$post['has_file'] = (!isset($post['embed']) && (($post['op'] && !isset($post['no_longer_require_an_image_for_op']) && $config['force_image_op']) || count($_FILES) > 0));
 
 	if (!$dropped_post) {
@@ -974,29 +974,50 @@ if (isset($_POST['delete'])) {
 
 
 	$post['capcode'] = false;
-
-	if ($mod && !empty($_POST['capcode']) && hasPermission($config['mod']['capcode_box'], $board['uri'])
-			&& ($role_cap = imgboard_role_capcode((int)$mod['type'])) !== null) {
-		$post['capcode'] = $role_cap;
-	}
-
 	$trip = '';
-	$may_trip = ((!$config['field_disable_name'] || in_array('trips', $thread_opts)) && ($mod || !$config['disable_tripcodes']))
-		|| ($mod && hasPermission($config['mod']['tripcode_box'], $board['uri']));
-	if ($may_trip && !empty($_POST['use_tripcode']) && is_string($_POST['tripcode'] ?? null) && $_POST['tripcode'] !== '') {
-		// Admin+ custom capcode: "## " then the capcode text. The space after ## is what tells it
-		// apart from a "##secure" tripcode. Escaped and length-capped since it renders to everyone.
-		if ($mod && (int)$mod['type'] >= IMGBOARD_ROLE_RANKS['Admin'] && preg_match('/^##\s+(.+)$/u', $_POST['tripcode'], $m)) {
-			$cc = mb_substr(trim($m[1]), 0, 30);
+
+	// The Name field carries the name, the tripcode and (for staff) the capcode in one box,
+	// vichan-native: "name#pass" is a tripcode, "name##pass" a secure tripcode, and
+	// "name ## Capcode" a staff capcode (the space after ## tells it apart from a secure
+	// trip). Stored raw; the Post class escapes name/subject with utf8tohtml at display.
+	$name_allowed = !$config['field_disable_name']
+		|| ($mod && hasPermission($config['mod']['bypass_field_disable'], $board['uri']));
+	$raw_name = ($name_allowed && is_string($_POST['name'] ?? null)) ? trim($_POST['name']) : '';
+
+	// Staff capcode: "## <text>" at the end of the name. Admin+ may set any text; lower
+	// ranks that get a capcode box post with their own role capcode. The text is escaped
+	// and length-capped since it renders to everyone.
+	if ($mod && $raw_name !== '' && hasPermission($config['mod']['capcode_box'], $board['uri'])
+			&& preg_match('/^(.*?)\s*##\s+(.+)$/u', $raw_name, $m)) {
+		if ((int)$mod['type'] >= IMGBOARD_ROLE_RANKS['Admin']) {
+			$cc = mb_substr(trim($m[2]), 0, 30);
 			if ($cc !== '')
 				$post['capcode'] = mb_substr(htmlspecialchars($cc, ENT_QUOTES, 'UTF-8'), 0, 50);
+		} elseif (($role_cap = imgboard_role_capcode((int)$mod['type'])) !== null) {
+			$post['capcode'] = $role_cap;
+		}
+		if ($post['capcode'] !== false)
+			$raw_name = $m[1];
+	}
+
+	// Tripcode from what is left of the name. Non-staff tripcodes need the name field (or the
+	// thread's "trips" option) and the board not to have tripcodes disabled.
+	$may_trip = ((!$config['field_disable_name'] || in_array('trips', $thread_opts)) && ($mod || !$config['disable_tripcodes']))
+		|| ($mod && hasPermission($config['mod']['tripcode_box'], $board['uri']));
+	if ($raw_name !== '' && preg_match('/^([^#]*)(##?)([^#].*)$/u', $raw_name, $tm)) {
+		if ($may_trip) {
+			$post['unhashed_tripcode'] = mb_substr($tm[2] . $tm[3], 0, 64);
+			$res = generate_tripcode($raw_name);
+			$raw_name = (string)($res[0] ?? '');
+			$trip = $res[1] ?? '';
 		} else {
-			// "#secret" gives the !trip, "##secret" gives the secure !!trip
-			if (!preg_match('/^##?[^#]/', $_POST['tripcode']))
-				error('The tripcode must start with # (normal) or ## (secure) followed by the password.');
-			$trip = generate_tripcode($_POST['tripcode'])[1] ?? '';
+			// Tripcodes not allowed here: drop the "#..." rather than post it as a name.
+			$raw_name = $tm[1];
 		}
 	}
+
+	if ($name_allowed && $raw_name !== '')
+		$post['name'] = $raw_name;
 
 	// example.com nameroll: on boards with no name field, a non-staff post gets a random name
 	// from the list (?/nameroll) unless it contains a ">" anywhere.
