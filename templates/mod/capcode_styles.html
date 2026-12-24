@@ -1,8 +1,13 @@
 <div class="capcode-styles">
 	<p>
-		Style each capcode (a colour like <code>color:crimson</code> or any pattern), and control who
-		may post it. The colour also tints the poster's name. Members is a comma-separated list of
-		usernames; leave it blank to allow anyone who meets the role.
+		Style each capcode (a colour like <code>color:crimson</code>, any CSS pattern, or an effect
+		keyword), and control who may post it. The colour/effect also carries to the poster's name.
+		Members is a comma-separated list of usernames; leave it blank to allow anyone who meets the role.
+	</p>
+	<p class="unimportant" style="margin-top:0;">
+		<strong>Effect keywords</strong> &mdash; use one on its own or as <code>color:&lt;name&gt;</code>:
+		{% for e in effects %}<code>{{ e }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
+		E.g. <code>color:rainbow</code> or just <code>rainbow</code>.
 	</p>
 
 	<form method="post" action="?/capcode-styles">
@@ -10,12 +15,12 @@
 
 		<h3>Role capcodes</h3>
 		<table class="modlog" style="width:100%;">
-			<tr><th>Capcode</th><th>Preview</th><th>CSS style</th><th>Member lock</th></tr>
+			<tr><th>Capcode</th><th>Preview</th><th>CSS / effect</th><th>Member lock</th></tr>
 			{% for c in caps %}
 			<tr>
 				<td class="minimal">{{ c.name }}</td>
-				<td><span class="name" {% if c.style %}style="{{ c.style|e('html_attr') }}"{% endif %}>Anonymous</span><span class="capcode" {% if c.style %}style="{{ c.style|e('html_attr') }}"{% endif %}> ## {{ c.name }}</span></td>
-				<td><input type="text" name="style_{{ c.name }}" value="{{ c.style|e('html_attr') }}" size="36" maxlength="200" placeholder="color:..."></td>
+				<td><span class="name" {% if c.preview %}style="{{ c.preview|e('html_attr') }}"{% endif %}>Anonymous</span><span class="capcode" {% if c.preview %}style="{{ c.preview|e('html_attr') }}"{% endif %}> ## {{ c.name }}</span></td>
+				<td><input type="text" name="style_{{ c.name }}" value="{{ c.style|e('html_attr') }}" size="36" maxlength="200" placeholder="color:... or rainbow"></td>
 				<td><input type="text" name="members_{{ c.name }}" value="{{ c.members|e('html_attr') }}" size="24" maxlength="200" placeholder="usernames, blank = all"></td>
 			</tr>
 			{% endfor %}
@@ -26,34 +31,39 @@
 			Add your own named capcodes. A staffer uses one by ending their name with
 			<code>## Name</code>. <strong>Min role</strong> is the lowest role that may post it
 			(blank = Admin and above); <strong>members</strong> locks it to specific usernames
-			(blank = anyone who meets the role). Clear the name to remove a row.
+			(blank = anyone who meets the role). Use the <strong>&times;</strong> button (or clear the
+			name) to delete a capcode.
 		</p>
 		<table class="modlog" style="width:100%;">
-			<thead><tr><th>Name</th><th>CSS style</th><th>Min role</th><th>Members</th></tr></thead>
+			<thead><tr><th>Name</th><th>CSS / effect</th><th>Min role</th><th>Members</th><th>Preview</th><th></th></tr></thead>
 			<tbody id="customcaps-body">
 			{% for c in customs %}
 				<tr>
-					<td><input type="text" name="custom_name[]" value="{{ c.name|e('html_attr') }}" size="14" maxlength="30"></td>
-					<td><input type="text" name="custom_style[]" value="{{ c.style|e('html_attr') }}" size="28" maxlength="200" placeholder="color:gold"></td>
+					<td><input type="text" name="custom_name[]" value="{{ c.name|e('html_attr') }}" size="12" maxlength="30"></td>
+					<td><input type="text" name="custom_style[]" value="{{ c.style|e('html_attr') }}" size="24" maxlength="200" placeholder="color:gold or rainbow"></td>
 					<td>
 						<select name="custom_minrole[]">
 							<option value="">Admin (default)</option>
 							{% for r in roles %}<option value="{{ r }}"{% if c.minrole == r %} selected{% endif %}>{{ r }}</option>{% endfor %}
 						</select>
 					</td>
-					<td><input type="text" name="custom_members[]" value="{{ c.members|e('html_attr') }}" size="20" maxlength="200" placeholder="usernames (optional)"></td>
+					<td><input type="text" name="custom_members[]" value="{{ c.members|e('html_attr') }}" size="16" maxlength="200" placeholder="usernames (optional)"></td>
+					<td><span class="name" {% if c.preview %}style="{{ c.preview|e('html_attr') }}"{% endif %}>Anon</span><span class="capcode" {% if c.preview %}style="{{ c.preview|e('html_attr') }}"{% endif %}> ## {{ c.name|e }}</span></td>
+					<td><button type="button" class="capcode-del" onclick="this.closest('tr').remove()" title="Delete this capcode">&times;</button></td>
 				</tr>
 			{% endfor %}
 				<tr>
-					<td><input type="text" name="custom_name[]" value="" size="14" maxlength="30"></td>
-					<td><input type="text" name="custom_style[]" value="" size="28" maxlength="200" placeholder="color:gold"></td>
+					<td><input type="text" name="custom_name[]" value="" size="12" maxlength="30"></td>
+					<td><input type="text" name="custom_style[]" value="" size="24" maxlength="200" placeholder="color:gold or rainbow"></td>
 					<td>
 						<select name="custom_minrole[]">
 							<option value="">Admin (default)</option>
 							{% for r in roles %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
 						</select>
 					</td>
-					<td><input type="text" name="custom_members[]" value="" size="20" maxlength="200" placeholder="usernames (optional)"></td>
+					<td><input type="text" name="custom_members[]" value="" size="16" maxlength="200" placeholder="usernames (optional)"></td>
+					<td></td>
+					<td><button type="button" class="capcode-del" onclick="this.closest('tr').remove()" title="Remove this row">&times;</button></td>
 				</tr>
 			</tbody>
 		</table>
@@ -64,15 +74,17 @@
 
 	<template id="caprow-tmpl">
 		<tr>
-			<td><input type="text" name="custom_name[]" value="" size="14" maxlength="30"></td>
-			<td><input type="text" name="custom_style[]" value="" size="28" maxlength="200" placeholder="color:gold"></td>
+			<td><input type="text" name="custom_name[]" value="" size="12" maxlength="30"></td>
+			<td><input type="text" name="custom_style[]" value="" size="24" maxlength="200" placeholder="color:gold or rainbow"></td>
 			<td>
 				<select name="custom_minrole[]">
 					<option value="">Admin (default)</option>
 					{% for r in roles %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
 				</select>
 			</td>
-			<td><input type="text" name="custom_members[]" value="" size="20" maxlength="200" placeholder="usernames (optional)"></td>
+			<td><input type="text" name="custom_members[]" value="" size="16" maxlength="200" placeholder="usernames (optional)"></td>
+			<td></td>
+			<td><button type="button" class="capcode-del" onclick="this.closest('tr').remove()" title="Remove this row">&times;</button></td>
 		</tr>
 	</template>
 	<script>

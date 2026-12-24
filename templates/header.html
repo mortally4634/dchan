@@ -7,6 +7,11 @@
 {# #stylesheet is emitted once by theme_preload.html (above). #}
 {% if config.font_awesome %}<link rel="stylesheet" href="{{ config.root }}{{ config.font_awesome_css }}?v={{ config.resource_version }}">{% endif %}
 {% if config.country_flags_condensed %}<link rel="stylesheet" href="{{ config.root }}{{ config.country_flags_condensed_css }}?v={{ config.resource_version }}">{% endif %}
+<style type="text/css">{% verbatim %}
+	/* Capcode effect animations (e.g. color:rainbow), set on ?/capcode-styles. Theme-independent. */
+	@keyframes imgboard-rainbow { to { background-position: 200% center; } }
+	@keyframes imgboard-capglow { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+{% endverbatim %}</style>
 <script type="text/javascript">
 	var configRoot="{{ config.root }}";
 	var inMod = {% if mod %} true {% else %} false {% endif %};
