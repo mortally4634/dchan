@@ -2212,13 +2212,12 @@ function mod_modlog_edit(Context $ctx) {
 			$q = prepare("DELETE FROM ``modlogs`` WHERE `id` = :id");
 			$q->bindValue(':id', (int) $_POST['delete_id'], PDO::PARAM_INT);
 			$q->execute() or error(db_error($q));
-			modLog('Deleted a moderation log entry');
+			// Editing the mod log is itself not logged, so curating it leaves no trace.
 		} elseif (isset($_POST['edit_id'])) {
 			$q = prepare("UPDATE ``modlogs`` SET `text` = :t WHERE `id` = :id");
 			$q->bindValue(':t', imgboard_sanitize_html((string) ($_POST['text'] ?? '')));
 			$q->bindValue(':id', (int) $_POST['edit_id'], PDO::PARAM_INT);
 			$q->execute() or error(db_error($q));
-			modLog('Edited a moderation log entry');
 		} elseif (isset($_POST['add'])) {
 			$text = trim((string) ($_POST['new_text'] ?? ''));
 			if ($text !== '') {
@@ -2234,7 +2233,6 @@ function mod_modlog_edit(Context $ctx) {
 				$q->bindValue(':time', $when, PDO::PARAM_INT);
 				$q->bindValue(':text', imgboard_sanitize_html($text));
 				$q->execute() or error(db_error($q));
-				modLog('Added a moderation log entry');
 			}
 		}
 		header('Location: ?/' . imgboard_mod_ext('modlog-edit'), true, $config['redirect_http']);

@@ -1864,7 +1864,7 @@ function mod_edit_post(Context $ctx, $board, $edit_raw_html, $postID) {
 	if (!$post = $query->fetch(PDO::FETCH_ASSOC))
 		error($config['error']['404']);
 
-	if (isset($_POST['email'], $_POST['subject'], $_POST['body'])) {
+	if (isset($_POST['email'], $_POST['subject'], $_POST['name'], $_POST['body'])) {
 		// Remove any modifiers they may have put in
 		// Escaping afterwards stops nested tags from re-forming a modifier once the inner one is removed.
 		$_POST['body'] = escape_markup_modifiers((string)remove_modifiers($_POST['body']));
@@ -1875,13 +1875,17 @@ function mod_edit_post(Context $ctx, $board, $edit_raw_html, $postID) {
 			$_POST['body'] .= "<tinyboard $key>$value</tinyboard>";
 		}
 
+		// Name is the display name column (stored raw, escaped at display); cap to its width.
+		$edit_name = mb_substr((string)$_POST['name'], 0, 35);
+
 		if ($edit_raw_html)
-			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `email` = :email, `subject` = :subject, `body` = :body, `body_nomarkup` = :body_nomarkup WHERE `id` = :id', $board));
+			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `email` = :email, `subject` = :subject, `name` = :name, `body` = :body, `body_nomarkup` = :body_nomarkup WHERE `id` = :id', $board));
 		else
-			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `email` = :email, `subject` = :subject, `body_nomarkup` = :body WHERE `id` = :id', $board));
+			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `email` = :email, `subject` = :subject, `name` = :name, `body_nomarkup` = :body WHERE `id` = :id', $board));
 		$query->bindValue(':id', $postID);
 		$query->bindValue(':email', htmlspecialchars($_POST['email'], ENT_QUOTES, 'UTF-8', false));
 		$query->bindValue(':subject', $_POST['subject']);
+		$query->bindValue(':name', $edit_name);
 		$query->bindValue(':body', $_POST['body']);
 		if ($edit_raw_html) {
 			$body_nomarkup = $_POST['body'] . "\n<tinyboard raw html>1</tinyboard>";

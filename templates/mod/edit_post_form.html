@@ -12,6 +12,14 @@
 		</tr>
 		<tr>
 			<th>
+				{% trans %}Name{% endtrans %}
+			</th>
+			<td>
+				<input type="text" name="name" size="25" maxlength="35" autocomplete="off" value="{{ post.name|e }}">
+			</td>
+		</tr>
+		<tr>
+			<th>
 				{% trans %}Subject{% endtrans %}
 			</th>
 			<td>
