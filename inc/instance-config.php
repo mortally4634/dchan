@@ -244,7 +244,7 @@
 	// but that file doesn't exist until install.php runs, so the footer would show
 	// a blank vichan version before/without install. Pin the upstream vichan
 	// version here as a fallback; the footer prefers config.version when present.
-	$config['imgboard_vichan_version']    = '5.2.2';
+	$config['imgboard_vichan_version']    = '5.2.3';
 
 	$config['imgboard_dchan_version']     = '1.8.0';
 
