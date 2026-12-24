@@ -2314,15 +2314,9 @@ function imgboard_capcode_lookup(string $name): ?array {
 	return null;
 }
 
-// Whether $mod may post the given custom-capcode definition: rank must meet its min-role
-// (blank min-role = Admin+), and if a members list is set the username must be on it.
-function imgboard_capcode_allowed(array $cc, array $mod): bool {
-	$min = $cc['minrole'] ?? '';
-	$minRank = ($min !== '' && isset(IMGBOARD_ROLE_RANKS[$min]))
-		? IMGBOARD_ROLE_RANKS[$min] : IMGBOARD_ROLE_RANKS['Admin'];
-	if ((int) ($mod['type'] ?? 0) < $minRank) return false;
-
-	$members = trim($cc['members'] ?? '');
+// Whether a username is on a comma-separated members list (blank list = anyone).
+function imgboard_capcode_members_ok(string $members, array $mod): bool {
+	$members = trim($members);
 	if ($members === '') return true;
 	$uname = (string) ($mod['username'] ?? '');
 	foreach (array_filter(array_map('trim', explode(',', $members))) as $m) {
@@ -2331,59 +2325,88 @@ function imgboard_capcode_allowed(array $cc, array $mod): bool {
 	return false;
 }
 
+// Member lock for a built-in role capcode (Mod/Admin/Manager/Root), set on ?/capcode-styles.
+function imgboard_capcode_builtin_members(string $name): string {
+	try {
+		return imgboard_setting_get('capcode_members_' . $name, '');
+	} catch (\Throwable $e) {
+		return '';
+	}
+}
+
+// Resolve a requested capcode name to ['minrank'=>int, 'members'=>string], or null if it is
+// not a defined capcode. Covers admin-defined custom capcodes and the four built-in role
+// capcodes; the restriction is then checked against the poster in post.php.
+function imgboard_capcode_resolve(string $name): ?array {
+	// A custom capcode (admins may deliberately shadow a built-in name).
+	if (($cc = imgboard_capcode_lookup($name)) !== null) {
+		$min = $cc['minrole'] ?? '';
+		$minrank = ($min !== '' && isset(IMGBOARD_ROLE_RANKS[$min]))
+			? IMGBOARD_ROLE_RANKS[$min] : IMGBOARD_ROLE_RANKS['Admin'];
+		return ['minrank' => $minrank, 'members' => $cc['members'] ?? ''];
+	}
+	// A built-in role capcode: min rank is the role's own rank, plus any member lock.
+	$rank = array_search($name, IMGBOARD_ROLE_CAPCODES, true);
+	if ($rank !== false) {
+		return ['minrank' => (int) $rank, 'members' => imgboard_capcode_builtin_members($name)];
+	}
+	return null;
+}
+
 function mod_capcode_styles(Context $ctx) {
 	global $mod, $config;
 	if (!hasPermission($config['mod']['edit_capcodes']))
 		error($config['error']['noaccess']);
 
-	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-		foreach (IMGBOARD_STYLEABLE_CAPCODES as $name) {
-			$raw = (string) ($_POST['style_' . $name] ?? '');
-			// Keep the value inside the style="" attribute: drop quotes/brackets/backslashes,
-			// which is enough to stop it breaking out of the attribute. Cap the length.
-			$style = mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', $raw)), 0, 200);
-			imgboard_setting_set('capcode_style_' . $name, $style);
+	// Clean a CSS value so it stays inside a style="" attribute; drop the attribute-breakers.
+	$clean_css = fn($v) => mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', (string) $v)), 0, 200);
+	// Clean a members list (comma-separated usernames).
+	$clean_members = fn($v) => mb_substr(trim(preg_replace('/[<>"\'|\\\\]+/', '', (string) $v)), 0, 200);
+	// Normalise a role name to a known role, else '' (= Admin+ default for custom capcodes).
+	$norm_role = function ($v) {
+		foreach (array_keys(IMGBOARD_ROLE_RANKS) as $r) {
+			if (strcasecmp($r, (string) $v) === 0) return $r;
 		}
-		// Custom capcodes: one "Name | css | min-role | members" per line. The name must survive
-		// htmlspecialchars unchanged so a posted "## Name" matches this config key - strip &<>"'
-		// and | from it. min-role is validated against the known roles (blank = Admin+); members
-		// is a comma list of usernames.
+		return '';
+	};
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		// Built-in role capcodes: style + optional member lock.
+		foreach (IMGBOARD_STYLEABLE_CAPCODES as $name) {
+			imgboard_setting_set('capcode_style_' . $name, $clean_css($_POST['style_' . $name] ?? ''));
+			imgboard_setting_set('capcode_members_' . $name, $clean_members($_POST['members_' . $name] ?? ''));
+		}
+		// Custom capcodes come as parallel rows; keep any with a non-empty name. The name must
+		// survive htmlspecialchars unchanged so a posted "## Name" matches the config key.
+		$names = (array) ($_POST['custom_name'] ?? []);
+		$styles = (array) ($_POST['custom_style'] ?? []);
+		$roles = (array) ($_POST['custom_minrole'] ?? []);
+		$members = (array) ($_POST['custom_members'] ?? []);
 		$lines = [];
-		foreach (preg_split('/[\r\n]+/', (string) ($_POST['custom'] ?? '')) as $line) {
-			$line = trim($line);
-			if ($line === '') continue;
-			$parts = explode('|', $line);
-			$nm = mb_substr(trim(preg_replace('/[<>"&\'|\\\\]+/', '', $parts[0])), 0, 30);
+		foreach ($names as $i => $rawName) {
+			$nm = mb_substr(trim(preg_replace('/[<>"&\'|\\\\]+/', '', (string) $rawName)), 0, 30);
 			if ($nm === '') continue;
-			$st = isset($parts[1]) ? mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', $parts[1])), 0, 200) : '';
-			// Normalise the role name to a known capitalised role, else blank (= Admin+).
-			$role = isset($parts[2]) ? trim($parts[2]) : '';
-			$roleNorm = '';
-			foreach (array_keys(IMGBOARD_ROLE_RANKS) as $r) {
-				if (strcasecmp($r, $role) === 0) { $roleNorm = $r; break; }
-			}
-			$mem = isset($parts[3]) ? mb_substr(trim(preg_replace('/[<>"\'|\\\\]+/', '', $parts[3])), 0, 200) : '';
-			$lines[] = $nm . ' | ' . $st . ' | ' . $roleNorm . ' | ' . $mem;
+			$lines[] = $nm . ' | ' . $clean_css($styles[$i] ?? '') . ' | '
+				. $norm_role($roles[$i] ?? '') . ' | ' . $clean_members($members[$i] ?? '');
 		}
 		imgboard_setting_set('capcode_custom', implode("\n", array_slice($lines, 0, 100)));
 		header('Location: ?/' . imgboard_mod_ext('capcode-styles'), true, $config['redirect_http']);
 		return;
 	}
 
-	// Show the current effective style for each capcode (the stored override, which
-	// imgboard_apply_capcode_styles() has already folded into custom_capcode, else the default).
+	// Current style + member lock for each built-in capcode.
 	$caps = [];
 	foreach (IMGBOARD_STYLEABLE_CAPCODES as $name) {
 		$style = '';
 		$def = $config['custom_capcode'][$name] ?? '';
 		if (is_string($def) && preg_match('/style="([^"]*)"/', $def, $m))
 			$style = $m[1];
-		$caps[] = ['name' => $name, 'style' => $style];
+		$caps[] = ['name' => $name, 'style' => $style, 'members' => imgboard_capcode_builtin_members($name)];
 	}
 	echo mod_page('Capcode styles', 'mod/capcode_styles.html', [
 		'caps'    => $caps,
 		'customs' => imgboard_capcode_custom_list(),
-		'custom'  => imgboard_setting_get('capcode_custom', ''),
+		'roles'   => array_keys(IMGBOARD_ROLE_RANKS),
 		'token'   => make_secure_link_token('capcode-styles'),
 	], $mod);
 }

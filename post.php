@@ -1008,9 +1008,11 @@ if (isset($_POST['delete'])) {
 			&& preg_match('/^(.*?)\s*##\s+(.+)$/u', $raw_name, $m)) {
 		$want = mb_substr(trim($m[2]), 0, 30);
 		$type = (int)$mod['type'];
-		$def = ($want !== '' && function_exists('imgboard_capcode_lookup')) ? imgboard_capcode_lookup($want) : null;
+		$def = ($want !== '' && function_exists('imgboard_capcode_resolve')) ? imgboard_capcode_resolve($want) : null;
 		if ($def !== null) {
-			if (!imgboard_capcode_allowed($def, $mod))
+			// A defined capcode (built-in role or custom): enforce its min rank + member lock
+			// on everyone, so it can't be used by typing it as free text.
+			if ($type < $def['minrank'] || !imgboard_capcode_members_ok($def['members'], $mod))
 				error('You are not allowed to use the ## ' . htmlspecialchars($want, ENT_QUOTES, 'UTF-8') . ' capcode.');
 			$post['capcode'] = mb_substr(htmlspecialchars($want, ENT_QUOTES, 'UTF-8'), 0, 50);
 		} elseif ($type >= IMGBOARD_ROLE_RANKS['Admin']) {
