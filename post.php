@@ -1000,9 +1000,9 @@ if (isset($_POST['delete'])) {
 			$raw_name = $m[1];
 	}
 
-	// Tripcode from what is left of the name. Non-staff tripcodes need the name field (or the
-	// thread's "trips" option) and the board not to have tripcodes disabled.
-	$may_trip = ((!$config['field_disable_name'] || in_array('trips', $thread_opts)) && ($mod || !$config['disable_tripcodes']))
+	// Tripcode from what is left of the name. Non-staff tripcodes need the name field and the
+	// board not to have tripcodes disabled; boards without the name field are anonymous.
+	$may_trip = (!$config['field_disable_name'] && ($mod || !$config['disable_tripcodes']))
 		|| ($mod && hasPermission($config['mod']['tripcode_box'], $board['uri']));
 	if ($raw_name !== '' && preg_match('/^([^#]*)(##?)([^#].*)$/u', $raw_name, $tm)) {
 		if ($may_trip) {

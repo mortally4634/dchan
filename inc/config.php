@@ -1039,7 +1039,7 @@
 
 	// Assign each poster in a thread a unique ID, shown by "ID: xxxxx" before the post number.
 	$config['poster_ids'] = false;
-	// What an OP may turn on for their own thread: 'ids', 'flags', 'trips'. Set per board via ?/boards.
+	// What an OP may turn on for their own thread: 'ids', 'flags'. Set per board via ?/boards.
 	$config['thread_opts'] = [];
 	// Number of characters in the poster ID (maximum is 40).
 	$config['poster_id_length'] = 6;

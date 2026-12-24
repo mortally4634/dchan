@@ -1820,10 +1820,10 @@ function imgboard_pending_count(string $type): int {
 /* ----------------------------------------------------------------------- *
  *  Per-board name settings
  *
- *  Boards are forced-anon by default (inc/config.php). An admin can, per board,
- *  show the name field and/or set a custom default (anonymous) name from the
- *  ?/boards page. Settings are stored in imgboard_settings:
- *    board_<uri>_name_field : '1' = offer the tripcode box, '0' = forced anon
+ *  Boards show the name field by default (inc/config.php). An admin can, per board,
+ *  hide the name field (forced anon) and/or set a custom default (anonymous) name
+ *  from the ?/boards page. Settings are stored in imgboard_settings:
+ *    board_<uri>_name_field : '1' = show the name field, '0' = forced anon
  *    board_<uri>_anon_name  : custom default name (blank = use the global one)
  * ----------------------------------------------------------------------- */
 
@@ -1854,7 +1854,9 @@ function imgboard_apply_board_overrides(): void {
 		}
 		$opts = imgboard_setting_get('board_' . $uri . '_thread_opts', '');
 		if ($opts !== '') {
-			$config['thread_opts'] = explode(',', $opts);
+			// 'trips' (per-thread tripcode opt-in) is retired: tripcodes come from the name
+			// field now, so any stored 'trips' is dropped and such boards stay anonymous.
+			$config['thread_opts'] = array_values(array_filter(explode(',', $opts), fn($o) => $o !== 'trips'));
 		}
 		// Board-wide permanent Staff IDs (SIDs): same ID for a poster across every
 		// thread on the board. Enabling SIDs implies showing the ID.
@@ -2338,7 +2340,7 @@ function mod_boards(Context $ctx) {
 			imgboard_setting_set('board_' . $uri . '_anon_name', $an);
 			imgboard_setting_set('board_' . $uri . '_country_flags', $cf);
 			imgboard_setting_set('board_' . $uri . '_poster_ids', $pid);
-			$opts = array_filter(['ids', 'flags', 'trips'], fn($o) => isset($_POST['opt_' . $o . '_' . $uri]));
+			$opts = array_filter(['ids', 'flags'], fn($o) => isset($_POST['opt_' . $o . '_' . $uri]));
 			imgboard_setting_set('board_' . $uri . '_thread_opts', implode(',', $opts));
 			imgboard_flush_board_config($uri);
 			imgboard_rebuild_board($uri);
