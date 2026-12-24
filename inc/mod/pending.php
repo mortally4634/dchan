@@ -2304,6 +2304,12 @@ function imgboard_capcode_expand_style(string $style): array {
 // assigned directly, so it keeps the real "%".
 function imgboard_capcode_value(string $style) {
 	list($css, $fx) = imgboard_capcode_expand_style($style);
+	// A style that paints text via a gradient/background, animates, or zeroes the colour must
+	// carry in full to the name too; otherwise capcode()'s "color:" sniffing copies only
+	// "color:transparent" to the name and makes it invisible. Simple "color:x" stays string-form
+	// (name tinted with the colour, as before).
+	if (!$fx && preg_match('/background|gradient|-clip|animation|color\s*:\s*transparent/i', $css))
+		$fx = true;
 	$span = '<span class="capcode" style="' . str_replace('%', '%%', $css) . '"> ## %s</span>';
 	return $fx ? [$span, $css] : $span;
 }
