@@ -28,7 +28,13 @@ class Accounts
 
     public static function domain()
     {
-        return strtolower((string) getenv('MAIL_DOMAIN')) ?: 'example.com';
+        // Fail loudly rather than silently minting name@example.com addresses (which can
+        // never receive the real domain's mail) if MAIL_DOMAIN is somehow unset.
+        $d = strtolower((string) getenv('MAIL_DOMAIN'));
+        if ($d === '') {
+            throw new \RuntimeException('MAIL_DOMAIN is not set');
+        }
+        return $d;
     }
 
     public static function address($name)

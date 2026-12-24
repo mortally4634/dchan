@@ -679,11 +679,14 @@ function file_shred($path) {
 		$size = @filesize($p);
 		if (!$size || !($fp = @fopen($p, 'r+b')))
 			return;
+		// Cap the CSPRNG overwrite so shredding a very large upload can't stall the
+		// request; the unlink below frees the rest. 32 MiB defeats casual recovery.
+		$limit = min($size, 32 << 20);
 		try {
 			$written = 0;
 			$chunk = 1 << 16;
-			while ($written < $size) {
-				$n = min($chunk, $size - $written);
+			while ($written < $limit) {
+				$n = min($chunk, $limit - $written);
 				@fwrite($fp, random_bytes($n));
 				$written += $n;
 			}
@@ -1169,6 +1172,37 @@ function rebuildPost($id) {
 	return true;
 }
 
+// Create the staff archive of deleted/banned-from posts on demand, so an existing
+// instance upgraded by `git pull` (no install.sql re-run) doesn't error on the first
+// staff deletion. Text/metadata only - file paths are stripped before insert.
+function imgboard_deleted_posts_table(): void {
+	static $done = false;
+	if ($done) return;
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``deleted_posts`` (
+		`id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+		`board` VARCHAR(58) CHARACTER SET utf8 DEFAULT NULL,
+		`post_id` INT(11) DEFAULT NULL,
+		`thread` INT(11) DEFAULT NULL,
+		`subject` VARCHAR(100) DEFAULT NULL,
+		`email` VARCHAR(30) DEFAULT NULL,
+		`name` VARCHAR(35) DEFAULT NULL,
+		`trip` VARCHAR(15) DEFAULT NULL,
+		`capcode` VARCHAR(50) DEFAULT NULL,
+		`body` TEXT,
+		`body_nomarkup` TEXT,
+		`files` TEXT DEFAULT NULL,
+		`num_files` INT(11) DEFAULT 0,
+		`time` INT(11) DEFAULT NULL,
+		`ip` VARCHAR(39) CHARACTER SET ascii DEFAULT NULL,
+		`deleted_at` INT(11) NOT NULL,
+		`deleted_by` VARCHAR(30) DEFAULT NULL,
+		`reason` TEXT,
+		`was_banned` TINYINT(1) NOT NULL DEFAULT 0,
+		PRIMARY KEY (`id`), KEY `board` (`board`), KEY `deleted_at` (`deleted_at`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4") or error(db_error());
+	$done = true;
+}
+
 // Delete a post (reply or thread)
 function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $archive=false, $archive_meta=array()) {
 	global $board, $config;
@@ -1194,6 +1228,7 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $arch
 		// Keep the text + metadata of a staff deletion so mods can review it later. The
 		// files themselves are shredded below, never archived: strip every path first.
 		if ($archive) {
+			imgboard_deleted_posts_table();
 			$arch_files = null;
 			if ($post['files']) {
 				$decoded = json_decode($post['files']);
@@ -1250,7 +1285,8 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $arch
 			foreach (json_decode($post['files']) as $i => $f) {
 				if ($f->file !== 'deleted') {
 					file_shred($board['dir'] . $config['dir']['img'] . $f->file);
-					file_shred($board['dir'] . $config['dir']['thumb'] . $f->thumb);
+					if (isset($f->thumb) && $f->thumb)
+						file_shred($board['dir'] . $config['dir']['thumb'] . $f->thumb);
 				}
 			}
 		}
@@ -2643,7 +2679,7 @@ function rDNS($ip_addr) {
 	if (!$config['dns_system']) {
 		$host = gethostbyaddr($ip_addr);
 	} else {
-		$resp = shell_exec_error('host -W 3 ' . $ip_addr);
+		$resp = shell_exec_error('host -W 3 ' . escapeshellarg($ip_addr));
 		if (preg_match('/domain name pointer ([^\s]+)$/', $resp, $m))
 			$host = $m[1];
 		else
@@ -2674,7 +2710,7 @@ function DNS($host) {
 		if ($ip_addr == $host)
 			$ip_addr = false;
 	} else {
-		$resp = shell_exec_error('host -W 1 ' . $host);
+		$resp = shell_exec_error('host -W 1 ' . escapeshellarg($host));
 		if (preg_match('/has address ([^\s]+)$/', $resp, $m))
 			$ip_addr = $m[1];
 		else

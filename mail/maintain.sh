@@ -15,6 +15,10 @@ update)
 	docker compose build -q --pull --no-cache
 	docker compose pull -q front
 	docker compose up -d
+	# --no-cache rebuilds leave dangling images + build cache behind; prune so the
+	# weekly update can't slowly fill a small disk.
+	docker image prune -f >/dev/null 2>&1 || true
+	docker builder prune -f >/dev/null 2>&1 || true
 	;;
 *)
 	echo "usage: $0 backup|update" >&2

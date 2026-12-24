@@ -65,3 +65,6 @@ __pycache__/
 
 # never commit: DB/app secrets and the first-admin seed
 /docker/db/init-admin.sql
+
+# accidental debug logging target - never ship
+input-fields.php

@@ -1,4 +1,4 @@
-FROM alpine:3.20
+FROM alpine:3.23
 RUN apk add --no-cache i2pd su-exec
 COPY docker/i2pd/i2pd.conf docker/i2pd/tunnels.conf /etc/i2pd/
 COPY docker/i2pd/entry.sh /entry.sh

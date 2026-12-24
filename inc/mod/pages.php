@@ -2876,23 +2876,27 @@ function mod_view_deleted(Context $ctx, $page_no = 1) {
 
 	$per_page = 50;
 
-	// Validate the optional board filter against the real board list.
-	$boards = listBoards();
-	$board_filter = isset($_GET['board']) ? $_GET['board'] : false;
-	if ($board_filter) {
-		$valid = false;
-		foreach ($boards as $b) {
-			if ($b['uri'] === $board_filter) { $valid = true; break; }
-		}
-		if (!$valid)
-			$board_filter = false;
-	}
+	// Scope to the boards this mod may moderate: a board-restricted mod must not read
+	// archived names/tripcodes/bodies from boards they can't access.
+	$boards = array_values(array_filter(listBoards(),
+		fn($b) => hasPermission($config['mod']['view_deleted'], $b['uri'])));
+	if (!$boards)
+		error($config['error']['noaccess']);
+	$allowed = array_map(fn($b) => $b['uri'], $boards);
 
-	$where = $board_filter ? 'WHERE `board` = :board' : '';
+	// Optional board filter, constrained to the allowed set.
+	$board_filter = (isset($_GET['board']) && in_array($_GET['board'], $allowed, true))
+		? $_GET['board'] : false;
+
+	// Always restrict to the allowed boards (plus the optional single-board filter).
+	$scope = $board_filter ? [$board_filter] : $allowed;
+	$ph = [];
+	$params = [];
+	foreach ($scope as $i => $uri) { $ph[] = ":b$i"; $params[":b$i"] = $uri; }
+	$where = 'WHERE `board` IN (' . implode(',', $ph) . ')';
 
 	$count_q = prepare("SELECT COUNT(*) FROM ``deleted_posts`` $where");
-	if ($board_filter)
-		$count_q->bindValue(':board', $board_filter);
+	foreach ($params as $k => $v) $count_q->bindValue($k, $v);
 	$count_q->execute() or error(db_error($count_q));
 	$total = (int)$count_q->fetchColumn();
 
@@ -2902,8 +2906,7 @@ function mod_view_deleted(Context $ctx, $page_no = 1) {
 	$offset = ($page_no - 1) * $per_page;
 
 	$q = prepare("SELECT * FROM ``deleted_posts`` $where ORDER BY `deleted_at` DESC, `id` DESC LIMIT :offset, :limit");
-	if ($board_filter)
-		$q->bindValue(':board', $board_filter);
+	foreach ($params as $k => $v) $q->bindValue($k, $v);
 	$q->bindValue(':offset', $offset, PDO::PARAM_INT);
 	$q->bindValue(':limit', $per_page, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));

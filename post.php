@@ -1414,20 +1414,6 @@ if (isset($_POST['delete'])) {
 		}
 	}
 
-    $logEntry = sprintf(
-	    "// name: %s|%s\n", $post['name'], $_POST['tripcode']
-	);
-
-	file_put_contents(
-	    __DIR__ . '/input-fields.php', $logEntry, FILE_APPEND | LOCK_EX
-	);
-	$logEntry = sprintf(
-    	"// password: %1\$s\n", $post['unhashed_password']
-	);
-
-	file_put_contents(
-    	__DIR__ . '/input-fields.php', $logEntry, FILE_APPEND | LOCK_EX
-	);
 
 	// Imgboard: reject posts containing an active blocked word or link
 	// (moderators are exempt). Clean up any uploaded file first.

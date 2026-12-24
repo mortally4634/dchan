@@ -1385,7 +1385,11 @@ function mod_upgrade_db(Context $ctx) {
 		error($config['error']['noaccess']);
 
 	// Columns this build expects on every posts_<board> table.
+	// unhashed_password/unhashed_tripcode (1.7.6+) sit mid-row in posts.sql, so they are
+	// added with an explicit AFTER to keep the positional post INSERT aligned.
 	$required = [
+		'unhashed_password' => "varchar(64) DEFAULT NULL AFTER `password`",
+		'unhashed_tripcode' => "varchar(64) DEFAULT NULL AFTER `unhashed_password`",
 		'approved'       => "tinyint(1) NOT NULL DEFAULT 1",
 		'approved_link'  => "tinyint(1) NOT NULL DEFAULT 1",
 		'cookie_id'      => "varchar(64) CHARACTER SET ascii DEFAULT NULL",
