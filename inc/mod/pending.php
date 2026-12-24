@@ -135,6 +135,14 @@ $config['mod']['custom_pages']['/pow-check/toggle'] = 'secure pow_check_toggle';
 $config['mod']['edit_modlog'] = 30;  // Admins only
 $config['mod']['custom_pages']['/modlog-edit'] = 'secure_POST modlog_edit';
 
+// Admin-editable staff capcode styles (colour / pattern per role capcode).
+$config['mod']['edit_capcodes'] = 30;  // Admins only
+$config['mod']['custom_pages']['/capcode-styles'] = 'secure_POST capcode_styles';
+
+// Admin-editable IP blocker: listed IPs/CIDRs get a 403 on every page but the mod panel.
+$config['mod']['edit_ipblock'] = 30;  // Admins only
+$config['mod']['custom_pages']['/ip-block'] = 'secure_POST ip_block';
+
 // Drag-to-reorder top bar editor (reorder/hide nav links + boards). The
 // dashboard link lives in the Administration section (mod/dashboard.html),
 // gated by edit_topbar so it only shows for roles that may use it.
@@ -2243,6 +2251,152 @@ function mod_modlog_edit(Context $ctx) {
 	echo mod_page('Edit moderation log', 'mod/modlog_edit.html', [
 		'logs'  => $rows->fetchAll(PDO::FETCH_ASSOC),
 		'token' => make_secure_link_token('modlog-edit'),
+	], $mod);
+}
+
+// The staff role capcodes whose style is configurable at ?/capcode-styles.
+const IMGBOARD_STYLEABLE_CAPCODES = ['Mod', 'Admin', 'Manager', 'Root'];
+
+// Site-wide capcode styles set at ?/capcode-styles (Admin+). Each stored CSS string
+// overrides that role capcode's entry in $config['custom_capcode']; the colour in it
+// also tints the poster's name (see capcode() in inc/display.php). Runs on every
+// loadConfig, like imgboard_apply_board_overrides().
+function imgboard_apply_capcode_styles(): void {
+	global $config;
+	try {
+		foreach (IMGBOARD_STYLEABLE_CAPCODES as $name) {
+			$style = imgboard_setting_get('capcode_style_' . $name, '');
+			if ($style !== '') {
+				$config['custom_capcode'][$name] = '<span class="capcode" style="' . $style . '"> ## %s</span>';
+			}
+		}
+	} catch (\Throwable $e) {
+		// DB not ready during an early config load - keep the config defaults.
+	}
+}
+
+function mod_capcode_styles(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['edit_capcodes']))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		foreach (IMGBOARD_STYLEABLE_CAPCODES as $name) {
+			$raw = (string) ($_POST['style_' . $name] ?? '');
+			// Keep the value inside the style="" attribute: drop quotes/brackets/backslashes,
+			// which is enough to stop it breaking out of the attribute. Cap the length.
+			$style = mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', $raw)), 0, 200);
+			imgboard_setting_set('capcode_style_' . $name, $style);
+		}
+		header('Location: ?/' . imgboard_mod_ext('capcode-styles'), true, $config['redirect_http']);
+		return;
+	}
+
+	// Show the current effective style for each capcode (the stored override, which
+	// imgboard_apply_capcode_styles() has already folded into custom_capcode, else the default).
+	$caps = [];
+	foreach (IMGBOARD_STYLEABLE_CAPCODES as $name) {
+		$style = '';
+		$def = $config['custom_capcode'][$name] ?? '';
+		if (is_string($def) && preg_match('/style="([^"]*)"/', $def, $m))
+			$style = $m[1];
+		$caps[] = ['name' => $name, 'style' => $style];
+	}
+	echo mod_page('Capcode styles', 'mod/capcode_styles.html', [
+		'caps'  => $caps,
+		'token' => make_secure_link_token('capcode-styles'),
+	], $mod);
+}
+
+/* ----------------------------------------------------------------------- *
+ *  Dashboard IP blocker (?/ip-block, Admin+)
+ *
+ *  A list of IPs / CIDR ranges that get a bare 403 on every page except the
+ *  mod panel (so an Admin who blocks their own IP can still undo it). Enforced
+ *  in PHP from inc/instance-config.php on every request (cache_config is off).
+ * ----------------------------------------------------------------------- */
+
+// Blocklist entries (IPs / CIDRs), one per line; blank lines and #comments dropped.
+function imgboard_ip_blocklist(): array {
+	try {
+		$raw = imgboard_setting_get('ip_blocklist', '');
+	} catch (\Throwable $e) {
+		return [];
+	}
+	$out = [];
+	foreach (preg_split('/[\r\n]+/', $raw) as $line) {
+		$line = trim($line);
+		if ($line !== '' && $line[0] !== '#') $out[] = $line;
+	}
+	return $out;
+}
+
+// True if $ip falls inside $cidr (IPv4 or IPv6, via inet_pton bitmask).
+function imgboard_ip_in_cidr(string $ip, string $cidr): bool {
+	if (strpos($cidr, '/') === false) return false;
+	list($subnet, $bits) = explode('/', $cidr, 2);
+	$bits = (int)$bits;
+	$ipB = @inet_pton($ip);
+	$subB = @inet_pton($subnet);
+	if ($ipB === false || $subB === false || strlen($ipB) !== strlen($subB)) return false;
+	if ($bits < 0 || $bits > strlen($ipB) * 8) return false;
+	$bytes = intdiv($bits, 8);
+	$rem = $bits % 8;
+	if ($bytes > 0 && substr($ipB, 0, $bytes) !== substr($subB, 0, $bytes)) return false;
+	if ($rem === 0) return true;
+	$mask = chr((0xff << (8 - $rem)) & 0xff);
+	return (ord($ipB[$bytes]) & ord($mask)) === (ord($subB[$bytes]) & ord($mask));
+}
+
+// True if $ip matches any blocklist entry (exact IP or CIDR range).
+function imgboard_ip_blocked(string $ip, array $list): bool {
+	if ($ip === '') return false;
+	$ipB = @inet_pton($ip);
+	foreach ($list as $entry) {
+		if (strpos($entry, '/') !== false) {
+			if (imgboard_ip_in_cidr($ip, $entry)) return true;
+		} elseif ($ipB !== false && ($eB = @inet_pton($entry)) !== false && $eB === $ipB) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Called from inc/instance-config.php on every request. Blocked IPs get a 403 and
+// stop here; the mod panel and CLI are exempt so admins keep access.
+function imgboard_enforce_ip_block(): void {
+	if (PHP_SAPI === 'cli' || empty($_SERVER['REMOTE_ADDR'])) return;
+	if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'mod.php') return;
+	$list = imgboard_ip_blocklist();
+	if ($list && imgboard_ip_blocked((string)$_SERVER['REMOTE_ADDR'], $list)) {
+		http_response_code(403);
+		header('Content-Type: text/plain; charset=utf-8');
+		exit('403 Forbidden');
+	}
+}
+
+function mod_ip_block(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['edit_ipblock']))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		$raw = (string) ($_POST['blocklist'] ?? '');
+		$lines = [];
+		foreach (preg_split('/[\r\n]+/', $raw) as $line) {
+			$line = trim($line);
+			if ($line !== '') $lines[] = mb_substr($line, 0, 64);
+		}
+		imgboard_setting_set('ip_blocklist', implode("\n", array_slice($lines, 0, 5000)));
+		modLog('Edited the IP blocklist (' . count($lines) . ' entr' . (count($lines) === 1 ? 'y' : 'ies') . ')');
+		header('Location: ?/' . imgboard_mod_ext('ip-block'), true, $config['redirect_http']);
+		return;
+	}
+
+	echo mod_page('IP blocker', 'mod/ip_block.html', [
+		'blocklist' => imgboard_setting_get('ip_blocklist', ''),
+		'count'     => count(imgboard_ip_blocklist()),
+		'token'     => make_secure_link_token('ip-block'),
 	], $mod);
 }
 

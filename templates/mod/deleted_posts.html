@@ -18,9 +18,10 @@
 			<p class="intro">
 				<a href="?/{{ entry.board|e }}/{{ config.dir.res }}{{ thread }}.html#{{ entry.post_id }}">/{{ entry.board|e }}/{{ entry.post_id }}</a>
 				{% if entry.subject %}&middot; <span class="subject">{{ entry.subject|e }}</span>{% endif %}
-				<span class="name">{{ entry.name|e }}</span>
-				{% if entry.trip %}<span class="trip">{{ entry.trip|e }}</span>{% endif %}
-				{% if entry.capcode %}<span class="capcode">{{ entry.capcode|e }}</span>{% endif %}
+				{% set capcode = entry.capcode|capcode %}
+				<span {% if capcode.name %}style="{{ capcode.name }}" {% endif %}class="name">{{ entry.name|e }}</span>
+				{% if entry.trip %}<span {% if capcode.trip %}style="{{ capcode.trip }}" {% endif %}class="trip">{{ entry.trip|e }}</span>{% endif %}
+				{% if capcode %}{{ capcode.cap }}{% endif %}
 				<time>{{ entry.time|date(config.post_date) }}</time>
 				{% if entry.was_banned %}<span class="capcode">[banned]</span>{% endif %}
 			</p>

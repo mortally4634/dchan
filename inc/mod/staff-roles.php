@@ -15,9 +15,9 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798079464;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798083873;
 
-// The capcode a role posts with from the Capcode box, or null if it gets no box.
+// The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
 	global $config;
 	return isset($config['mod']['capcode'][$type]) ? (IMGBOARD_ROLE_CAPCODES[$type] ?? null) : null;
@@ -67,8 +67,9 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards.',
-			'Edit posts, the rules, news and site pages; turn post holding on or off per board.',
-			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Temp-JSID).' ],
+			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
+			'Set staff capcode colours (Capcode styles) and block IPs from the site (IP blocker), both on the dashboard.',
+			'Read and edit the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Temp-JSID).' ],
 		35 => [ 'Open and export visitor fingerprint data.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],
 		40 => [ 'You own the site: JSID, the config editor, themes and raw HTML are yours alone.',

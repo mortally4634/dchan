@@ -1,0 +1,19 @@
+<div class="ip-block">
+	<p>
+		IPs and CIDR ranges listed here get a bare <strong>403</strong> on every page except
+		the mod panel (so you can't lock yourself out). One entry per line; <code>#</code> starts
+		a comment. IPv4 and IPv6, with an optional <code>/prefix</code> &mdash; e.g.
+		<code>203.0.113.4</code>, <code>203.0.113.0/24</code>, <code>2001:db8::/32</code>.
+		Currently blocking {{ count }} entr{{ count == 1 ? 'y' : 'ies' }}.
+	</p>
+	<p class="unimportant">
+		Note: this stops posting and every dynamic page. Cached board pages served straight from
+		nginx are not covered by this PHP-level block.
+	</p>
+
+	<form method="post" action="?/ip-block">
+		<input type="hidden" name="token" value="{{ token }}">
+		<textarea name="blocklist" rows="18" style="width:100%;font-family:monospace;" spellcheck="false" placeholder="203.0.113.4&#10;203.0.113.0/24&#10;2001:db8::/32">{{ blocklist|e }}</textarea>
+		<p><input type="submit" value="Save"></p>
+	</form>
+</div>

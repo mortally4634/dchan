@@ -172,6 +172,12 @@
 		{% if mod|hasPermission(config.mod.edit_modlog) %}
 			<li><a href="?/modlog-edit">Edit moderation log</a></li>
 		{% endif %}
+		{% if mod|hasPermission(config.mod.edit_capcodes) %}
+			<li><a href="?/capcode-styles">Capcode styles</a></li>
+		{% endif %}
+		{% if mod|hasPermission(config.mod.edit_ipblock) %}
+			<li><a href="?/ip-block">IP blocker</a></li>
+		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_topbar) %}
 			<li><a href="?/topbar">Edit top bar</a></li>
 		{% endif %}

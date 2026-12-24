@@ -1246,8 +1246,9 @@ if (isset($_POST['delete'])) {
 
 			require_once 'inc/image.php';
 
-			// find dimensions of an image using GD
-			if (!$size = @getimagesize($file['tmp_name'])) {
+			// find dimensions of an image using GD, with an Imagick fallback for valid
+			// WebP variants that getimagesize() can't read (see inc/image.php)
+			if (!$size = imgboard_image_probe($file['tmp_name'])) {
 				error($config['error']['invalidimg']);
 			}
 			if (!in_array($size[2], array(IMAGETYPE_PNG, IMAGETYPE_GIF, IMAGETYPE_JPEG, IMAGETYPE_BMP, IMAGETYPE_WEBP))) {

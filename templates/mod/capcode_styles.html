@@ -1,0 +1,30 @@
+<div class="capcode-styles">
+	<p>
+		Set the CSS for each staff capcode &mdash; a colour (<code>color:crimson</code>) or any
+		pattern (<code>color:gold;font-weight:bold;text-shadow:0 0 2px #000</code>). The colour
+		also tints the poster's name. Leave a field blank to fall back to the built-in default.
+	</p>
+
+	<form method="post" action="?/capcode-styles">
+		<input type="hidden" name="token" value="{{ token }}">
+		<table class="modlog" style="width:100%;">
+			<tr>
+				<th>Capcode</th>
+				<th>Preview</th>
+				<th>CSS style</th>
+			</tr>
+			{% for c in caps %}
+			<tr>
+				<td class="minimal">{{ c.name }}</td>
+				<td>
+					<span class="name" {% if c.style %}style="{{ c.style|e('html_attr') }}"{% endif %}>Anonymous</span><span class="capcode" {% if c.style %}style="{{ c.style|e('html_attr') }}"{% endif %}> ## {{ c.name }}</span>
+				</td>
+				<td>
+					<input type="text" name="style_{{ c.name }}" value="{{ c.style|e('html_attr') }}" size="50" maxlength="200" placeholder="color:...">
+				</td>
+			</tr>
+			{% endfor %}
+		</table>
+		<p><input type="submit" value="Save"></p>
+	</form>
+</div>

@@ -246,7 +246,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.2';
 
-	$config['imgboard_dchan_version']     = '1.8.3';
+	$config['imgboard_dchan_version']     = '1.8.4';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -300,6 +300,12 @@
 	// every loadConfig - including the openBoard reload, when $board is set -
 	// whereas pending.php itself is require_once'd and skipped on that reload.
 	imgboard_apply_board_overrides();
+
+	// Site-wide staff capcode styles set at ?/capcode-styles (Admin+).
+	imgboard_apply_capcode_styles();
+
+	// Dashboard IP blocker (?/ip-block, Admin+): blocked IPs get a 403 here.
+	imgboard_enforce_ip_block();
 
 	@include('inc/secrets.php');
 

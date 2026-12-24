@@ -6,6 +6,35 @@
 
 defined('TINYBOARD') or exit;
 
+// getimagesize() rejects some valid WebP variants (animated / VP8X / lossless VP8L). When it
+// fails, fall back to Imagick (which reads them) and return a getimagesize-style [w, h, type].
+// Returns false for anything neither can read, so genuinely broken uploads are still rejected.
+function imgboard_image_probe(string $path) {
+	if ($size = @getimagesize($path))
+		return $size;
+	if (!class_exists('Imagick'))
+		return false;
+	try {
+		$im = new Imagick();
+		$im->pingImage($path);
+		$w = (int)$im->getImageWidth();
+		$h = (int)$im->getImageHeight();
+		$fmt = strtoupper((string)$im->getImageFormat());
+		$im->clear();
+		$im->destroy();
+	} catch (\Throwable $e) {
+		return false;
+	}
+	$map = [
+		'WEBP' => IMAGETYPE_WEBP, 'PNG' => IMAGETYPE_PNG, 'GIF' => IMAGETYPE_GIF,
+		'JPEG' => IMAGETYPE_JPEG, 'JPG' => IMAGETYPE_JPEG, 'BMP' => IMAGETYPE_BMP,
+	];
+	$type = $map[$fmt] ?? 0;
+	if (!$type || $w < 1 || $h < 1)
+		return false;
+	return [$w, $h, $type];
+}
+
 // The per-format handlers receive extra properties from resize().
 #[\AllowDynamicProperties]
 class Image {
