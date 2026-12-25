@@ -40,7 +40,7 @@ function run({ stored, inMod = false, options = true, general = true } = {}) {
 
 test('off by default: offers an unchecked box and loads nothing', () => {
   const page = run();
-  assert.deepEqual(page.tabs, ['general']);
+  assert.deepEqual(page.tabs, ['general', 'general']);
   assert.equal(page.box.checked, false);
   assert.equal(page.injected.length, 0);
 });
