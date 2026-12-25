@@ -2,11 +2,17 @@
 // We are using a custom path here to connect to the database.
 // Why? Performance reasons.
 
-global $pdo;
+$root = dirname(__DIR__, 2);
+chdir($root);
 
-if (!isset($pdo) || !$pdo instanceof PDO) {
-    sql_open();
+require_once $root . '/inc/bootstrap.php';
+require_once $root . '/inc/database.php';
+
+if (!isset($pdo)) {
+    $pdo = null;
 }
+
+sql_open();
 
 
 // Captcha expiration:
