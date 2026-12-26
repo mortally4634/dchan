@@ -265,7 +265,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.0.0';
+	$config['imgboard_dchan_version']     = '2.0.1';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -298,6 +298,17 @@
 			} elseif ($ts_state === '0') {
 				$config['imgboard_turnstile']['sitekey'] = '';
 				$config['imgboard_turnstile']['secret']  = '';
+			}
+		} catch (\Throwable $e) { /* settings table not ready yet */ }
+	}
+
+	// Access protection: the ?/protection dashboard toggle (Admin+) stores anon_block_enabled;
+	// when on, block Tor/I2P in PHP too (the nginx edge uses the anon-allow.flag it manages).
+	if (function_exists('imgboard_setting_get')) {
+		try {
+			if (imgboard_setting_get('anon_block_enabled', '') === '1') {
+				$config['imgboard_block_tor'] = true;
+				$config['imgboard_block_i2p'] = true;
 			}
 		} catch (\Throwable $e) { /* settings table not ready yet */ }
 	}

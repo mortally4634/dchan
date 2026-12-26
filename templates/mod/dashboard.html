@@ -138,11 +138,6 @@
 		{% if mod|hasPermission(config.mod.view_deleted) %}
 			<li><a href="?/deleted">{% trans 'Deleted posts' %}</a></li>
 		{% endif %}
-		{% if mod|hasPermission(config.mod.pow_check) %}
-			{% set pow_on = imgboard_pow_on() %}
-			<li>Proof-of-work check: <strong>{{ pow_on ? 'on' : 'off' }}</strong>
-				<a href="?/{{ secure_link('pow-check/toggle') }}">[turn {{ pow_on ? 'off' : 'on' }}]</a></li>
-		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_pages_content) %}
 			<li><a href="?/edit-rules">Edit rules</a></li>
 			<li><a href="?/edit_news">Edit news</a></li>
@@ -180,6 +175,12 @@
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_turnstile) %}
 			<li><a href="?/turnstile">Cloudflare Turnstile</a></li>
+		{% endif %}
+		{% if mod|hasPermission(config.mod.pow_check) %}
+			<li><a href="?/pow-check">Proof-of-work check</a></li>
+		{% endif %}
+		{% if mod|hasPermission(config.mod.edit_protection) %}
+			<li><a href="?/tor-i2p">Tor / I2P block</a></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_topbar) %}
 			<li><a href="?/topbar">Edit top bar</a></li>

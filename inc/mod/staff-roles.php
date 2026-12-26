@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798322400;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798324400;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -65,10 +65,12 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Suggest word and link blocklist entries, and send private messages.' ],
 		20 => [ 'Manage the word and link blocklists, the ban list, unbans and ban appeals.',
 			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
+			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role.',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Set staff capcode colours (Capcode styles) and block IPs from the site (IP blocker), both on the dashboard.',
+			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard (each its own settings page, like Cloudflare Turnstile).',
 			'Read and edit the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Temp-JSID).' ],
 		35 => [ 'Open and export visitor fingerprint data.',
 			'Turn Cloudflare Turnstile on or off and paste its keys on the dashboard (Cloudflare Turnstile) &mdash; no code change needed.',

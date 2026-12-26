@@ -1890,8 +1890,9 @@
 	$config['mod']['view_bumplock'] = MOD;
 	// Edit posts
 	$config['mod']['editpost'] = ADMIN;
-	// "Move" a thread to another board (EXPERIMENTAL; has some known bugs)
-	$config['mod']['move'] = DISABLED;
+	// "Move" a thread (or reply) to another board. Mods and up. Leaves a locked shadow
+	// thread with an automated "Moved to >>>/board/id" post capcoded as the mover's role.
+	$config['mod']['move'] = MOD;
 	// Bypass "field_disable_*" (forced anonymity, etc.)
 	$config['mod']['bypass_field_disable'] = MOD;
 	// Post bypass unoriginal content check on robot-enabled boards

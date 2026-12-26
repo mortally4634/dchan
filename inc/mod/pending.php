@@ -127,9 +127,12 @@ $config['mod']['killswitch_temp'] = 30;  // Temp-JSID: any Admin
 $config['mod']['custom_pages']['/jsid']      = 'secure_POST jsid';
 $config['mod']['custom_pages']['/temp-jsid'] = 'secure_POST temp_jsid';
 
-// Proof-of-work check (docker/nginx/vichan.conf). Off by default.
+// Proof-of-work check + Tor/I2P block: Turnstile-style settings pages (Admin+), shown as
+// their own dashboard links next to Cloudflare Turnstile. Both default off.
 $config['mod']['pow_check'] = 30;  // Admins only
-$config['mod']['custom_pages']['/pow-check/toggle'] = 'secure pow_check_toggle';
+$config['mod']['custom_pages']['/pow-check'] = 'secure_POST pow_settings';
+$config['mod']['edit_protection'] = 30;  // Admins only
+$config['mod']['custom_pages']['/tor-i2p'] = 'secure_POST anon_settings';
 
 // Admin-editable moderation log (edit / delete / add entries).
 $config['mod']['edit_modlog'] = 30;  // Admins only
@@ -1952,20 +1955,75 @@ function imgboard_pow_on(): bool {
 	return file_exists(imgboard_pow_flag());
 }
 
-function mod_pow_check_toggle(Context $ctx) {
-	global $config;
-	if (!hasPermission($config['mod']['pow_check'])) error($config['error']['noaccess']);
-	$flag = imgboard_pow_flag();
-	$on = !file_exists($flag);
-	// Anubis only sends visitors back to listed hosts. Turned on for any other, nobody (staff
-	// included) could get past the challenge to turn it off again.
-	$hosts = array_map('trim', explode(',', strtolower(getenv('VICHAN_ANUBIS_DOMAINS') ?: '')));
-	if ($on && !in_array(strtolower($_SERVER['HTTP_HOST'] ?? ''), $hosts, true)) {
-		error('Add ' . utf8tohtml($_SERVER['HTTP_HOST'] ?? '') . ' to VICHAN_ANUBIS_DOMAINS in .env, run "docker compose up -d", then try again.');
+// Proof-of-work settings page (Turnstile-style on/off). The flag file is the source of truth
+// (nginx reads it). Shown as its own dashboard link next to Cloudflare Turnstile.
+function mod_pow_settings(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['pow_check']))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		$want = !empty($_POST['enabled']);
+		$flag = imgboard_pow_flag();
+		if ($want !== file_exists($flag)) {
+			if ($want) {
+				// Anubis only returns visitors to listed hosts; arming it on an unlisted host
+				// would lock everyone (staff included) out behind an unsolvable challenge.
+				$hosts = array_map('trim', explode(',', strtolower(getenv('VICHAN_ANUBIS_DOMAINS') ?: '')));
+				if (!in_array(strtolower($_SERVER['HTTP_HOST'] ?? ''), $hosts, true)) {
+					error('Add ' . utf8tohtml($_SERVER['HTTP_HOST'] ?? '') . ' to VICHAN_ANUBIS_DOMAINS in .env, run "docker compose up -d", then try again.');
+				}
+				if (!@touch($flag)) error('Could not turn the proof-of-work check on.');
+			} elseif (!@unlink($flag)) {
+				error('Could not turn the proof-of-work check off.');
+			}
+			modLog($want ? 'Turned the proof-of-work check on' : 'Turned the proof-of-work check off');
+		}
+		header('Location: ?/' . imgboard_mod_ext('pow-check'), true, $config['redirect_http']);
+		return;
 	}
-	if (!($on ? @touch($flag) : @unlink($flag))) error('Could not change the proof-of-work check.');
-	modLog($on ? 'Turned the proof-of-work check on' : 'Turned the proof-of-work check off');
-	header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
+
+	echo mod_page('Proof-of-work check', 'mod/pow_check.html', [
+		'enabled' => imgboard_pow_on(),
+		'token'   => make_secure_link_token('pow-check'),
+	], $mod);
+}
+
+// While this flag exists, nginx lets Tor / I2P exit connections through (lifts the edge block).
+function imgboard_anon_allow_flag(): string {
+	return dirname(imgboard_killswitch_flag()) . '/anon-allow.flag';
+}
+
+// Master switch for the Tor / I2P block: drives the PHP block (inc/instance-config.php reads
+// it) and, with the flag above, the nginx edge block. Off by default, like the PoW.
+function imgboard_anon_block_on(): bool {
+	return imgboard_setting_get('anon_block_enabled', '') === '1';
+}
+
+// Tor / I2P block settings page (Turnstile-style on/off). Stored setting drives the PHP block;
+// the anon-allow.flag drives the nginx edge. Shown as its own dashboard link.
+function mod_anon_settings(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['edit_protection']))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		$want = !empty($_POST['enabled']);
+		if ($want !== imgboard_anon_block_on()) {
+			imgboard_setting_set('anon_block_enabled', $want ? '1' : '0');
+			$allow = imgboard_anon_allow_flag();
+			// Block ON -> remove the allow flag (nginx blocks); OFF -> create it (nginx lets in).
+			if ($want) { @unlink($allow); } else { @touch($allow); }
+			modLog($want ? 'Turned the Tor / I2P block on' : 'Turned the Tor / I2P block off');
+		}
+		header('Location: ?/' . imgboard_mod_ext('tor-i2p'), true, $config['redirect_http']);
+		return;
+	}
+
+	echo mod_page('Tor / I2P block', 'mod/tor_i2p.html', [
+		'enabled' => imgboard_anon_block_on(),
+		'token'   => make_secure_link_token('tor-i2p'),
+	], $mod);
 }
 
 function imgboard_killswitch_mode(): string {

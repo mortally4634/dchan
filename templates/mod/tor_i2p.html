@@ -1,0 +1,21 @@
+<div class="tor-i2p-settings">
+	<p>
+		Refuse <strong>Tor</strong> exit nodes (Cloudflare <code>T1</code>) and <strong>I2P</strong>.
+		<strong>Off by default.</strong> Enforced in PHP, and &mdash; where the nginx edge rule is
+		present &mdash; at the edge via the <code>anon-allow.flag</code> this toggle manages. The mod
+		panel stays reachable so you can't lock yourself out. (Suspicious individual IPs are handled
+		separately on the <a href="?/ip-block">IP blocker</a>.) Changes take effect immediately.
+	</p>
+	<p class="unimportant">Status: <strong>{{ enabled ? 'on' : 'off' }}</strong>.</p>
+
+	<form method="post" action="?/tor-i2p">
+		<input type="hidden" name="token" value="{{ token }}">
+		<table>
+			<tr>
+				<th style="text-align:left;padding:4px 8px"><label for="anon-enabled">Enabled</label></th>
+				<td style="padding:4px 8px"><input type="checkbox" id="anon-enabled" name="enabled" value="1"{% if enabled %} checked{% endif %}></td>
+			</tr>
+		</table>
+		<p><input type="submit" value="Save"></p>
+	</form>
+</div>

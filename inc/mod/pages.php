@@ -1754,7 +1754,9 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 				'subject' => '',
 				'email' => '',
 				'name' => (!$config['mod']['shadow_name'] ? $config['anonymous'] : $config['mod']['shadow_name']),
-				'capcode' => $config['mod']['shadow_capcode'],
+				// Capcode the "Moved to" notice as the role of whoever moved it (Mod/Admin/…),
+				// falling back to the configured shadow capcode.
+				'capcode' => (isset($mod['type'], $config['mod']['groups'][$mod['type']]) ? $config['mod']['groups'][$mod['type']] : $config['mod']['shadow_capcode']),
 				'trip' => '',
 				'password' => '',
 				'has_file' => false,
