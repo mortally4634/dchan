@@ -19,6 +19,35 @@
 	</fieldset>
 {% endfor %}
 
+{% if deleted_posts|length %}
+	<fieldset id="deleted">
+		{% set deleted_count = deleted_posts|length %}
+		<legend>{{ deleted_count }} {% trans %}deleted post from this IP{% plural deleted_count %}deleted posts from this IP{% endtrans %}</legend>
+		{% for entry in deleted_posts %}
+			{% set thread = entry.thread ? entry.thread : entry.post_id %}
+			<div class="post-wrapper"><hr/>
+				<p class="intro">
+					<a href="?/{{ entry.board|e }}/{{ config.dir.res }}{{ thread }}.html#{{ entry.post_id }}">/{{ entry.board|e }}/{{ entry.post_id }}</a>
+					{% if entry.subject %}&middot; <span class="subject">{{ entry.subject|e }}</span>{% endif %}
+					{% set capcode = entry.capcode|capcode %}
+					<span {% if capcode.name %}style="{{ capcode.name }}" {% endif %}class="name">{{ entry.name|e }}</span>
+					{% if entry.trip %}<span {% if capcode.trip %}style="{{ capcode.trip }}" {% endif %}class="trip">{{ entry.trip|e }}</span>{% endif %}
+					{% if capcode %}{{ capcode.cap }}{% endif %}
+					<time>{{ entry.time|date(config.post_date) }}</time>
+					{% if entry.was_banned %}<span class="capcode">[banned]</span>{% endif %}
+				</p>
+				{% if entry.num_files %}<p class="unimportant">[{{ entry.num_files|e }} {% trans 'file(s) deleted' %}]</p>{% endif %}
+				<div class="body">{{ entry.body|raw }}</div>
+				<p class="unimportant" style="margin-top:4px">
+					{% trans 'Deleted' %} {{ entry.deleted_at|date(config.post_date) }}
+					{% if entry.deleted_by %} {% trans 'by' %} {{ entry.deleted_by|e }}{% endif %}
+					{% if entry.reason %} &middot; {% trans 'reason' %}: {{ entry.reason|e }}{% endif %}
+				</p>
+			</div>
+		{% endfor %}
+	</fieldset>
+{% endif %}
+
 {% if mod|hasPermission(config.mod.view_notes) %}
 	<fieldset id="notes">
 		<legend>

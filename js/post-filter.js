@@ -493,6 +493,12 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 				return (v && v.length) ? v : null;
 			}).get();
 
+			var postUid = $post.find('.poster_id').first().text();
+			var fileExts = $.map(fileNames, function (fn) {
+				var m = /\.([^.\/\\]+)$/.exec(fn || '');
+				return m ? m[1].toLowerCase() : null;
+			});
+
 			for (i = 0, length = list.generalFilter.length; i < length; i++) {
 				rule = list.generalFilter[i];
 
@@ -547,6 +553,21 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 								}
 							}
 							break;
+						case 'uid':
+							if (postUid && pattern.test(postUid)) {
+								$post.data('hiddenByUid', true);
+								hide(post);
+							}
+							break;
+						case 'ext':
+							for (var rfe = 0; rfe < fileExts.length; rfe++) {
+								if (pattern.test(fileExts[rfe])) {
+									$post.data('hiddenByFilename', true);
+									hide(post);
+									break;
+								}
+							}
+							break;
 					}
 				} else {
 					switch (rule.type) {
@@ -592,6 +613,18 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 						case 'filehash':
 							if ($.inArray(rule.value, fileHashes) != -1) {
 								$post.data('hiddenByFilehash', true);
+								hide(post);
+							}
+							break;
+						case 'uid':
+							if (postUid && rule.value == postUid) {
+								$post.data('hiddenByUid', true);
+								hide(post);
+							}
+							break;
+						case 'ext':
+							if ($.inArray(rule.value.toLowerCase().replace(/^\./, ''), fileExts) != -1) {
+								$post.data('hiddenByFilename', true);
 								hide(post);
 							}
 							break;
@@ -667,19 +700,40 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 				var postFilter = list.postFilter[pageData.boardId];
 				var $collection = $('.mix');
 
-				if ($.isEmptyObject(postFilter))
-					return;
-
-				// for each thread that has filtering rules
-				// check if filter contains thread OP and remove the thread from catalog
-				$.each(postFilter, function (key, thread) {
-					var threadId = key;
-					$.each(thread, function () {
-						if (this.post == threadId) {
-							$collection.filter('[data-id='+ threadId +']').remove();
-						}
+				// Per-thread hides (shift+click) remove the tile from the catalog outright.
+				if (!$.isEmptyObject(postFilter)) {
+					$.each(postFilter, function (key, thread) {
+						var threadId = key;
+						$.each(thread, function () {
+							if (this.post == threadId) {
+								$collection.filter('[data-id='+ threadId +']').remove();
+							}
+						});
 					});
-				});
+				}
+
+				// General filters apply to the catalog too, matched against the data the tiles
+				// carry: name / subject / comment (the other types need per-post markup absent here).
+				var gf = list.generalFilter;
+				if (gf && gf.length) {
+					$collection.each(function () {
+						var $mix = $(this);
+						var img = $mix.find('.thread-image');
+						var name = (img.attr('data-name') || '');
+						var subject = (img.attr('data-subject') || '');
+						var comment = $mix.find('.replies').text();
+						for (var gi = 0; gi < gf.length; gi++) {
+							var r = gf[gi], hit = false, pat;
+							var field = (r.type === 'name') ? name : (r.type === 'sub') ? subject : (r.type === 'com') ? comment : null;
+							if (field === null) continue;
+							if (r.regex) { try { pat = new RegExp(r.value); hit = pat.test(field); } catch (e) {} }
+							else if (r.type === 'name') { hit = (r.value === field); }
+							else { try { pat = new RegExp('\\b' + r.value + '\\b'); hit = pat.test(field); } catch (e) {} }
+							if (hit) { $mix.hide(); return; }
+						}
+						$mix.show();
+					});
+				}
 			}
 		 }
 
@@ -705,51 +759,65 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 				'#filter-list tr:nth-child(even) {background-color:rgba(255, 255, 255, 0.5);}\n' +
 				'#filter-list td:nth-child(1) {text-align: center; width: 70px;}\n' +
 				'#filter-list td:nth-child(3) {text-align: center; width: 58px;}\n' +
-				'#confirm {text-align: right; margin-bottom: -18px; padding-top: 2px; font-size: 14px; color: #FF0000;}';
+				'#confirm {text-align: right; margin-bottom: -18px; padding-top: 2px; font-size: 14px; color: #FF0000;}\n' +
+				'#filter-bar {margin: 8px 0; text-align: center;}\n' +
+				'#filter-bar .filter-bar-head {font-weight: bold; font-size: 115%;}\n' +
+				'#filter-bar .filter-bar-body {max-width: 560px; margin: 4px auto 0; border: 1px solid; padding: 6px;}\n' +
+				'#filter-bar .filter-bar-control input[type=text] {width: 150px;}\n' +
+				'#filter-bar .filter-bar-list {width: 100%; border-collapse: collapse; margin-top: 6px;}\n' +
+				'#filter-bar .filter-bar-list th {border-bottom: 1px solid; font-size: 13px;}\n' +
+				'#filter-bar .filter-bar-list td:nth-child(1), #filter-bar .filter-bar-list th:nth-child(1) {width: 90px; text-align: center;}\n' +
+				'#filter-bar .filter-bar-list td:nth-child(3), #filter-bar .filter-bar-list th:nth-child(3) {width: 58px; text-align: center;}\n' +
+				'#filter-bar .filter-bar-list tr:nth-child(even) {background-color: rgba(255,255,255,0.5);}\n';
 
 			if (!$('style.generated-css').length) $('<style class="generated-css">').appendTo('head');
 			$('style.generated-css').html($('style.generated-css').html() + cssString);
 		}
 
+		// Shared across the Options "Filters" tab and the inline filter bar (both tables
+		// carry the .js-filter-list class), so adding/removing a rule anywhere redraws both.
+		var filterTypeNames = {
+			name: 'name',
+			trip: 'tripcode',
+			sub: 'subject',
+			com: 'comment',
+			flag: 'flag',
+			filename: 'file name',
+			filehash: 'file hash',
+			uid: 'ID',
+			ext: 'file extension'
+		};
+
 		function drawFilterList() {
 			var list = getList().generalFilter;
-			var $ele = $('#filter-list');
-			var $row, i, length, obj, val;
 
-			var typeName = {
-				name: 'name',
-				trip: 'tripcode',
-				sub: 'subject',
-				com: 'comment',
-				flag: 'flag',
-				filename: 'file name',
-				filehash: 'file hash'
-			};
+			$('.js-filter-list').each(function () {
+				var $ele = $(this), $row, i, length, obj, val;
 
-			$ele.empty();
+				$ele.empty();
+				$ele.append('<tr id="header"><th>Type</th><th>Content</th><th>Remove</th></tr>');
+				for (i = 0, length = list.length; i < length; i++) {
+					obj = list[i];
 
-			$ele.append('<tr id="header"><th>Type</th><th>Content</th><th>Remove</th></tr>');
-			for (i = 0, length = list.length; i < length; i++) {
-				obj = list[i];
+					// display formatting
+					val = (obj.regex) ? '/'+ obj.value +'/' : obj.value;
 
-				// display formatting
-				val = (obj.regex) ? '/'+ obj.value +'/' : obj.value;
-
-				$row = $('<tr>');
-				$row.append(
-					$('<td>').text(typeName[obj.type]),
-					$('<td>').text(val), // copied out of other people's posts
-					$('<td>').append(
-						$('<a>').html('X')
-							.addClass('del-btn')
-							.attr('href', '#')
-							.data('type', obj.type)
-							.data('val', obj.value)
-							.data('useRegex', obj.regex)
-					)
-				);
-				$ele.append($row);
-			}
+					$row = $('<tr>');
+					$row.append(
+						$('<td>').text(filterTypeNames[obj.type] || obj.type),
+						$('<td>').text(val), // copied out of other people's posts
+						$('<td>').append(
+							$('<a>').html('X')
+								.addClass('del-btn')
+								.attr('href', '#')
+								.data('type', obj.type)
+								.data('val', obj.value)
+								.data('useRegex', obj.regex)
+						)
+					);
+					$ele.append($row);
+				}
+			});
 		}
 
 		function initOptionsPanel() {
@@ -765,6 +833,8 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 							'<option value="flag">'+_('Flag')+'</option>' +
 							'<option value="filename">'+_('File name')+'</option>' +
 							'<option value="filehash">'+_('File hash')+'</option>' +
+							'<option value="uid">'+_('ID')+'</option>' +
+							'<option value="ext">'+_('File extension')+'</option>' +
 						'</select>' +
 						'<input type="text">' +
 						'<input type="checkbox">' +
@@ -775,7 +845,7 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 							_('This will clear all filtering rules including hidden posts.')+' <a id="confirm-y" href="#">'+_('yes')+'</a> | <a id="confirm-n" href="#">'+_('no')+'</a>' +
 						'</div>' +
 					'</div>' +
-					'<div id="filter-container"><table id="filter-list"></table></div>'
+					'<div id="filter-container"><table id="filter-list" class="js-filter-list"></table></div>'
 				);
 				drawFilterList();
 
@@ -814,20 +884,79 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 					$('#filter-control #clear').removeClass('hidden');
 					$('#filter-control #confirm').addClass('hidden');
 				});
-
-
-				// remove button
-				$('#filter-list').on('click', '.del-btn', function (e) {
-					e.preventDefault();
-
-					var $ele = $(e.target);
-					var type = $ele.data('type');
-					var val = $ele.data('val');
-					var useRegex = $ele.data('useRegex');
-
-					removeFilter(type, val, useRegex);
-				});
 			}
+		}
+
+		// The inline filter bar: surfaces the same generalFilter controls on the page itself
+		// (index / thread / catalog / ukko), so visitors can filter without opening Options.
+		function initFilterBar(pageData) {
+			if ($('#filter-bar').length) return;
+
+			var opts = ''
+				+ '<option value="name">'+_('Name')+'</option>'
+				+ '<option value="trip">'+_('Tripcode')+'</option>'
+				+ '<option value="sub">'+_('Subject')+'</option>'
+				+ '<option value="com">'+_('Comment')+'</option>'
+				+ '<option value="flag">'+_('Flag')+'</option>'
+				+ '<option value="filename">'+_('File name')+'</option>'
+				+ '<option value="filehash">'+_('File hash')+'</option>'
+				+ '<option value="uid">'+_('ID')+'</option>'
+				+ '<option value="ext">'+_('File extension')+'</option>';
+
+			var open = localStorage.filterBarOpen === '1';
+			var $bar = $(
+				'<div id="filter-bar" class="filter-bar">' +
+					'<div class="filter-bar-head">[<a href="#" class="filter-bar-toggle" style="text-decoration:none"></a>]</div>' +
+					'<div class="filter-bar-body"' + (open ? '' : ' style="display:none"') + '>' +
+						'<div class="filter-bar-control">' +
+							'<select class="fb-type">' + opts + '</select> ' +
+							'<input type="text" class="fb-val" placeholder="' + _('value') + '"> ' +
+							'<label><input type="checkbox" class="fb-regex"> ' + _('regex') + '</label> ' +
+							'<button type="button" class="fb-add">' + _('Add') + '</button> ' +
+							'<button type="button" class="fb-clear">' + _('Clear all') + '</button>' +
+						'</div>' +
+						'<table class="js-filter-list filter-bar-list"></table>' +
+					'</div>' +
+				'</div>'
+			);
+
+			function setToggleLabel() {
+				var isOpen = $bar.find('.filter-bar-body').is(':visible');
+				$bar.find('.filter-bar-toggle').text((isOpen ? '\u2212 ' : '+ ') + _('Filters'));
+			}
+
+			// Put it at the top of the board content, wherever that is for this page type.
+			var $anchor = $('form[name="postcontrols"]').first();
+			if (!$anchor.length) $anchor = $('.threads').first();
+			if ($anchor.length) $bar.insertBefore($anchor); else $('body').prepend($bar);
+
+			setToggleLabel();
+
+			$bar.on('click', '.filter-bar-toggle', function (e) {
+				e.preventDefault();
+				var $body = $bar.find('.filter-bar-body');
+				$body.toggle();
+				localStorage.filterBarOpen = $body.is(':visible') ? '1' : '0';
+				setToggleLabel();
+			});
+			$bar.on('click', '.fb-add', function () {
+				var type = $bar.find('.fb-type').val();
+				var value = $bar.find('.fb-val').val();
+				var useRegex = $bar.find('.fb-regex').prop('checked');
+				if (!value) return;
+				$bar.find('.fb-val').val('');
+				addFilter(type, value, useRegex);
+			});
+			$bar.on('keydown', '.fb-val', function (e) {
+				if (e.which === 13) { e.preventDefault(); $bar.find('.fb-add').click(); }
+			});
+			$bar.on('click', '.fb-clear', function () {
+				if (!confirm(_('This will clear all filtering rules including hidden posts.'))) return;
+				setList({ generalFilter: [], postFilter: {}, nextPurge: {}, lastPurge: timestamp() });
+				drawFilterList();
+			});
+
+			drawFilterList();
 		}
 
 		/* 
@@ -912,8 +1041,16 @@ if (active_page === 'thread' || active_page === 'index' || active_page === 'cata
 
 			initStyle();
 			initOptionsPanel();
+			initFilterBar(pageData);
 			initPostMenu(pageData);
 			filterPage(pageData);
+
+			// remove button (delegated: covers both the Options tab and the inline bar lists)
+			$(document).on('click', '.js-filter-list .del-btn', function (e) {
+				e.preventDefault();
+				var $ele = $(e.target);
+				removeFilter($ele.data('type'), $ele.data('val'), $ele.data('useRegex'));
+			});
 
 			// on new posts
 			$(document).on('new_post', function (e, post) {

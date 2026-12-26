@@ -63,6 +63,7 @@
 					<legend>
 						/{{ post.board }}/ - post
 						<a href="{{ post.link }}">#{{ post.id }}</a>
+						{% if post.is_pass %}<span style="display:inline-block;padding:0 5px;border-radius:3px;background:#1a7f37;color:#fff;font-size:11px" title="Pass holder - prioritised">PASS &middot; priority</span>{% endif %}
 						&nbsp;
 						<a class="approve-link" href="?/{{ post.board }}/{{ post.approve_action }}/{{ post.id }}/{{ post.approve_token }}">[Approve]</a>
 						<a class="reject-link" style="color:#b00" href="?/{{ post.board }}/{{ post.reject_action }}/{{ post.id }}/{{ post.reject_token }}" onclick="return confirm('Reject (delete) this post?')">[Reject]</a>

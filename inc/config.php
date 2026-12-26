@@ -276,6 +276,28 @@
 	// Skip checking certain IP addresses against blacklists (for troubleshooting or whatever)
 	$config['dnsbl_exceptions'][] = '127.0.0.1';
 
+	/*
+	 * Darknet / suspicious-connection blocking (general mechanics; site lists stay per-site).
+	 * All OFF by default, like the PoW -- a live site opts in from inc/instance-config.php.
+	 *   imgboard_block_tor        : refuse clearnet access from Tor exit nodes
+	 *   imgboard_block_i2p        : refuse access arriving over the I2P front door
+	 *   imgboard_block_darknet_links : reject posts carrying .onion/.i2p (and alt-root) links
+	 * Suspicious IPs (noted malicious / CSAM spammers) reuse the dashboard IP blocker
+	 * (?/ip-block, imgboard_enforce_ip_block), which already 403s listed IPs/ranges.
+	 * Enforced by imgboard_enforce_access_block() (connections) and, for links, in post.php.
+	 */
+	$config['imgboard_block_tor']           = false;
+	$config['imgboard_block_i2p']           = false;
+	$config['imgboard_block_darknet_links'] = false;
+	// Optional explicit Tor exit-node IP list (checked in addition to the Cloudflare T1 label).
+	$config['imgboard_tor_exits']           = array();
+	// Minimum staff rank allowed to post .onion/.i2p links when the link block is on; everyone
+	// below (regular users and pass members included) is refused. JANITOR by default.
+	$config['mod']['post_darknet_links']    = 10;
+	$config['error']['darknet_link']        = 'Posting .onion or .i2p links is not allowed here.';
+	$config['error']['tor_blocked']         = 'Access over Tor is not allowed here.';
+	$config['error']['i2p_blocked']         = 'Access over I2P is not allowed here.';
+
 	// To prevent bump attacks; returns the thread to last position after the last post is deleted.
 	$config['anti_bump_flood'] = false;
 
@@ -1171,6 +1193,7 @@
 	// Additional Javascript files to include on board index and thread pages. See js/ for available scripts.
 	$config['additional_javascript'][] = 'js/jquery.min.js';
 	$config['additional_javascript'][] = 'js/inline-expanding.js';
+	$config['additional_javascript'][] = 'js/hide-form.js';         // Collapsible post form: [Start a New Thread] / [Post a Reply] on index, thread and catalog
 
 	// Imgboard: user Options panel ([Options] link, top-right of the
 	// boardlist). vichan's panel is modular - each module below registers or
@@ -1941,8 +1964,10 @@
 		'enabled'               => true,
 		// Name used until an admin renames it on ?/passes.
 		'default_name'          => 'Pass',
-		// Pass holders' files skip Media Pending Approval (links still go through LPA).
-		'skip_file_approval'    => true,
+		// Pass holders' media goes through Media Pending Approval and links through Link Pending
+		// Approval, same as everyone else - but their queued items are shown first (priority),
+		// see imgboard_pending_queue(). Set true to let pass files skip MPA again.
+		'skip_file_approval'    => false,
 		// Pass holders' posts also skip Post Pending approval on boards that hold posts.
 		// Hidden-service (Tor/I2P) posts are held regardless.
 		'skip_ppa'              => false,

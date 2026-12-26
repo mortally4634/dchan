@@ -141,6 +141,14 @@
 
 			$link = ($mod) ? $config['root'] . $config['file_mod'] . '?/' . $board['dir'] : $config['root'] . $board['dir'];
 
+			// Imgboard: let visitors start a thread straight from the catalog. The same
+			// post form the board index uses; hide-form.js collapses it behind a toggle.
+			$post_form = Element('post_form.html', Array(
+				'config' => $config,
+				'board'  => $board,
+				'mod'    => $mod,
+			));
+
 			$element = Element('themes/catalog/catalog.html', Array(
 				'settings' => $settings,
 				'config' => $config,
@@ -150,6 +158,7 @@
 				'stats' => $stats,
 				'board' => $board_name,
 				'link' => $link,
+				'post_form' => $post_form,
 				'mod' => $mod
 			));
 

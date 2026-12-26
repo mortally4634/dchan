@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>403 Forbidden</title>
+	<style>
+		body { background:#111; color:#ccc; font-family:sans-serif; text-align:center; margin:0; padding:60px 20px; }
+		.box { max-width:600px; margin:0 auto; }
+		h1 { color:#c00; font-size:42px; margin:0 0 10px; }
+		.reason { background:#1c1c1c; border:1px solid #333; padding:12px; margin:18px 0; color:#eee; text-align:left; }
+		.muted { color:#777; font-size:13px; }
+	</style>
+</head>
+<body>
+	<div class="box">
+		<h1>403 Forbidden</h1>
+		<p>{% trans %}You have been{% endtrans %} <strong>{% trans %}blacklisted{% endtrans %}</strong>
+			{% trans %}from{% endtrans %}
+			{% if ban.board %}<strong>{{ config.board_abbreviation|sprintf(ban.board) }}</strong>{% else %}{% trans %}this site{% endtrans %}{% endif %}.</p>
+		{% if ban.reason %}<div class="reason">{{ ban.reason }}</div>{% endif %}
+		<p class="muted">{% trans %}Ban ID:{% endtrans %} {{ ban.id }}{% if ban.ip %} &middot; {{ ban.ip }}{% endif %}
+			{% if ban.expires %}<br>{% trans %}Expires:{% endtrans %} {{ ban.expires|date(config.ban_date) }}{% else %}<br>{% trans %}This ban does not expire.{% endtrans %}{% endif %}
+		</p>
+	</div>
+</body>
+</html>

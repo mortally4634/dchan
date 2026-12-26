@@ -67,6 +67,23 @@
 	// every visitor's fingerprint .txt). Manager+ only - one tier above Admin.
 	$config['mod']['fp_data']     = 35; // Manager
 
+	/* ---------------------------------------------------------------
+	 * CSAM-spam guard
+	 * ---------------------------------------------------------------
+	 * Auto-reject and permanently (all-boards) ban posts that advertise or solicit
+	 * child sexual abuse material, taking the offender's fingerprint with the ban
+	 * (the 'ban' action captures cookie + device + IP). Detection lives in
+	 * imgboard_csam_spam_check(); tune the regex list via $config['imgboard_csam_patterns'].
+	 */
+	$config['filters'][] = array(
+		'condition'  => array('custom' => 'imgboard_csam_spam_check'),
+		'action'     => 'ban',
+		'reason'     => 'Pedophile',
+		'expires'    => false,
+		'all_boards' => true,
+		'reject'     => true,
+	);
+
 	// Janitors moderate directly with the full delete + ban control suite
 	// ([D] [D+] [D++] [B] [B&D] [B&D+] [B&D++]). Mediators (5) still only propose.
 	// Set here (re-runs on every loadConfig) so it survives the openBoard reload.
@@ -248,7 +265,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '1.9.9';
+	$config['imgboard_dchan_version']     = '2.0.0';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -264,6 +281,26 @@
 		'sitekey' => getenv('VICHAN_TURNSTILE_SITEKEY') ?: '',
 		'secret'  => getenv('VICHAN_TURNSTILE_SECRET') ?: '',
 	];
+
+	// Manager/Root can enable Turnstile and paste the keys from the dashboard (?/turnstile)
+	// with no code change: stored settings take priority over the env defaults above. Setting
+	// it off there clears the keys so no challenge shows.
+	if (function_exists('imgboard_setting_get')) {
+		try {
+			$ts_state = imgboard_setting_get('turnstile_enabled', '');
+			if ($ts_state === '1') {
+				$ts_key = imgboard_setting_get('turnstile_sitekey', '');
+				$ts_sec = imgboard_setting_get('turnstile_secret', '');
+				if ($ts_key !== '' && $ts_sec !== '') {
+					$config['imgboard_turnstile']['sitekey'] = $ts_key;
+					$config['imgboard_turnstile']['secret']  = $ts_sec;
+				}
+			} elseif ($ts_state === '0') {
+				$config['imgboard_turnstile']['sitekey'] = '';
+				$config['imgboard_turnstile']['secret']  = '';
+			}
+		} catch (\Throwable $e) { /* settings table not ready yet */ }
+	}
 
 	// Imgboard: Cloudflare Turnstile replaces the old no-JS image captcha for
 	// new threads. Turn the image captcha off whenever Turnstile is configured, so
@@ -306,8 +343,12 @@
 	// Site-wide staff capcode styles set at ?/capcode-styles (Admin+).
 	imgboard_apply_capcode_styles();
 
-	// Dashboard IP blocker (?/ip-block, Admin+): blocked IPs get a 403 here.
+	// Dashboard IP blocker (?/ip-block, Admin+): blocked (suspicious / noted-malicious) IPs
+	// get a 403 here.
 	imgboard_enforce_ip_block();
+	// Darknet connection block (Tor / I2P). Off by default; a site turns it on with
+	// $config['imgboard_block_tor'] / ['imgboard_block_i2p'] above.
+	imgboard_enforce_access_block();
 
 	@include('inc/secrets.php');
 

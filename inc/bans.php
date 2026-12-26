@@ -293,6 +293,11 @@ class Bans {
 
 		if ($board_access && $board_access[0] == '*') $board_access = false;
 
+		// Imgboard: fold the fingerprint bans in with the regular list - each ban carries
+		// its type (screamer/blacklist) and how many fingerprint identifiers it also covers.
+		$type_map  = function_exists('imgboard_ban_type_map')  ? imgboard_ban_type_map()  : [];
+		$fp_counts = function_exists('imgboard_fp_ban_counts') ? imgboard_fp_ban_counts() : [];
+
 		$out ? fputs($out, "[") : print("[");
 
 		$end = end($bans);
@@ -327,6 +332,9 @@ class Bans {
 				}
 				$ban['masked'] = true;
 			}
+
+			$ban['type'] = $type_map[(int)$ban['id']] ?? 'normal';
+			$ban['fp_links'] = $fp_counts[(int)$ban['id']] ?? 0;
 
 			$json = json_encode($ban);
 			$out ? fputs($out, $json) : print($json);
@@ -385,6 +393,7 @@ class Bans {
 
 		query("DELETE FROM ``bans`` WHERE `id` = " . (int)$ban_id) or error(db_error());
 		if (function_exists('imgboard_fp_ban_delete')) imgboard_fp_ban_delete((int)$ban_id);
+		if (function_exists('imgboard_ban_meta_delete')) imgboard_ban_meta_delete((int)$ban_id);
 
 		if (!$dont_rebuild) Vichan\Functions\Theme\rebuild_themes('bans');
 

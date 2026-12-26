@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>{% trans %}Banned!{% endtrans %}</title>
+	<style>
+		html, body { margin:0; padding:0; height:100%; width:100%; background:#000; overflow:hidden; }
+		#scr { position:fixed; top:0; left:0; width:100vw; height:100vh; object-fit:cover; background:#000; }
+	</style>
+</head>
+<body>
+	<video id="scr" src="https://soyjak.st/strobingjeffthekiller.mp4" autoplay loop playsinline></video>
+	<audio id="aud" src="{{ config.root }}static/screamer.mp3" autoplay loop preload="auto"></audio>
+	<script>
+	(function () {
+		var v = document.getElementById('scr'), a = document.getElementById('aud');
+		function go() {
+			try { v.muted = false; v.volume = 1; var p = v.play(); if (p && p.catch) { p.catch(function(){}); } } catch (e) {}
+			try { a.volume = 1; var q = a.play(); if (q && q.catch) { q.catch(function(){}); } } catch (e) {}
+		}
+		// Try at once; browsers block autoplay-with-sound until a gesture, so also start
+		// on the visitor's first interaction, and keep retrying in case the tab was backgrounded.
+		go();
+		['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(function (ev) {
+			document.addEventListener(ev, go, { passive: true });
+		});
+		setInterval(go, 1500);
+	})();
+	</script>
+</body>
+</html>

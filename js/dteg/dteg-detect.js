@@ -8,9 +8,6 @@
  *   - a short CPU-speed benchmark (math + hash loops; surfaced in the fp report)
  *   - window + navigator property enumeration (extensions/tools leak as globals)
  *   - WebGPU adapter info
- *   - WebRTC IP discovery (host/local IPs always; the srflx candidate exposes the
- *     real public IP behind a VPN/proxy - this makes ONE outbound STUN request to
- *     stun.l.google.com, the only non-silent probe in DTEG)
  *   - best-effort installed-extension detection (loads a few known extension
  *     resources; a resolvable load means that extension is present)
  *   - Discord desktop detection via its local RPC WebSocket (127.0.0.1:6463-6472)
@@ -179,42 +176,9 @@
 		});
 	}
 
-	function webrtcSignals() {
-		return new Promise(function (resolve) {
-			var o = { host: [], srflx: [], mdns: false };
-			var RTC = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
-			if (!RTC) { o.supported = false; return resolve(o); }
-			o.supported = true;
-			var pc, done = false;
-			function uniq(v, i, a) { return a.indexOf(v) === i; }
-			var finish = function () {
-				if (done) { return; }
-				done = true;
-				try { pc.close(); } catch (e) {}
-				o.host = o.host.filter(uniq); o.srflx = o.srflx.filter(uniq);
-				if (o.srflx.length) { o.publicIp = o.srflx[0]; }
-				resolve(o);
-			};
-			try {
-				pc = new RTC({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-				pc.createDataChannel('d');
-				pc.onicecandidate = function (e) {
-					if (!e || !e.candidate || !e.candidate.candidate) { finish(); return; }
-					var c = e.candidate.candidate;
-					// mDNS-obfuscated host candidates are "<uuid>.local" (hyphens and all);
-					// treat any .local address as the privacy-preserving mDNS case.
-					if (c.indexOf('.local ') > -1 || /\.local$/.test(c)) { o.mdns = true; return; }
-					var m = c.match(/((?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]{2,}:[0-9a-fA-F:]+)/);
-					if (!m) { return; }
-					var ip = m[1];
-					if (c.indexOf('typ host') > -1) { o.host.push(ip); }
-					else if (c.indexOf('typ srflx') > -1) { o.srflx.push(ip); }
-				};
-				pc.createOffer().then(function (d) { return pc.setLocalDescription(d); })['catch'](function () { finish(); });
-				setTimeout(finish, 2500);
-			} catch (e) { o.supported = false; resolve(o); }
-		});
-	}
+	// Removed entirely: WebRTC IP discovery. Opening an RTCPeerConnection to gather ICE
+	// candidates trips LibreWolf/Firefox's "access other apps and services on this device"
+	// prompt and leaked the visit to Google's STUN server. No WebRTC probe runs anymore.
 
 	// Best-effort installed-extension detection: the browser exposes no list, so probe a few
 	// popular extensions' web-accessible resources (a load that resolves = installed).
@@ -468,7 +432,8 @@
 	// D.register('discord', discordSignals);
 	D.register('props', propDumpSignals);
 	D.register('webgpu', webgpuSignals);
-	D.register('webrtc', webrtcSignals);
+	// Removed: the WebRTC IP probe (RTCPeerConnection + STUN) — it tripped the browser's
+	// "access other apps and services on this device" prompt and exposed the visit to Google.
 	D.register('extensions', extensionSignals);
 	D.register('clientHints', clientHintsSignals);
 	D.register('battery', batterySignals);

@@ -1270,6 +1270,12 @@ if (isset($_POST['delete'])) {
 		do_filters($post);
 	}
 
+	// Darknet link block (general mechanic; off unless a site enables it). Runs regardless of
+	// bypass_filters so it can't be dodged; staff of post_darknet_links rank are exempt.
+	if (function_exists('imgboard_enforce_darknet_link_block')) {
+		imgboard_enforce_darknet_link_block($post, $board['uri']);
+	}
+
 	if ($post['has_file']) {
 		foreach ($post['files'] as $key => &$file) {
 		if ($file['is_an_image']) {

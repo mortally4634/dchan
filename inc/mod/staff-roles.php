@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798083873;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798322400;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -71,6 +71,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Set staff capcode colours (Capcode styles) and block IPs from the site (IP blocker), both on the dashboard.',
 			'Read and edit the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Temp-JSID).' ],
 		35 => [ 'Open and export visitor fingerprint data.',
+			'Turn Cloudflare Turnstile on or off and paste its keys on the dashboard (Cloudflare Turnstile) &mdash; no code change needed.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],
 		40 => [ 'You own the site: JSID, the config editor, themes and raw HTML are yours alone.',
 			'Only you assign the Manager and Root roles.',
@@ -84,6 +85,10 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		if ($rank <= $type) $mine = array_merge($mine, $items);
 	}
 	$out .= $section('What you do', $list($mine));
+
+	$out .= $section('Pass holders in the queues', $list([
+		"Pass holders' media and links now go through the same MPA and LPA queues as everyone else. Their items are floated to the top of the queue and marked <b>PASS &middot; priority</b> &mdash; review those first.",
+	]));
 
 	$out .= $section('MPA: pending files', $list([
 		'<b>Approve</b> a file that breaks no rule and fits the board.',
@@ -109,6 +114,14 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		'Give the rule number as the reason. A single off-topic or careless post usually only needs removing.',
 		'Reject removes the post, so ' . $ban . ' first, with the control on the post shown in the queue.',
 	]));
+
+	if (!$mediator) {
+		$out .= $section('Ban types &amp; reach', $list([
+			'On the ban form pick a <b>type</b>: <b>Normal</b> (the standard ban page), <b>Screamer</b> (a strobing clip with sound plays for the banned user on every request), or <b>Blacklist</b> (a bare 403 everywhere but the ban notice).',
+			"Every ban also covers the offender's device fingerprint, not just their IP, so it follows them across address changes. The ban list marks a ban that carries fingerprints with an <b>FP&times;N</b> badge.",
+			'Deleted and banned-from posts by an IP or device now appear on its <b>?/IP</b> and <b>?/fp</b> records (if you may view deleted posts), so a poster\'s full history is visible from either page.',
+		]));
+	}
 
 	if ($type === 40) {
 		$pending = 'Leave it pending (it is hidden from the public) and ban the poster without deleting. Report it (NCMEC CyberTipline), then Reject + hashban.';

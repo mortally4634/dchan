@@ -1,0 +1,38 @@
+<div class="turnstile-settings">
+	<p>
+		<strong>Cloudflare Turnstile</strong> is a privacy-friendly CAPTCHA shown when starting a
+		new thread. Create a free widget at
+		<a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener">Cloudflare &rarr; Turnstile</a>,
+		then paste the <em>Site Key</em> and <em>Secret Key</em> below and tick <em>Enabled</em>.
+		Nothing else is needed &mdash; no code change.
+	</p>
+	<p class="unimportant">
+		Status:
+		{% if enabled and sitekey and has_secret %}<strong style="color:#080">on</strong>
+		{% elseif enabled %}<strong style="color:#b00">enabled but keys incomplete</strong>
+		{% else %}<strong>off</strong>{% endif %}.
+		While Turnstile is on, the built-in no-JS image captcha is disabled so only one challenge shows.
+	</p>
+
+	<form method="post" action="?/turnstile">
+		<input type="hidden" name="token" value="{{ token }}">
+		<table>
+			<tr>
+				<th style="text-align:left;padding:4px 8px"><label for="ts-enabled">Enabled</label></th>
+				<td style="padding:4px 8px"><input type="checkbox" id="ts-enabled" name="enabled" value="1"{% if enabled %} checked{% endif %}></td>
+			</tr>
+			<tr>
+				<th style="text-align:left;padding:4px 8px"><label for="ts-sitekey">Site Key</label></th>
+				<td style="padding:4px 8px"><input type="text" id="ts-sitekey" name="sitekey" size="40" maxlength="128" autocomplete="off" value="{{ sitekey|e }}"></td>
+			</tr>
+			<tr>
+				<th style="text-align:left;padding:4px 8px"><label for="ts-secret">Secret Key</label></th>
+				<td style="padding:4px 8px">
+					<input type="password" id="ts-secret" name="secret" size="40" maxlength="128" autocomplete="off" placeholder="{% if has_secret %}(stored &mdash; leave blank to keep){% else %}paste secret key{% endif %}">
+					<div class="unimportant">The secret is stored write-only and never shown again. Leave blank to keep the current one.</div>
+				</td>
+			</tr>
+		</table>
+		<p><input type="submit" value="Save"></p>
+	</form>
+</div>

@@ -21,6 +21,8 @@
 		</div>
 	</header>
 
+	{% if post_form %}<div class="catalog-postform">{{ post_form }}</div>{% endif %}
+
 	<span>{% trans 'Sort by' %}: </span>
 	<select id="sort_by" style="display: inline-block">
 		<option selected value="bump:desc">{% trans 'Bump order' %}</option>

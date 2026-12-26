@@ -30,6 +30,22 @@ $ctx = Vichan\build_context($config);
 check_login($ctx, true);
 if ($mod) imgboard_deliver_role_guide($mod);
 
+// Mod pagination (Previous/Next) renders as GET <form>s that submit status=301 and
+// r=<?/board/N.html> back to mod.php, because a form can't carry the ?/… path in its
+// action the way a plain link can. Honor that redirect here. Only same-site mod links
+// (values beginning with "?") are followed, so this can't be abused as an open redirect.
+if (isset($_GET['status'], $_GET['r']) && is_string($_GET['r'])) {
+	$dest = $_GET['r'];
+	if ($dest !== '' && $dest[0] === '?' && strpbrk($dest, "\r\n") === false) {
+		$code = (int)$_GET['status'];
+		if (!in_array($code, [301, 302, 303, 307, 308], true)) {
+			$code = $config['redirect_http'];
+		}
+		header('Location: ' . $dest, true, $code);
+		exit;
+	}
+}
+
 $query = isset($_SERVER['QUERY_STRING']) ? rawurldecode($_SERVER['QUERY_STRING']) : '';
 
 // Overboard in mod mode: canonical URL is ?/o/ (with slash). Redirect the bare ?/o form

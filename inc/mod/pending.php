@@ -143,6 +143,11 @@ $config['mod']['custom_pages']['/capcode-styles'] = 'secure_POST capcode_styles'
 $config['mod']['edit_ipblock'] = 30;  // Admins only
 $config['mod']['custom_pages']['/ip-block'] = 'secure_POST ip_block';
 
+// Cloudflare Turnstile: Manager (35) and Root (40) turn it on and paste their keys from the
+// dashboard (?/turnstile) - no code change. Stored keys override the env defaults.
+$config['mod']['edit_turnstile'] = 35;  // Manager + Root
+$config['mod']['custom_pages']['/turnstile'] = 'secure_POST turnstile';
+
 // Drag-to-reorder top bar editor (reorder/hide nav links + boards). The
 // dashboard link lives in the Administration section (mod/dashboard.html),
 // gated by edit_topbar so it only shows for roles that may use it.
@@ -385,9 +390,19 @@ function imgboard_pending_queue(string $where, string $approve_action, string $k
 				$post['preview_links'] = imgboard_post_links($post);
 			}
 
+			// Pass holders' items are flagged and floated to the top (priority review).
+			$post['is_pass'] = !empty($post['pass_id']);
+
 			$pending[] = $post;
 		}
 	}
+	// Priority: pass holders first, then newest first within each group.
+	usort($pending, function ($a, $b) {
+		$pa = empty($a['is_pass']) ? 0 : 1;
+		$pb = empty($b['is_pass']) ? 0 : 1;
+		if ($pa !== $pb) return $pb - $pa;
+		return ((int)($b['time'] ?? 0)) <=> ((int)($a['time'] ?? 0));
+	});
 	return $pending;
 }
 
@@ -1616,7 +1631,7 @@ const IMGBOARD_DEFAULT_PRIVACY = <<<'HTML'
 	<li><b>What you post:</b> the text, name, files, file names and file hashes you submit, and the deletion password you choose.</li>
 	<li><b>Your IP address,</b> stored with each post and used to moderate and stop abuse.</li>
 	<li><b>Cookies:</b> a random ID that is stamped on your posts, a short-lived captcha cookie, and on the Tor and I2P mirrors a random cookie that stands in for an IP address. Staff use a login cookie.</li>
-	<li><b>Device information:</b> the technical headers your browser sends (such as its name, language and the page you came from), recorded when you post and when scripts report back. When scripts are enabled we also collect a detailed browser and device fingerprint: screen, graphics, fonts, audio, media devices, time zone, hardware, battery, network type, permission states, installed browser extensions and desktop apps we test for, timing of typing and mouse movement (never what you type), and network addresses your browser reveals over WebRTC, which can include your real address when you use a VPN or proxy. This is collected when you load pages, whether or not you post, and used to identify visitors who break the rules.</li>
+	<li><b>Device information:</b> the technical headers your browser sends (such as its name, language and the page you came from), recorded when you post and when scripts report back. When scripts are enabled we also collect a detailed browser and device fingerprint: screen, graphics, fonts, audio, media devices, time zone, hardware, battery, network type, permission states, installed browser extensions and desktop apps we test for, timing of typing and mouse movement (never what you type). This is collected when you load pages, whether or not you post, and used to identify visitors who break the rules.</li>
 	<li><b>Pass accounts:</b> if you apply for one, the username you choose, your password (stored only as a hash), the reason you give, your email address if you add one, the IP address you applied from and the one you last logged in from, and when you applied and logged in. Logging in sets a cookie. IP addresses of failed logins are recorded to limit password guessing. Applications and accounts are kept until staff delete them.</li>
 </ul>
 <h4>Who can see it</h4>
@@ -1625,7 +1640,6 @@ const IMGBOARD_DEFAULT_PRIVACY = <<<'HTML'
 <ul>
 	<li>The site is served through <b>Cloudflare</b>, which handles your connection and sees your IP address. New threads may require a Cloudflare Turnstile challenge. Country flags are taken from Cloudflare.</li>
 	<li>IP addresses of people who post may be checked against a VPN and proxy detection service (proxycheck.io).</li>
-	<li>The fingerprint script contacts a Google STUN server (stun.l.google.com), which therefore sees your IP address.</li>
 	<li>The Tor and I2P mirrors do not see your real IP address; each visitor is given a stand-in address derived from a cookie.</li>
 </ul>
 <h4>Keeping and sharing</h4>
@@ -2577,6 +2591,81 @@ function imgboard_enforce_ip_block(): void {
 	}
 }
 
+/* ----------------------------------------------------------------------- *
+ *  Darknet connection blocking (Tor / I2P)
+ *
+ *  General mechanic, OFF by default (set $config['imgboard_block_tor'] /
+ *  ['imgboard_block_i2p'] on in a live site). Enforced on every request from
+ *  inc/instance-config.php, like imgboard_enforce_ip_block(). The mod panel is
+ *  exempt so staff keep access. "Suspicious IP" blocking is the dashboard IP
+ *  blocker above; nothing extra is needed here for it.
+ * ----------------------------------------------------------------------- */
+
+// Clearnet access via a Tor exit node: Cloudflare labels exit traffic country "T1"; an
+// optional explicit exit-node list is also honoured. (The .onion front door, fdd0::/16,
+// is the hidden-service mirror, not an exit, and is left to the mirror's own config.)
+function imgboard_request_is_tor(): bool {
+	global $config;
+	if (strtoupper((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '')) === 'T1') return true;
+	$exits = $config['imgboard_tor_exits'] ?? [];
+	if (is_array($exits) && $exits) {
+		$ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+		if ($ip !== '' && in_array($ip, $exits, true)) return true;
+	}
+	return false;
+}
+
+// Access arriving over the I2P front door (fdd1::/16, see docker/nginx/onion.conf).
+function imgboard_request_is_i2p(): bool {
+	return strncmp((string)($_SERVER['REMOTE_ADDR'] ?? ''), 'fdd1:', 5) === 0;
+}
+
+function imgboard_enforce_access_block(): void {
+	global $config;
+	if (PHP_SAPI === 'cli' || empty($_SERVER['REMOTE_ADDR'])) return;
+	if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'mod.php') return;
+	$deny = (!empty($config['imgboard_block_tor']) && imgboard_request_is_tor())
+		|| (!empty($config['imgboard_block_i2p']) && imgboard_request_is_i2p());
+	if ($deny) {
+		http_response_code(403);
+		header('Content-Type: text/plain; charset=utf-8');
+		exit('403 Forbidden');
+	}
+}
+
+// Darknet links (.onion / .i2p and alt-roots) in a post. Separate from imgboard_post_has_link
+// so a site can hard-block these for non-staff while still routing ordinary links through LPA.
+function imgboard_post_darknet_links(array $post): array {
+	static $tlds = null;
+	if ($tlds === null) $tlds = array_fill_keys(['onion', 'i2p', 'loki', 'exit'], true);
+	$hits = [];
+	foreach (imgboard_post_text_parts($post) as $part) {
+		foreach (imgboard_detect_links($part) as $url) {
+			$host = $url;
+			if (preg_match('~^[a-z][a-z0-9+.\-]*://([^/\s]+)~i', $url, $m)) $host = $m[1];
+			$host = preg_replace('~[:/?#].*$~', '', $host);
+			$labels = explode('.', strtolower(trim($host)));
+			$last = end($labels);
+			if (isset($tlds[$last])) $hits[] = $url;
+		}
+	}
+	if (!empty($post['embed']) && preg_match('~\.(?:onion|i2p|loki|exit)\b~i', (string)$post['embed'])) {
+		$hits[] = (string)$post['embed'];
+	}
+	return array_values(array_unique($hits));
+}
+
+// Called from post.php: refuse .onion/.i2p links from anyone below post_darknet_links rank
+// (regular users and pass members included) when the block is on. Staff of rank are exempt.
+function imgboard_enforce_darknet_link_block(array $post, $board_uri): void {
+	global $config;
+	if (empty($config['imgboard_block_darknet_links'])) return;
+	if (hasPermission($config['mod']['post_darknet_links'] ?? 10, $board_uri)) return;
+	if (imgboard_post_darknet_links($post)) {
+		error($config['error']['darknet_link'] ?? 'Posting .onion or .i2p links is not allowed here.');
+	}
+}
+
 function mod_ip_block(Context $ctx) {
 	global $mod, $config;
 	if (!hasPermission($config['mod']['edit_ipblock']))
@@ -2600,6 +2689,36 @@ function mod_ip_block(Context $ctx) {
 		'blocklist' => imgboard_setting_get('ip_blocklist', ''),
 		'count'     => count(imgboard_ip_blocklist()),
 		'token'     => make_secure_link_token('ip-block'),
+	], $mod);
+}
+
+// Cloudflare Turnstile settings, managed from the dashboard by Manager/Root (no code change).
+// The secret is write-only here: it is stored but never echoed back to the page.
+function mod_turnstile(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['edit_turnstile']))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		$enabled = !empty($_POST['enabled']) ? '1' : '0';
+		$sitekey = trim((string) ($_POST['sitekey'] ?? ''));
+		$secret  = trim((string) ($_POST['secret'] ?? ''));
+		imgboard_setting_set('turnstile_enabled', $enabled);
+		imgboard_setting_set('turnstile_sitekey', mb_substr($sitekey, 0, 128));
+		// Only overwrite the secret when a new one is typed; blank leaves the stored one intact.
+		if ($secret !== '') {
+			imgboard_setting_set('turnstile_secret', mb_substr($secret, 0, 128));
+		}
+		modLog('Updated Cloudflare Turnstile settings (' . ($enabled === '1' ? 'on' : 'off') . ')');
+		header('Location: ?/' . imgboard_mod_ext('turnstile'), true, $config['redirect_http']);
+		return;
+	}
+
+	echo mod_page('Cloudflare Turnstile', 'mod/turnstile.html', [
+		'enabled'    => imgboard_setting_get('turnstile_enabled', '') === '1',
+		'sitekey'    => imgboard_setting_get('turnstile_sitekey', ''),
+		'has_secret' => imgboard_setting_get('turnstile_secret', '') !== '',
+		'token'      => make_secure_link_token('turnstile'),
 	], $mod);
 }
 
@@ -3169,8 +3288,8 @@ function imgboard_fp_log_table(): string {
  *  Fingerprint payload encryption at rest
  *
  *  The stored device/network signals (components, payload, headers) are
- *  sensitive -- they can include WebRTC-discovered IPs, installed fonts/
- *  extensions, and full request headers. Encrypting them with authenticated
+ *  sensitive -- they can include installed fonts/extensions, device
+ *  identifiers, and full request headers. Encrypting them with authenticated
  *  AES-256-GCM means a leaked DB dump, a stolen backup, or an SQL-injection
  *  read yields ciphertext, not a visitor's device profile. The key is derived
  *  from an existing per-install secret, so nothing new needs configuring.
@@ -3542,6 +3661,84 @@ function imgboard_fp_ban_move(int $from, int $to): void {
 	$q->bindValue(':to', $to, PDO::PARAM_INT);
 	$q->bindValue(':from', $from, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
+	imgboard_ban_meta_table();
+	$m = prepare("UPDATE IGNORE ``imgboard_ban_meta`` SET `ban_id` = :to WHERE `ban_id` = :from");
+	$m->bindValue(':to', $to, PDO::PARAM_INT);
+	$m->bindValue(':from', $from, PDO::PARAM_INT);
+	$m->execute() or error(db_error($m));
+}
+
+/* ----------------------------------------------------------------------- *
+ *  Ban "type" (normal / screamer / blacklist)
+ *
+ *  Stored in its own auto-created table (never ALTER the core `bans` table).
+ *  'normal' is the default and stores no row. 'screamer' shows an external
+ *  strobing clip with our own audio layered on top; 'blacklist' serves a bare
+ *  403 announcement everywhere. Enforced in displayBan().
+ * ----------------------------------------------------------------------- */
+const IMGBOARD_BAN_TYPES = ['normal', 'screamer', 'blacklist'];
+
+function imgboard_ban_meta_table(): string {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_ban_meta`` (
+		`ban_id` INT NOT NULL,
+		`type` VARCHAR(16) NOT NULL DEFAULT 'normal',
+		PRIMARY KEY (`ban_id`)
+	) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+	return 'imgboard_ban_meta';
+}
+
+function imgboard_ban_set_type(int $ban_id, string $type): void {
+	$type = in_array($type, IMGBOARD_BAN_TYPES, true) ? $type : 'normal';
+	imgboard_ban_meta_table();
+	if ($type === 'normal') {
+		$q = prepare("DELETE FROM ``imgboard_ban_meta`` WHERE `ban_id` = :b");
+		$q->bindValue(':b', $ban_id, PDO::PARAM_INT);
+		$q->execute() or error(db_error($q));
+		return;
+	}
+	$q = prepare("INSERT INTO ``imgboard_ban_meta`` (`ban_id`, `type`) VALUES (:b, :t)
+		ON DUPLICATE KEY UPDATE `type` = :t2");
+	$q->bindValue(':b', $ban_id, PDO::PARAM_INT);
+	$q->bindValue(':t', $type);
+	$q->bindValue(':t2', $type);
+	$q->execute() or error(db_error($q));
+}
+
+function imgboard_ban_type(int $ban_id): string {
+	static $cache = [];
+	if ($ban_id <= 0) return 'normal';
+	if (array_key_exists($ban_id, $cache)) return $cache[$ban_id];
+	imgboard_ban_meta_table();
+	$q = prepare("SELECT `type` FROM ``imgboard_ban_meta`` WHERE `ban_id` = :b LIMIT 1");
+	$q->bindValue(':b', $ban_id, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	$t = $q->fetchColumn();
+	return $cache[$ban_id] = ($t !== false && in_array($t, IMGBOARD_BAN_TYPES, true)) ? $t : 'normal';
+}
+
+function imgboard_ban_meta_delete(int $ban_id): void {
+	imgboard_ban_meta_table();
+	$q = prepare("DELETE FROM ``imgboard_ban_meta`` WHERE `ban_id` = :b");
+	$q->bindValue(':b', $ban_id, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+}
+
+// ban_id => type, for every non-normal ban (used to annotate the main ban list).
+function imgboard_ban_type_map(): array {
+	imgboard_ban_meta_table();
+	$q = query("SELECT `ban_id`, `type` FROM ``imgboard_ban_meta``") or error(db_error());
+	$out = [];
+	while ($r = $q->fetch(PDO::FETCH_ASSOC)) { $out[(int)$r['ban_id']] = $r['type']; }
+	return $out;
+}
+
+// ban_id => count of linked fingerprint identifiers (devices + cookies + nets).
+function imgboard_fp_ban_counts(): array {
+	imgboard_fp_ban_ids_table();
+	$q = query("SELECT `ban_id`, COUNT(*) AS `n` FROM ``imgboard_fp_ban_ids`` GROUP BY `ban_id`") or error(db_error());
+	$out = [];
+	while ($r = $q->fetch(PDO::FETCH_ASSOC)) { $out[(int)$r['ban_id']] = (int)$r['n']; }
+	return $out;
 }
 
 // Bans that have identifiers linked, newest first.
@@ -3908,6 +4105,22 @@ function imgboard_fp_activity(string $key): array {
 		if ($r['ip']) $ips[$r['ip']] = true;
 	}
 	$ips = array_slice(array_map('strval', array_keys($ips)), 0, 100);
+
+	// Archived (deleted / banned-from) posts from any address tied to this fingerprint, for
+	// staff who may view deleted posts on that board. The archive keeps the IP, so match on
+	// it; bodies carry the reason so the deletion is self-explanatory in the activity feed.
+	if ($ips && function_exists('imgboard_deleted_posts_table')) {
+		$del_boards = array_values(array_filter(array_keys($boards), fn($uri) => hasPermission($config['mod']['view_deleted'], $uri)));
+		if ($del_boards) {
+			imgboard_deleted_posts_table();
+			foreach ($rows('SELECT `board`, `post_id`, `thread`, `subject`, `body_nomarkup`, `time`, `ip`, `num_files`, `reason`, `was_banned` FROM ``deleted_posts`` WHERE `ip` IN (' . $quoted($ips) . ') AND `board` IN (' . $quoted($del_boards) . ') ORDER BY `time` DESC LIMIT 200') as $d) {
+				$text = trim(($d['subject'] ?? '') . ' ' . ($d['body_nomarkup'] ?? ''));
+				if ($d['num_files']) $text = '[' . $d['num_files'] . ' file(s)] ' . $text;
+				if ($d['reason']) $text = '(' . ($d['was_banned'] ? 'banned' : 'deleted') . ': ' . $d['reason'] . ') ' . $text;
+				$add($d['was_banned'] ? 'Banned+deleted' : 'Deleted', $d['time'], (string)$d['board'], $d['ip'], $text);
+			}
+		}
+	}
 
 	if ($ips && hasPermission($config['mod']['show_ip'])) {
 		foreach ($rows('SELECT `time`, `ip`, `board`, `post`, `reason` FROM ``reports`` WHERE `ip` IN (' . $quoted($ips) . ') ORDER BY `time` DESC LIMIT 100') as $r) {

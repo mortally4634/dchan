@@ -8,11 +8,11 @@
  */
 
 $(document).ready(() => {
- if (active_page !== 'index' && active_page !== 'thread')
+ if (active_page !== 'index' && active_page !== 'thread' && active_page !== 'catalog')
  return;
 
  let form_el = $('form[name="post"]');
- let form_msg = active_page === 'index' ? 'Start a New Thread' : 'Post a Reply';
+ let form_msg = active_page === 'thread' ? 'Post a Reply' : 'Start a New Thread';
 
  form_el.hide();
  form_el.after(`<div id="show-post-form" style="font-size:175%;text-align:center;font-weight:bold">[<a href="#" style="text-decoration:none">${_(form_msg)}</a>]</div>`);

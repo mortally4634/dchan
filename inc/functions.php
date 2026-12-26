@@ -767,6 +767,27 @@ function displayBan($ban) {
 
 	$ban['ip'] = $_SERVER['REMOTE_ADDR'];
 
+	// Imgboard: ban "type" decides how the ban is presented.
+	$ban['type'] = function_exists('imgboard_ban_type') ? imgboard_ban_type((int)$ban['id']) : 'normal';
+
+	if ($ban['type'] === 'screamer') {
+		// Full-page takeover: an external strobing clip with our own audio layered over it,
+		// (re)started on load and on the visitor's first interaction (autoplay-with-sound is
+		// blocked otherwise). Shown on every request for as long as the ban stands.
+		if (!headers_sent()) {
+			header('Content-Type: text/html; charset=utf-8');
+		}
+		die(Element('banned_screamer.html', array('config' => $config, 'ban' => $ban)));
+	}
+	if ($ban['type'] === 'blacklist') {
+		// Blacklisted: forbidden everywhere; the only thing ever served is this bare notice.
+		if (!headers_sent()) {
+			http_response_code(403);
+			header('Content-Type: text/html; charset=utf-8');
+		}
+		die(Element('banned_blacklist.html', array('config' => $config, 'ban' => $ban)));
+	}
+
 	if ($ban['post'] && isset($ban['post']['board'], $ban['post']['id'])) {
 		if (openBoard($ban['post']['board'])) {
 			$query = query(sprintf("SELECT `files` FROM ``posts_%s`` WHERE `id` = " .
@@ -3074,6 +3095,65 @@ function hashPassword($password) {
 	global $config;
 
 	return hash('sha3-256', $password . $config['secure_password_salt']);
+}
+
+/*
+ * CSAM-spam guard. Returns true when a post advertises or solicits child sexual abuse
+ * material, so the filter that uses it can reject the post and ban the offender (and, via
+ * the ban action's identity capture, their fingerprint). Matched case-insensitively against
+ * the subject, name, email, comment, any embed and uploaded filenames. Kept deliberately
+ * specific (never a bare "cp") to avoid false positives; override the list with
+ * $config['imgboard_csam_patterns'] to tune it per site.
+ */
+function imgboard_csam_patterns(): array {
+	global $config;
+	if (isset($config['imgboard_csam_patterns']) && is_array($config['imgboard_csam_patterns'])) {
+		return $config['imgboard_csam_patterns'];
+	}
+	return [
+		// Known CSAM-community tags (specific enough to stand alone).
+		'~\bhussyfan\b~i',
+		'~\bpthc\b~i',
+		'~\bpedo\s*mom\b~i',
+		'~\bchild\s*p[o0]rn~i',
+		'~\bchildp[o0]rn~i',
+		'~\bkiddie\s*p[o0]rn~i',
+		'~\br[a@]pe\s+(?:kids?|children|minors?)\b~i',
+		'~\bl[o0]li\s*(?:cp|p[o0]rn|dump|pack|link|collection)~i',
+		'~\blpa\s+bypass\b~i',
+		// "cp" only in a clear solicitation context (never the bare token - avoids the Unix
+		// `cp` command, "cp2077", etc).
+		'~\bfree\s+cp\b~i',
+		'~\b(?:get|gib|want|need|download|dl|trad(?:e|ing)|sell(?:ing)?|buy(?:ing)?|shar(?:e|ing)|drop(?:ping)?)\b[^\r\n]{0,15}\bcp\b~i',
+		'~\bcp\b[^\r\n]{0,15}\b(?:link|links|folder|mega|pack|packs|collection|dump|server|discord|telegram|vids?|videos?|pics?|p[o0]rn)\b~i',
+		// "cheese pizza" is also an ordinary food, so only when paired with solicitation.
+		'~\bcheese\s+pizzas?\b[^\r\n]{0,30}\b(?:link|mega|here|folder|dump|download|dl|join|free|collection|server|discord|telegram|gib|get)\b~i',
+		'~\b(?:link|mega|here|folder|dump|free|collection|gib)\b[^\r\n]{0,30}\bcheese\s+pizzas?\b~i',
+		// File-host links paired with terms soliciting minors.
+		'~(?:mega\.(?:nz|co\.nz)|gofile\.io|anonfiles|pixeldrain\.com|cyberdrop|bunkr)[^\r\n]{0,40}\b(?:cp|l[o0]li|pthc|hussyfan|child|preteen|pre-?teen|jailbait)\b~i',
+		'~\b(?:preteen|pre-?teen|jailbait|underage)\b[^\r\n]{0,30}\b(?:nudes?|p[o0]rn|pics?|vids?|videos?|link|mega)\b~i',
+	];
+}
+
+function imgboard_csam_spam_check($post): bool {
+	$parts = array();
+	foreach (array('subject', 'name', 'email', 'body_nomarkup', 'body', 'embed') as $k) {
+		if (isset($post[$k]) && is_string($post[$k]) && $post[$k] !== '') {
+			$parts[] = $post[$k];
+		}
+	}
+	if (!empty($post['files']) && is_array($post['files'])) {
+		foreach ($post['files'] as $file) {
+			$fn = is_array($file) ? ($file['filename'] ?? '') : (is_object($file) ? ($file->filename ?? '') : '');
+			if ($fn !== '') { $parts[] = $fn; }
+		}
+	}
+	$hay = implode("\n", $parts);
+	if ($hay === '') { return false; }
+	foreach (imgboard_csam_patterns() as $re) {
+		if (@preg_match($re, $hay) === 1) { return true; }
+	}
+	return false;
 }
 
 // Thanks to https://gist.github.com/marijn/3901938

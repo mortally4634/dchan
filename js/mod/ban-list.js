@@ -39,6 +39,17 @@ var banlist_init = function(token, my_boards, inMod) {
 	  suf = "<br /><br /><strong>"+_("Message:")+"</strong><br />"+f.message;
 	}
 
+	// Imgboard: fold the fingerprint bans into this list - show how many fingerprint
+	// identifiers a ban also covers, plus a tag for screamer / blacklist bans (staff only).
+	if (inMod) {
+	  if (f.fp_links && (f.fp_links|0) > 0)
+	    add += "<span title='"+_("This ban also covers")+" "+(f.fp_links|0)+" "+_("fingerprint identifier(s)")+"' style='display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;background:#555;color:#fff;font-size:10px;line-height:15px'>FP&times;"+(f.fp_links|0)+"</span>";
+	  if (f.type == 'screamer')
+	    add += "<span style='display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;background:#b000b0;color:#fff;font-size:10px;line-height:15px'>"+_("SCREAMER")+"</span>";
+	  else if (f.type == 'blacklist')
+	    add += "<span style='display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;background:#c00;color:#fff;font-size:10px;line-height:15px'>"+_("BLACKLIST")+"</span>";
+	}
+
 	if (add) { add = "<div style='float: right;'>"+add+"</div>"; }
 
         if (f.reason) return add + f.reason + suf;

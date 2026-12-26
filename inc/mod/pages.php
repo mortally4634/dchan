@@ -1048,6 +1048,27 @@ function mod_ip(Context $ctx, $cip) {
 		}
 	}
 
+	// Archived (deleted / banned-from) posts from this IP, for staff who may view deleted
+	// posts on the board. The archive stores the IP, so it keys straight off it. Bodies are
+	// neutralised (links/embeds made inert) exactly as on the ?/deleted page.
+	$args['deleted_posts'] = [];
+	$del_boards = array_values(array_filter($boards, fn($b) => hasPermission($config['mod']['view_deleted'], $b['uri'])));
+	if ($del_boards && function_exists('imgboard_deleted_posts_table')) {
+		imgboard_deleted_posts_table();
+		$allowed = array_map(fn($b) => $b['uri'], $del_boards);
+		$ph = []; $params = [':ip' => $ip];
+		foreach ($allowed as $i => $uri) { $ph[] = ":db$i"; $params[":db$i"] = $uri; }
+		$q = prepare("SELECT * FROM ``deleted_posts`` WHERE `ip` = :ip AND `board` IN (" . implode(',', $ph) . ") ORDER BY `deleted_at` DESC, `id` DESC LIMIT 100");
+		foreach ($params as $k => $v) $q->bindValue($k, $v);
+		$q->execute() or error(db_error($q));
+		$dels = $q->fetchAll(PDO::FETCH_ASSOC);
+		if (function_exists('imgboard_archive_neutralize_body')) {
+			foreach ($dels as &$e) { $e['body'] = imgboard_archive_neutralize_body((string)($e['body'] ?? '')); }
+			unset($e);
+		}
+		$args['deleted_posts'] = $dels;
+	}
+
 	$args['boards'] = $boards;
 	$args['token'] = make_secure_link_token('ban');
 
@@ -1190,6 +1211,7 @@ function mod_ban(Context $ctx) {
 			'reason'   => $_POST['reason'],
 			'length'   => $_POST['length'],
 			'board'    => $_POST['board'],
+			'ban_type' => $_POST['ban_type'] ?? 'normal',
 			'redirect' => $_POST['redirect'] ?? '',
 			'token'    => make_secure_link_token('ban'),
 		], $mod);
@@ -1203,6 +1225,8 @@ function mod_ban(Context $ctx) {
 	foreach (array_slice($chosen, 1) as $key) {
 		imgboard_fp_ban_capture($ban_id, $identity($key), true);
 	}
+	if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
+		imgboard_ban_set_type((int)$ban_id, (string)$_POST['ban_type']);
 
 	if (!empty($_POST['redirect']))
 		header('Location: ' . $_POST['redirect'], true, $config['redirect_http']);
@@ -1812,8 +1836,12 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 			$ip = $_POST['ip'];
 
 		imgboard_require_ban_scope($_POST['board'] == '*' ? false : $_POST['board']);
-		Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $_POST['board'] == '*' ? false : $_POST['board'],
+		// The $_post identity is always passed, so every post ban also bans the offender's
+		// fingerprint, not just their IP (Bans::new_ban -> imgboard_fp_ban_capture).
+		$new_ban_id = Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $_POST['board'] == '*' ? false : $_POST['board'],
 			false, $config['ban_show_post'] ? $_post : false, $_post);
+		if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
+			imgboard_ban_set_type((int)$new_ban_id, (string)$_POST['ban_type']);
 
 		if (isset($_POST['public_message'], $_POST['message'])) {
 			// public ban message

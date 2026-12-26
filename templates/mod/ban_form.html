@@ -87,6 +87,17 @@ $(document).ready(function(){
 				<input type="text" name="length" id="length" size="20" maxlength="40">
 					<span class="unimportant">(eg. "2d1h30m" or "2 days")</span></td>
 			</tr>
+		{% if not edit_ban and not fp_action %}
+		<tr>
+			<th>{% trans 'Ban type' %}</th>
+			<td>
+				<label style="display:inline;margin-right:10px"><input type="radio" name="ban_type" value="normal" checked> {% trans 'Normal' %}</label>
+				<label style="display:inline;margin-right:10px"><input type="radio" name="ban_type" value="screamer"> {% trans 'Screamer' %}</label>
+				<label style="display:inline"><input type="radio" name="ban_type" value="blacklist"> {% trans 'Blacklist' %}</label>
+				<div class="unimportant" style="margin-top:3px">{% trans 'Screamer: a strobing clip with audio plays on every page. Blacklist: 403 everywhere but the ban notice.' %}</div>
+			</td>
+		</tr>
+		{% endif %}
 		<tr>
 			<th>{% trans 'Board' %}</th>
 			<td>

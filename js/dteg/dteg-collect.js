@@ -11,15 +11,15 @@
  *
  * The other DTEG files register extra collectors onto window.DTEG and are loaded
  * after this one:
- *   dteg-detect.js    headless/automation battery, CPU benchmark, WebRTC IP
- *                     discovery, WebGPU, window/navigator property dump,
- *                     best-effort extension detection.
+ *   dteg-detect.js    headless/automation battery, CPU benchmark, WebGPU,
+ *                     window/navigator property dump, best-effort extension
+ *                     detection.
  *   dteg-behavior.js  input cadence (keystroke/mouse TIMING only - never which
  *                     keys are pressed or any field value), for bot detection.
  *
  * This core stays silent and passive (no permission prompts / indicators); the
- * detect module adds a couple of active probes (an outbound STUN request for
- * WebRTC, short extension-resource loads) documented in that file.
+ * detect module adds only short, same-origin-ish extension-resource loads
+ * documented in that file.
  *
  * Runs on every public page load. A `stable` hash is stored in the `imgboard_fp`
  * cookie so post.php can stamp it on each post; the full payload is sent to
@@ -774,7 +774,7 @@
 		];
 
 		// Extra collectors registered by the other dteg-*.js files (headless,
-		// cpu, props are sync; webrtc/webgpu/extensions/permissions are async and
+		// cpu, props are sync; webgpu/extensions/permissions are async and
 		// can take a couple of seconds - not part of the stable hash).
 		var slowJobs = [];
 		for (var i = 0; i < EXTRA.length; i++) {

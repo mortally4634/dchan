@@ -5,6 +5,7 @@
 	<input type="hidden" name="reason" value="{{ reason|e }}">
 	<input type="hidden" name="length" value="{{ length|e }}">
 	<input type="hidden" name="board" value="{{ board|e }}">
+	<input type="hidden" name="ban_type" value="{{ ban_type|default('normal')|e }}">
 	<input type="hidden" name="redirect" value="{{ redirect|e }}">
 	<p>Fingerprints seen at {{ ip|e }}. Each one ticked is banned with everything on record for it.</p>
 	{% for k in keys %}
