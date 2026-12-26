@@ -46,16 +46,20 @@
 							{% endif %}
 						</td>
 						<td>
-							{{ note.body }}
+							{% if note.scope_label %}<a href="{{ note.scope_url|e }}" class="unimportant" title="{% trans 'Where this note is attached' %}"><small>[{{ note.scope_label|e }}]</small></a> {% endif %}{{ note.body }}
 						</td>
 						<td class="minimal">
 							{{ note.time|date(config.post_date) }}
 						</td>
 						{% if mod|hasPermission(config.mod.remove_notes) %}
 							<td class="minimal">
-								<a href="?/IP/{{ ip|cloak_ip|url_encode(true) }}/remove_note/{{ note.id }}">
-									<small>[{% trans 'remove' %}]</small>
-								</a>
+								{% if note.native is not defined or note.native %}
+									<a href="?/IP/{{ ip|cloak_ip|url_encode(true) }}/remove_note/{{ note.id }}">
+										<small>[{% trans 'remove' %}]</small>
+									</a>
+								{% else %}
+									<a href="{{ note.scope_url|e }}"><small>[{% trans 'manage' %}]</small></a>
+								{% endif %}
 							</td>
 						{% endif %}
 					</tr>

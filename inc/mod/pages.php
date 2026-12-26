@@ -973,7 +973,7 @@ function mod_ip_remove_note(Context $ctx, $cloaked_ip, $id) {
 
 function mod_ip(Context $ctx, $cip) {
 	$ip = uncloak_ip($cip);
-	global $mod;
+	global $mod, $pdo;
 	$config = $ctx->get('config');
 
 	if (filter_var($ip, FILTER_VALIDATE_IP) === false)
@@ -1056,10 +1056,37 @@ function mod_ip(Context $ctx, $cip) {
 	}
 
 	if (hasPermission($config['mod']['view_notes'])) {
+		// Unified notes: this IP's own notes PLUS notes on the device fingerprints seen at
+		// this IP, so a moderator sees the whole picture from either page. The IP's own
+		// notes are "native" (removable here); fingerprint notes are shown read-only with a
+		// link to their ?/fp page (removing them there avoids any cross-identifier mishap).
+		$notes = [];
 		$query = prepare("SELECT ``ip_notes``.*, `username` FROM ``ip_notes`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `ip` = :ip ORDER BY `time` DESC");
 		$query->bindValue(':ip', $ip);
 		$query->execute() or error(db_error($query));
-		$args['notes'] = $query->fetchAll(PDO::FETCH_ASSOC);
+		foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $n) {
+			$n['scope'] = 'ip'; $n['native'] = true;
+			$n['scope_label'] = $ip; $n['scope_url'] = '?/IP/' . $cip;
+			$notes[] = $n;
+		}
+		if (function_exists('imgboard_fp_keys_at') && function_exists('imgboard_fp_cookies')) {
+			try {
+				$keys = [];
+				foreach (imgboard_fp_keys_at($ip) as $k) { foreach (imgboard_fp_cookies($k) as $c) { $keys[$c] = true; } }
+				if ($keys) {
+					imgboard_fp_notes_table();
+					$in = implode(',', array_map([$pdo, 'quote'], array_keys($keys)));
+					$q = query("SELECT ``imgboard_fp_notes``.*, `username` FROM ``imgboard_fp_notes`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `fp_key` IN ($in) ORDER BY `time` DESC");
+					foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $n) {
+						$n['scope'] = 'fp'; $n['native'] = false;
+						$n['scope_label'] = 'FP ' . imgboard_fp_tag($n['fp_key']); $n['scope_url'] = '?/fp/' . $n['fp_key'];
+						$notes[] = $n;
+					}
+				}
+			} catch (\Throwable $e) { /* fp tables may not exist yet */ }
+		}
+		usort($notes, fn($a, $b) => (int)$b['time'] <=> (int)$a['time']);
+		$args['notes'] = $notes;
 	}
 
 	if (hasPermission($config['mod']['modlog_ip'])) {
@@ -2889,6 +2916,17 @@ function mod_recent_posts(Context $ctx, $lim) {
 	);
 }
 
+// Replace links and embedded media in an archived post body with inert placeholders.
+// A deleted/rejected post may point at illegal content, so the Deleted posts view must
+// never show a live link or embed -- only the surrounding text plus a placeholder.
+function imgboard_archive_neutralize_body(string $html): string {
+	if ($html === '') return $html;
+	$html = preg_replace('~<a\b[^>]*>.*?</a>~is', '<span class="unimportant">[link removed]</span>', $html);
+	$html = preg_replace('~<(iframe|video|audio|object)\b[^>]*>.*?</\1>~is', '<span class="unimportant">[embed removed]</span>', $html);
+	$html = preg_replace('~<(img|source|embed|track)\b[^>]*/?>~is', '<span class="unimportant">[embed removed]</span>', $html);
+	return $html === null ? '' : $html;
+}
+
 function mod_view_deleted(Context $ctx, $page_no = 1) {
 	global $mod;
 	$config = $ctx->get('config');
@@ -2936,6 +2974,12 @@ function mod_view_deleted(Context $ctx, $page_no = 1) {
 	$q->bindValue(':limit', $per_page, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	$entries = $q->fetchAll(PDO::FETCH_ASSOC);
+
+	// Neutralise links and embeds in the archived body. A rejected/deleted post can point
+	// at illegal content, so staff see an inert placeholder, never a live/clickable link or
+	// an embedded media element. Text is kept; files already archive as "deleted".
+	foreach ($entries as &$e) { $e['body'] = imgboard_archive_neutralize_body((string)($e['body'] ?? '')); }
+	unset($e);
 
 	echo mod_page(
 		_('Deleted posts'),

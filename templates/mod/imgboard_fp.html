@@ -79,8 +79,8 @@
 		<tr>
 			<td class="k">{{ n.time|date('Y-m-d H:i') }}</td>
 			<td class="k">{{ n.username ? n.username|e : 'deleted?' }}</td>
-			<td>{{ n.body }}</td>
-			{% if can_unnote %}<td class="k"><a href="?/fp/{{ hash|e }}/remove_note/{{ n.id }}">[remove]</a></td>{% endif %}
+			<td>{% if n.scope_label %}<a href="{{ n.scope_url|e }}" class="unimportant" title="Where this note is attached">[{{ n.scope_label|e }}]</a> {% endif %}{{ n.body }}</td>
+			{% if can_unnote %}<td class="k">{% if n.native is not defined or n.native %}<a href="?/fp/{{ hash|e }}/remove_note/{{ n.id }}">[remove]</a>{% else %}<a href="{{ n.scope_url|e }}">[manage]</a>{% endif %}</td>{% endif %}
 		</tr>
 		{% else %}
 		<tr><td class="unimportant">No notes.</td></tr>

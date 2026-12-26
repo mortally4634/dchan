@@ -980,13 +980,21 @@ function imgboard_reject(string $board, $post, bool $hashban, bool $banlinks, bo
 		}
 	}
 
-	deletePost($post); // rebuilds the thread/index
-
-	// One clean action label in the moderation log.
+	// One clean action label, used for both the archive reason and the mod log.
 	$is_link = $is_link || $banlinks;
 	$label = $is_link
 		? ($banlinks ? 'Rejected + Banned link' : 'Rejected link')
 		: ($hashban  ? 'Rejected + Hashbanned file' : 'Rejected file');
+
+	// Archive the post so it stays visible in the Deleted posts section for review, then
+	// delete it: the archive keeps the text/metadata but NOT the media (deletePost stores
+	// file paths as "deleted" placeholders and shreds the real files, which may be illegal).
+	deletePost($post, true, true, true, array(
+		'mod'    => isset($mod['username']) ? $mod['username'] : null,
+		'reason' => $label,
+		'banned' => $hashban || $banlinks,
+	)); // rebuilds the thread/index
+
 	modLog($label, $board);
 	header('Location: ' . $redirect, true, $config['redirect_http']);
 }
@@ -3157,6 +3165,57 @@ function imgboard_fp_log_table(): string {
 	return 'imgboard_fp_log';
 }
 
+/* ----------------------------------------------------------------------- *
+ *  Fingerprint payload encryption at rest
+ *
+ *  The stored device/network signals (components, payload, headers) are
+ *  sensitive -- they can include WebRTC-discovered IPs, installed fonts/
+ *  extensions, and full request headers. Encrypting them with authenticated
+ *  AES-256-GCM means a leaked DB dump, a stolen backup, or an SQL-injection
+ *  read yields ciphertext, not a visitor's device profile. The key is derived
+ *  from an existing per-install secret, so nothing new needs configuring.
+ *  Decryption is backward-compatible: legacy plaintext rows (no "FPE1:" tag)
+ *  are returned unchanged, so the table may hold a mix during rollout.
+ * ----------------------------------------------------------------------- */
+function imgboard_fp_crypt_key(): string {
+	global $config;
+	static $key = null;
+	if ($key !== null) return $key;
+	$secret = (string)($config['secure_password_salt'] ?? '') . '|' . (string)($config['cookies']['salt'] ?? '');
+	if (trim($secret, '|') === '') return $key = '';
+	$key = function_exists('hash_hkdf')
+		? hash_hkdf('sha256', $secret, 32, 'imgboard-fp-at-rest-v1')
+		: hash('sha256', 'imgboard-fp-at-rest-v1|' . $secret, true);
+	return $key;
+}
+
+// Encrypt a payload for storage. On any problem (no key, cipher unavailable) returns the
+// plaintext unchanged so a write never fails -- storage keeps working, just unencrypted.
+function imgboard_fp_encrypt(?string $plain): ?string {
+	if ($plain === null || $plain === '') return $plain;
+	$key = imgboard_fp_crypt_key();
+	if ($key === '' || !function_exists('openssl_encrypt')) return $plain;
+	try {
+		if (!in_array('aes-256-gcm', openssl_get_cipher_methods(), true)) return $plain;
+		$iv = random_bytes(12); $tag = '';
+		$ct = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
+		if ($ct === false || $tag === '') return $plain;
+		return 'FPE1:' . base64_encode($iv . $tag . $ct);
+	} catch (\Throwable $e) { return $plain; }
+}
+
+// Inverse of imgboard_fp_encrypt. Non-"FPE1:" input is treated as legacy plaintext and
+// returned as-is; a tampered/undecryptable token returns '' (never partial plaintext).
+function imgboard_fp_decrypt(?string $stored): ?string {
+	if ($stored === null || $stored === '' || strncmp($stored, 'FPE1:', 5) !== 0) return $stored;
+	$key = imgboard_fp_crypt_key();
+	if ($key === '') return '';
+	$blob = base64_decode(substr($stored, 5), true);
+	if ($blob === false || strlen($blob) < 29) return '';
+	$plain = openssl_decrypt(substr($blob, 28), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($blob, 0, 12), substr($blob, 12, 16));
+	return $plain === false ? '' : $plain;
+}
+
 // Every request header, which together identify a browser. Credentials are never stored.
 function imgboard_request_headers(): array {
 	$out = [];
@@ -3199,8 +3258,8 @@ function imgboard_fp_log(string $source, array $row): void {
 		foreach (['cookie_id', 'hwid', 'fp_hash', 'stable_hash', 'board'] as $field) {
 			$q->bindValue(':' . $field, (string)($row[$field] ?? ''));
 		}
-		$q->bindValue(':headers', json_encode(imgboard_request_headers(), JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
-		$q->bindValue(':payload', isset($row['payload']) ? mb_convert_encoding((string)$row['payload'], 'UTF-8', 'UTF-8') : null);
+		$q->bindValue(':headers', imgboard_fp_encrypt(json_encode(imgboard_request_headers(), JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)));
+		$q->bindValue(':payload', imgboard_fp_encrypt(isset($row['payload']) ? mb_convert_encoding((string)$row['payload'], 'UTF-8', 'UTF-8') : null));
 		$q->execute();
 	} catch (\Throwable $e) {
 		error_log('fingerprint log failed: ' . $e->getMessage());
@@ -3641,6 +3700,7 @@ function imgboard_fp_group_label(string $name): string {
 		'voices' => 'Speech voices', 'incognito' => 'Private-browsing check',
 		'behavior' => 'Input behaviour (bot check)', 'collectMs' => 'Collection time (ms)',
 		'coherence' => 'Cross-signal coherence (spoof check)',
+			'serverHeaders' => 'Server-side signals (request headers)',
 		'headless' => 'Headless / automation', 'permissions' => 'Permission coherence',
 		'cpu' => 'CPU benchmark', 'props' => 'Window / navigator properties',
 		'webrtc' => 'WebRTC / IP discovery', 'extensions' => 'Detected extensions',
@@ -4043,8 +4103,9 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		// shortcut: newest 500 records per download; everything stays in imgboard_fp_log.
 		$history = imgboard_fp_history($hash, 500);
 		foreach ($history as &$h) {
-			$h['headers'] = json_decode((string)$h['headers'], true);
-			$h['payload'] = json_decode((string)$h['payload'], true) ?? $h['payload'];
+			$h['headers'] = json_decode((string)imgboard_fp_decrypt($h['headers']), true);
+			$dec = imgboard_fp_decrypt($h['payload']);
+			$h['payload'] = json_decode((string)$dec, true) ?? $dec;
 		}
 		unset($h);
 		modLog('Downloaded raw fingerprint history');
@@ -4094,7 +4155,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 
 	$lies = json_decode($latest['lies'] ?? '', true);
 	if (!is_array($lies)) $lies = [];
-	$components = json_decode($latest['components'] ?? '', true);
+	$components = json_decode((string)imgboard_fp_decrypt($latest['components'] ?? ''), true);
 	if (!is_array($components)) $components = [];
 
 	$groups = []; $device = [];
@@ -4124,17 +4185,58 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 			'Private browsing' => $private === null ? '' : (filter_var($private, FILTER_VALIDATE_BOOLEAN) ? 'likely' : 'no'),
 		], 'strlen');
 	}
+
+	// Server-side signals: what the browser sent in its request headers (User-Agent,
+	// Accept-Language/Encoding, Sec-CH-* client hints, Sec-Fetch-*, DNT/GPC). These are
+	// captured on EVERY page view and post -- JavaScript or not -- so a frequent visitor
+	// whose browser blocks the /fp.php beacon (ad-blockers, strict privacy modes, no-JS)
+	// still has a readable breakdown here instead of a blank one.
+	$server_headers = [];
+	if ($latest_log = imgboard_fp_history($hash, 1)) {
+		$server_headers = (array)json_decode((string)imgboard_fp_decrypt($latest_log[0]['headers'] ?? ''), true);
+	}
+	if ($can_raw && $server_headers) {
+		$hitems = [];
+		foreach ($server_headers as $hname => $hval) { $hitems[] = ['key' => (string)$hname, 'value' => imgboard_fp_flatten($hval)]; }
+		array_unshift($groups, ['name' => imgboard_fp_group_label('serverHeaders'), 'code' => 'serverHeaders', 'items' => $hitems]);
+		// Backfill the device summary from headers when the JS payload never arrived.
+		$hv = function (string $k) use ($server_headers) { return (isset($server_headers[$k]) && is_scalar($server_headers[$k])) ? trim((string)$server_headers[$k], " \"") : ''; };
+		if (empty($device['User agent']) && $hv('user-agent') !== '') $device['User agent'] = $hv('user-agent');
+		if (empty($device['Languages']) && $hv('accept-language') !== '') $device['Languages'] = $hv('accept-language');
+		if (empty($device['Platform']) && $hv('sec-ch-ua-platform') !== '') $device['Platform'] = $hv('sec-ch-ua-platform');
+	}
 	foreach ($rows as &$r) { $r['network'] = imgboard_fp_network($r['ip'] ?? ''); } unset($r);
 
+	$tag = imgboard_fp_tag($hash);
 	$notes = [];
 	if (hasPermission($config['mod']['view_notes'])) {
+		// Unified notes: this fingerprint's own notes PLUS notes on every IP it has been
+		// seen at, so a moderator sees the whole picture from either page. FP notes are
+		// "native" (removable here); IP notes are read-only with a link to their ?/IP page.
 		imgboard_fp_notes_table();
 		$keys = implode(',', array_map([$pdo, 'quote'], imgboard_fp_cookies($hash))); // includes the key itself
 		$q = query("SELECT ``imgboard_fp_notes``.*, `username` FROM ``imgboard_fp_notes`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `fp_key` IN ($keys) ORDER BY `time` DESC") or error(db_error());
-		$notes = $q->fetchAll(PDO::FETCH_ASSOC);
+		foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $n) {
+			$n['scope'] = 'fp'; $n['native'] = true;
+			$n['scope_label'] = 'FP ' . $tag; $n['scope_url'] = '?/fp/' . $hash;
+			$notes[] = $n;
+		}
+		// Merge in the notes on every address tied to this fingerprint.
+		$note_ips = $can_ip ? array_keys($ips) : [];
+		if ($note_ips) {
+			try {
+				$in = implode(',', array_map([$pdo, 'quote'], $note_ips));
+				$q = query("SELECT ``ip_notes``.*, `username` FROM ``ip_notes`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `ip` IN ($in) ORDER BY `time` DESC");
+				foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $n) {
+					$n['scope'] = 'ip'; $n['native'] = false;
+					$n['scope_label'] = $n['ip']; $n['scope_url'] = '?/IP/' . $n['ip'];
+					$notes[] = $n;
+				}
+			} catch (\Throwable $e) { /* ip_notes may not exist yet */ }
+		}
+		usort($notes, fn($a, $b) => (int)$b['time'] <=> (int)$a['time']);
 	}
 
-	$tag = imgboard_fp_tag($hash);
 	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
 		'found'       => $rows || $activity['total'] || $activity['visits'],
 		'notes'       => $notes,
@@ -4234,7 +4336,7 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name)
 		if (!empty($r['hwid']))      $hwids[$r['hwid']] = true;
 		if (!empty($r['ip']))        $ips[$r['ip']] = true;
 	}
-	$components = json_decode($latest['components'] ?? '', true);
+	$components = json_decode((string)imgboard_fp_decrypt($latest['components'] ?? ''), true);
 	if (!is_array($components)) $components = [];
 	$lies = json_decode($latest['lies'] ?? '', true);
 	if (!is_array($lies)) $lies = [];
@@ -4301,7 +4403,7 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name)
 	if ($can_raw) {
 		if ($history = imgboard_fp_history($hash, 1)) {
 			$L[] = ''; $L[] = '--- Request headers (latest) ' . str_repeat('-', 35);
-			foreach ((array)json_decode((string)$history[0]['headers'], true) as $name => $value) {
+			foreach ((array)json_decode((string)imgboard_fp_decrypt($history[0]['headers']), true) as $name => $value) {
 				$L[] = sprintf('  %-26s: %s', $name, str_replace(["\r", "\n"], ' ', (string)$value));
 			}
 		}

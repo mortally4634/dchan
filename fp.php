@@ -109,6 +109,8 @@ try {
 	if (isset($data['components']) && is_array($data['components'])) {
 		$components = json_encode($data['components']); // whole: cut-off JSON cannot be read back
 	}
+	// Encrypt the device signals at rest (authenticated AES-256-GCM); staff views decrypt.
+	$components = imgboard_fp_encrypt($components);
 
 	// Header-derived hwid, computed exactly as post.php does, for cross-ref.
 	$hwid = substr(sha1('imgboard-hwid' . $config['cookies']['salt']

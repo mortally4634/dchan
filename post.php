@@ -99,7 +99,8 @@ function download_file_from_url(HttpDriver $http, $file_url, $request_timeout, $
 
 	$tmp_file = tempnam($tmp_dir, 'url');
 	function unlink_tmp_file($file) {
-		@unlink($file);
+		// Shred, not just unlink: a rejected remote upload may be illegal content.
+		if (function_exists('file_shred')) { file_shred($file); } else { @unlink($file); }
 		fatal_error_handler();
 	}
 	register_shutdown_function('unlink_tmp_file', $tmp_file);
@@ -963,6 +964,18 @@ if (isset($_POST['delete'])) {
 	}
 
 	if ($post['has_file']) {
+		// Safety net: if this upload is rejected (banned hash, filter, oversize, any error)
+		// the raw temp file could be illegal content. Shred every uploaded temp still on
+		// disk at request end; a successful post has already moved its file out of temp, so
+		// this only ever hits the leftovers of a rejected upload.
+		register_shutdown_function(function () {
+			if (!function_exists('file_shred') || empty($_FILES)) { return; }
+			foreach ($_FILES as $f) {
+				foreach ((array)($f['tmp_name'] ?? []) as $t) {
+					if (is_string($t) && $t !== '' && @is_uploaded_file($t)) { file_shred($t); }
+				}
+			}
+		});
 		// Determine size sanity
 		$size = 0;
 		if ($config['multiimage_method'] == 'split') {
