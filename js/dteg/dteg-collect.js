@@ -603,6 +603,89 @@
 		return o;
 	}
 
+	/* ---- cross-signal coherence (anti-ban-evasion) ----------------- */
+
+	// Compares signals that MUST agree on a genuine browser. An evader who edits
+	// one value (timezone, platform, core count, GPU) but not the others leaves a
+	// contradiction here. Reads only already-collected signals -- no new probe, no
+	// prompt -- and feeds staff a plain pass/fail map plus lie() tells. Not part of
+	// the durable `stable` hash, so existing fingerprint identities keep matching.
+	function coherenceSignals(c) {
+		var o = {};
+		var nav = c.nav || {}, scr = c.screen || {}, loc = c.locale || {}, ua = c.uaData || {}, gl = c.webgl || {};
+		var uaStr = (nav.userAgent || '').toLowerCase();
+
+		// Timezone: the numeric offset must match the named IANA zone. Spoofing one
+		// (VPN helpers, "timezone changer" extensions) but not the other is a classic tell.
+		probe(o, 'timezoneMatch', function () {
+			var tz = loc.timezone;
+			if (!tz || typeof tz !== 'string') { return null; }
+			var reported = new Date().getTimezoneOffset();
+			var parts = {}, dtf = new Intl.DateTimeFormat('en-US', {
+				timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit',
+				hour: '2-digit', minute: '2-digit', second: '2-digit'
+			});
+			dtf.formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
+			var asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+			var derived = Math.round((Date.now() - asUtc) / 60000);
+			var ok = Math.abs(derived - reported) <= 1;
+			if (!ok) { lie('timezone offset (' + reported + ') contradicts zone ' + tz + ' (' + derived + ')'); }
+			return ok;
+		});
+
+		// Low-entropy client hints must agree with the UA string's platform.
+		probe(o, 'clientHintsMatch', function () {
+			if (!ua || typeof ua.platform !== 'string' || ua.platform === '') { return null; }
+			var p = ua.platform.toLowerCase(), ok = true;
+			if (p === 'windows' && uaStr.indexOf('windows') === -1) { ok = false; }
+			if (p === 'macos' && uaStr.indexOf('mac os') === -1) { ok = false; }
+			if (p === 'android' && uaStr.indexOf('android') === -1) { ok = false; }
+			if ((p === 'linux') && uaStr.indexOf('linux') === -1) { ok = false; }
+			if (typeof ua.mobile === 'boolean') {
+				var uaMobile = uaStr.indexOf('mobile') > -1;
+				if (ua.mobile !== uaMobile) { ok = false; }
+			}
+			if (!ok) { lie('client-hints platform (' + ua.platform + '/' + ua.mobile + ') contradicts UA'); }
+			return ok;
+		});
+
+		// GPU renderer must not contradict the claimed OS.
+		probe(o, 'rendererMatch', function () {
+			var r = (gl.unmaskedRenderer || gl.renderer || '').toLowerCase();
+			if (!r) { return null; }
+			var ok = true;
+			if (uaStr.indexOf('windows') > -1 && (r.indexOf('apple') > -1 || r.indexOf('metal') > -1)) { ok = false; }
+			if (uaStr.indexOf('mac os') > -1 && uaStr.indexOf('iphone') === -1 && (r.indexOf('direct3d') > -1 || r.indexOf('angle (nvidia') > -1 || r.indexOf('angle (amd') > -1 || r.indexOf('angle (intel') > -1)) { ok = false; }
+			if (!ok) { lie('WebGL renderer (' + (gl.unmaskedRenderer || gl.renderer) + ') contradicts UA platform'); }
+			return ok;
+		});
+
+		// Hardware counts must be plausible for a real browser.
+		probe(o, 'hardwareSane', function () {
+			var ok = true, hc = nav.hardwareConcurrency, dm = nav.deviceMemory;
+			if (typeof hc === 'number' && (hc < 1 || hc > 128 || hc !== Math.floor(hc))) {
+				ok = false; lie('implausible hardwareConcurrency: ' + hc);
+			}
+			if (typeof dm === 'number' && [0.25, 0.5, 1, 2, 4, 8].indexOf(dm) === -1) {
+				ok = false; lie('implausible deviceMemory: ' + dm);
+			}
+			return ok;
+		});
+
+		// A viewport/screen of zero is a headless / misconfigured-automation tell.
+		probe(o, 'viewportSane', function () {
+			var ok = !((scr.width === 0 && scr.height === 0) || (scr.innerWidth === 0 && scr.innerHeight === 0));
+			if (!ok) { lie('zero screen/viewport size'); }
+			return ok;
+		});
+
+		var fails = 0, checked = 0;
+		for (var k in o) { if (o[k] === false) { fails++; checked++; } else if (o[k] === true) { checked++; } }
+		o.checked = checked;
+		o.contradictions = fails;
+		return o;
+	}
+
 	/* ---- assemble + send ------------------------------------------- */
 
 	function assemble(components) {
@@ -678,6 +761,7 @@
 		components.integrity = integritySignals();
 		components.integrityMs = Math.round((performance.now() - ti) * 100) / 100; // how long Integrity ran (bot timing tell)
 		components.uaData = uaDataSignals(); // low-entropy client hints (synchronous)
+		components.coherence = coherenceSignals(components); // cross-signal spoof check (no new collection)
 
 		// Fast async groups that feed the STABLE hash: an OfflineAudioContext
 		// render (no microphone), the speech-voice list, and the private-browsing

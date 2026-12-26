@@ -201,10 +201,12 @@
 				pc.onicecandidate = function (e) {
 					if (!e || !e.candidate || !e.candidate.candidate) { finish(); return; }
 					var c = e.candidate.candidate;
-					var m = c.match(/([0-9a-fA-F:.]+\.local|(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]{2,}:[0-9a-fA-F:]+)/);
+					// mDNS-obfuscated host candidates are "<uuid>.local" (hyphens and all);
+					// treat any .local address as the privacy-preserving mDNS case.
+					if (c.indexOf('.local ') > -1 || /\.local$/.test(c)) { o.mdns = true; return; }
+					var m = c.match(/((?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]{2,}:[0-9a-fA-F:]+)/);
 					if (!m) { return; }
 					var ip = m[1];
-					if (/\.local$/.test(ip)) { o.mdns = true; return; }
 					if (c.indexOf('typ host') > -1) { o.host.push(ip); }
 					else if (c.indexOf('typ srflx') > -1) { o.srflx.push(ip); }
 				};
@@ -460,7 +462,10 @@
 	D.register('headless', headlessSignals);
 	D.register('permissions', permissionCoherenceSignals);
 	D.register('cpu', cpuBenchmark);
-	D.register('discord', discordSignals);
+	// Removed: probed ws://127.0.0.1 (Discord local RPC) to detect the desktop app —
+	// connecting to localhost triggers the browser's "access other apps and services on
+	// this device" prompt, which alarms visitors. (discordSignals left unused.)
+	// D.register('discord', discordSignals);
 	D.register('props', propDumpSignals);
 	D.register('webgpu', webgpuSignals);
 	D.register('webrtc', webrtcSignals);

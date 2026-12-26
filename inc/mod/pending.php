@@ -3640,6 +3640,7 @@ function imgboard_fp_group_label(string $name): string {
 		'integrityMs' => 'Anti-tamper timing (ms)', 'audio' => 'Audio stack',
 		'voices' => 'Speech voices', 'incognito' => 'Private-browsing check',
 		'behavior' => 'Input behaviour (bot check)', 'collectMs' => 'Collection time (ms)',
+		'coherence' => 'Cross-signal coherence (spoof check)',
 		'headless' => 'Headless / automation', 'permissions' => 'Permission coherence',
 		'cpu' => 'CPU benchmark', 'props' => 'Window / navigator properties',
 		'webrtc' => 'WebRTC / IP discovery', 'extensions' => 'Detected extensions',
