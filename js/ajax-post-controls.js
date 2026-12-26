@@ -55,7 +55,7 @@ $(window).ready(function() {
 					$($(form).data('submit-btn')).val($($(form).data('submit-btn')).data('orig-val')).removeAttr('disabled');
 				},
 				error: function(xhr, status, er) {
-					// An error occured
+					// An error occurred
 					// TODO
 					(window.toast || alert)(_('Something went wrong... An unknown error occured!'), 'error');
 				},

@@ -2,7 +2,7 @@
 <?php
 /*
  *  delete-stray-images.php - there was a period when undoImage() was not working at all. This meant that
- *  if an error occured while uploading an image, the uploaded images might not have been deleted.
+ *  if an error occurred while uploading an image, the uploaded images might not have been deleted.
  *
  *  This script iterates through every board and deletes any stray files in src/ or thumb/ that don't
  *  exist in the database.

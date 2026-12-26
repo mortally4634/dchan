@@ -33,7 +33,7 @@
 		'title' => 'Excluded boards',
 		'name' => 'exclude',
 		'type' => 'text',
-		'comment' => '(space seperated)'
+		'comment' => '(space separated)'
 	);
 	$theme['config'][] = array(
 		'title' => 'Number of threads',

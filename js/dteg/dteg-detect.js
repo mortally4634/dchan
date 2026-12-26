@@ -5,7 +5,7 @@
  * dteg-collect.js, which loads first). Covers:
  *   - headless / automation browser battery
  *   - permissions-API coherence (a headless-Chrome tell)
- *   - a short CPU-speed benchmark (hardware signal)
+ *   - a short CPU-speed benchmark (math + hash loops; surfaced in the fp report)
  *   - window + navigator property enumeration (extensions/tools leak as globals)
  *   - WebGPU adapter info
  *   - WebRTC IP discovery (host/local IPs always; the srflx candidate exposes the
@@ -14,7 +14,6 @@
  *   - best-effort installed-extension detection (loads a few known extension
  *     resources; a resolvable load means that extension is present)
  *   - Discord desktop detection via its local RPC WebSocket (127.0.0.1:6463-6472)
- *   - a short CPU-speed benchmark (math + hash loops; surfaced in the fp report)
  *
  * It never reads page/form content; only device/environment signals.
  */
@@ -101,35 +100,6 @@
 		o.score = total > 0 ? Math.round(1200000 / total) : 0; // ~work units per ms; higher = faster
 		delete o._sink; delete o._h;
 		return o;
-	}
-
-	// Discord detection: the Discord desktop app runs a local RPC server on 127.0.0.1 ports
-	// 6463-6472 (it binds the first free one, almost always 6463). A WebSocket that opens
-	// means Discord is running. Caveat: from an HTTPS page, ws://127.0.0.1 is usually blocked
-	// as mixed content, so this mostly resolves on HTTP pages; blocked attempts log a console
-	// error. Probes the common subset of ports to limit that noise.
-	function discordSignals() {
-		return new Promise(function (resolve) {
-			var ports = [6463, 6464, 6465, 6466, 6467];
-			var o = { running: false, port: null, probed: ports.length };
-			var pending = ports.length, done = false;
-			var timer = setTimeout(function () { if (!done) { done = true; resolve(o); } }, 1800);
-			function maybeFinish() { if (--pending <= 0 && !done) { done = true; clearTimeout(timer); resolve(o); } }
-			ports.forEach(function (port) {
-				var ws, settled = false;
-				var t2 = setTimeout(function () { if (!settled) { settled = true; try { ws && ws.close(); } catch (e) {} maybeFinish(); } }, 1500);
-				try {
-					ws = new WebSocket('ws://127.0.0.1:' + port + '/?v=1&client_id=0&encoding=json');
-				} catch (e) { settled = true; clearTimeout(t2); maybeFinish(); return; }
-				ws.onopen = function () {
-					if (settled) { return; } settled = true; clearTimeout(t2);
-					o.running = true; if (o.port === null) { o.port = port; }
-					try { ws.close(); } catch (e) {}
-					if (!done) { done = true; clearTimeout(timer); resolve(o); }
-				};
-				ws.onerror = function () { if (settled) { return; } settled = true; clearTimeout(t2); maybeFinish(); };
-			});
-		});
 	}
 
 	// Media codec support: which audio/video codecs this build can play, plus MSE/EME presence.

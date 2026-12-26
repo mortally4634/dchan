@@ -2840,7 +2840,7 @@ function mod_recent_posts(Context $ctx, $lim) {
 	foreach ($mod_boards as $board) {
 		$query .= sprintf('SELECT *, %s AS `board` FROM ``posts_%s`` UNION ALL ', $pdo->quote($board['uri']), $board['uri']);
 	}
-	// Remove the last "UNION ALL" seperator and complete the query
+	// Remove the last "UNION ALL" separator and complete the query
 	$query = preg_replace('/UNION ALL $/', ') AS `all_posts` WHERE (`time` < :last_time OR NOT :last_time) ORDER BY `time` DESC LIMIT ' . $limit, $query);
 	$query = prepare($query);
 	$query->bindValue(':last_time', $last_time);
@@ -3510,7 +3510,7 @@ function mod_debug_recent_posts(Context $ctx) {
 	foreach ($boards as $board) {
 		$query .= sprintf('SELECT *, %s AS `board` FROM ``posts_%s`` UNION ALL ', $pdo->quote($board['uri']), $board['uri']);
 	}
-	// Remove the last "UNION ALL" seperator and complete the query
+	// Remove the last "UNION ALL" separator and complete the query
 	$query = preg_replace('/UNION ALL $/', ') AS `all_posts` ORDER BY `time` DESC LIMIT ' . $limit, $query);
 	$query = query($query) or error(db_error());
 	$posts = $query->fetchAll(PDO::FETCH_ASSOC);

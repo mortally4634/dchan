@@ -21,7 +21,7 @@
 		'title' => 'Excluded boards',
 		'name' => 'exclude',
 		'type' => 'text',
-		'comment' => '(space seperated)'
+		'comment' => '(space separated)'
 	);
 	
 	$theme['config'][] = Array(

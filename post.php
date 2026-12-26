@@ -845,7 +845,7 @@ if (isset($_POST['delete'])) {
 		$query->execute() or error(db_error());
 
 		if (!$thread = $query->fetch(PDO::FETCH_ASSOC)) {
-			// Non-existant
+			// Non-existent
 			error($config['error']['nonexistant']);
 		}
 	}

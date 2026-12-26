@@ -96,7 +96,7 @@
 	$config['fcrdns'] = true;
 
 	// When executing most command-line tools (such as `convert` for ImageMagick image processing), add this
-	// to the environment path (seperated by :).
+	// to the environment path (separated by :).
 	$config['shell_path'] = '/usr/local/bin';
 
 	// Automatically execute some maintenance tasks when some pages are opened, which may result in higher
@@ -1256,7 +1256,7 @@
 	// Where these script files are located on the web. Defaults to $config['root'].
 	// $config['additional_javascript_url'] = 'http://static.example.org/vichan-javascript-stuff/';
 
-	// Compile all additional scripts into one file ($config['file_script']) instead of including them seperately.
+	// Compile all additional scripts into one file ($config['file_script']) instead of including them separately.
 	$config['additional_javascript_compile'] = false;
 
 	// Minify Javascript using http://code.google.com/p/minify/.
@@ -1534,7 +1534,7 @@
 		'img' => 'src/',
 		'thumb' => 'thumb/',
 		'res' => 'thread/', // Imgboard: /board/thread/1.html instead of /board/res/1.html
-		// For load balancing, having a seperate server (and domain/subdomain) for serving static content is
+		// For load balancing, having a separate server (and domain/subdomain) for serving static content is
 		// possible. This can either be a directory or a URL. Defaults to $config['root'] . 'static/'.
 		// $config['dir']['static'] = 'http://static.example.org/';
 		// Where to store the .html templates. This folder and the template files must exist.

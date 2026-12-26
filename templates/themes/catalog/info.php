@@ -21,7 +21,7 @@
 		'title' => 'Included boards',
 		'name' => 'boards',
 		'type' => 'text',
-		'comment' => '(space seperated)',
+		'comment' => '(space separated)',
 		'default' => '*'
 	);
 	

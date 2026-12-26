@@ -899,7 +899,7 @@ function threadLocked($id) {
 	$query->execute() or error(db_error());
 
 	if (($locked = $query->fetchColumn()) === false) {
-		// Non-existant, so it can't be locked...
+		// Non-existent, so it can't be locked...
 		return false;
 	}
 
@@ -917,7 +917,7 @@ function threadSageLocked($id) {
 	$query->execute() or error(db_error());
 
 	if (($sagelocked = $query->fetchColumn()) === false) {
-		// Non-existant, so it can't be locked...
+		// Non-existent, so it can't be locked...
 		return false;
 	}
 

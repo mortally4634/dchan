@@ -146,8 +146,7 @@
 	}
 
 	function uaDataSignals() {
-		// Returns a promise (high-entropy client hints) or null.
-		// Only the low-entropy client hints the browser already exposes
+		// Synchronous: only the low-entropy client hints the browser already exposes
 		// (brands, mobile, platform). Deliberately NOT getHighEntropyValues():
 		// that is the one client-hints call shaped like a request for extra
 		// detail, so we skip it to stay as quiet as possible.
@@ -234,10 +233,12 @@
 
 	function canvas2dSignals() {
 		var o = {};
-		try {
-			var c = document.createElement('canvas');
-			c.width = 300; c.height = 60;
-			var ctx = c.getContext('2d');
+		// The deterministic rendering, factored out so a second, independent canvas
+		// can be drawn identically. Two canvases drawn with identical operations produce
+		// byte-identical output on any genuine browser (this is what makes canvas
+		// fingerprints stable across page loads); a difference means an anti-fingerprint
+		// extension is injecting per-canvas noise.
+		function draw(ctx) {
 			ctx.textBaseline = 'alphabetic';
 			ctx.fillStyle = '#f60'; ctx.fillRect(100, 5, 80, 40);
 			ctx.fillStyle = '#069'; ctx.font = '13px "Arial"';
@@ -247,22 +248,28 @@
 			ctx.globalCompositeOperation = 'multiply';
 			ctx.fillStyle = 'rgb(255,0,255)'; ctx.beginPath();
 			ctx.arc(50, 30, 25, 0, Math.PI * 2, true); ctx.closePath(); ctx.fill();
+			ctx.globalCompositeOperation = 'source-over';
+		}
+		try {
+			var c = document.createElement('canvas');
+			c.width = 300; c.height = 60;
+			var ctx = c.getContext('2d');
+			draw(ctx);
 			var data = c.toDataURL();
 			o.hash = shortHash(data);
 			o.data = data; // the rendering itself, not only its hash
-			// winding rule probe
-			ctx.globalCompositeOperation = 'source-over';
 			o.winding = (typeof ctx.isPointInPath === 'function');
-			// noise detection: a second identical render that differs => randomised
+			// Noise detection -- two independent tells of a randomising canvas:
+			//   per-read:   two reads of the SAME canvas differ.
+			//   per-canvas: a second canvas drawn identically differs.
+			var first = c.toDataURL(), second = c.toDataURL();
+			if (first !== second) { lie('canvas 2d noise (per-read randomised)'); o.noise = true; }
 			var c2 = document.createElement('canvas'); c2.width = 300; c2.height = 60;
 			var x2 = c2.getContext('2d');
-			x2.fillStyle = '#069'; x2.font = '13px "Arial"';
-			x2.fillText('example.com 🐕⚓ «αΩ»', 2, 20);
-			if (shortHash(c.toDataURL()) !== o.hash) {
-				// re-render of the SAME canvas is deterministic; compare c twice instead
+			if (x2) {
+				draw(x2);
+				if (shortHash(c2.toDataURL()) !== o.hash) { lie('canvas 2d noise (per-canvas randomised)'); o.noise = true; }
 			}
-			var first = c.toDataURL(), second = c.toDataURL();
-			if (first !== second) { lie('canvas 2d noise (randomised)'); o.noise = true; }
 		} catch (e) { o.error = String(e && e.message); }
 		return o;
 	}

@@ -128,7 +128,7 @@ if (active_page == 'thread' || active_page == 'index') {
 			
 			// handles formatting that requires it to be on it's own line OR if the user wishes to expand the wrap to the nearest linebreak
 			if (settings.exclusiveline || expandedwrap) {
-				// buffer the begining of the selection until a linebreak
+				// buffer the beginning of the selection until a linebreak
 				cursor = before.length -1;
 				while (cursor >= 0 && breakSpace.indexOf(before.charAt(cursor)) == -1) {
 					cursor--;

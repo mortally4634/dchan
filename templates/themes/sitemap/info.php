@@ -54,7 +54,7 @@
 		'title' => 'Boards',
 		'name' => 'boards',
 		'type' => 'text',
-		'comment' => '(boards to include; space seperated)',
+		'comment' => '(boards to include; space separated)',
 		'size' => 24,
 		'default' => implode(' ', $__default_boards)
 	);

@@ -77,14 +77,14 @@
 		'title' => 'Excluded boards (recent posts)',
 		'name' => 'exclude',
 		'type' => 'text',
-		'comment' => '(space seperated)'
+		'comment' => '(space separated)'
 	);
 	
 	$theme['config'][] = Array(
 		'title' => 'Excluded boards (boardlist)',
 		'name' => 'excludeboardlist',
 		'type' => 'text',
-		'comment' => '(space seperated)'
+		'comment' => '(space separated)'
 	);
 	
 	$theme['config'][] = Array(
