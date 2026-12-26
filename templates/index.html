@@ -59,6 +59,12 @@
 
 	{{ config.ad.top }}
 
+	{% if not no_post_form and config.catalog_link and board.dir %}
+		<div class="catalog-top-link" style="text-align:center;font-size:80%;margin:2px 0">
+			[<a href="{{ config.root }}{% if mod %}{{ config.file_mod }}?/{% endif %}{{ board.dir }}{{ config.catalog_link }}">{% trans %}Catalog{% endtrans %}</a>]
+		</div>
+	{% endif %}
+
 	{% if not no_post_form %}
 		{% include 'post_form.html' %}
 	{% else %}

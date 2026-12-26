@@ -2572,7 +2572,12 @@ function imgboard_ip_blocklist(): array {
 	$out = [];
 	foreach (preg_split('/[\r\n]+/', $raw) as $line) {
 		$line = trim($line);
-		if ($line !== '' && $line[0] !== '#') $out[] = $line;
+		if ($line === '' || $line[0] === '#') continue;
+		// Allow a trailing "# label" annotation on an entry (e.g. "1.2.3.4 # vpn spam");
+		// strip it for matching, but it stays in the stored text so staff see it.
+		$hash = strpos($line, '#');
+		if ($hash !== false) $line = rtrim(substr($line, 0, $hash));
+		if ($line !== '') $out[] = $line;
 	}
 	return $out;
 }
@@ -2734,7 +2739,7 @@ function mod_ip_block(Context $ctx) {
 		$lines = [];
 		foreach (preg_split('/[\r\n]+/', $raw) as $line) {
 			$line = trim($line);
-			if ($line !== '') $lines[] = mb_substr($line, 0, 64);
+			if ($line !== '') $lines[] = mb_substr($line, 0, 128); // room for a "# label"
 		}
 		imgboard_setting_set('ip_blocklist', implode("\n", array_slice($lines, 0, 5000)));
 		imgboard_ipblock_sync_flags();
@@ -2743,9 +2748,36 @@ function mod_ip_block(Context $ctx) {
 		return;
 	}
 
+	// Verbose registry: active bans that carry a real IP, labelled by type, newest first.
+	// Derived live from the bans table, so they show here and drop off automatically on
+	// unban/expiry; they are enforced by the ban system (ban page / Screamer / Blacklist),
+	// not by the bare 403 the manual list gives.
+	$ban_list = [];
+	try {
+		$q = query("SELECT `id`,`ipstart`,`ipend`,`expires`,`board` FROM ``bans`` ORDER BY `created` DESC LIMIT 1000");
+		$now = time();
+		while ($q && ($r = $q->fetch(PDO::FETCH_ASSOC))) {
+			if ($r['expires'] !== null && (int)$r['expires'] < $now) continue; // active only
+			$mask = Bans::range_to_string([$r['ipstart'], $r['ipend']]);
+			if ($mask === '' || $mask === '0.0.0.0') continue; // skip fingerprint-only placeholder bans
+			$type = function_exists('imgboard_ban_type') ? imgboard_ban_type((int)$r['id']) : 'normal';
+			$ban_list[] = [
+				'id'      => (int)$r['id'],
+				'mask'    => $mask,
+				'label'   => $type === 'screamer' ? 'screamer ban' : ($type === 'blacklist' ? 'blacklist ban' : 'reg. ban'),
+				'board'   => $r['board'],
+				'expires' => $r['expires'] !== null ? (int)$r['expires'] : null,
+			];
+		}
+	} catch (\Throwable $e) { /* bans table edge cases */ }
+
 	echo mod_page('IP blocker', 'mod/ip_block.html', [
 		'blocklist' => imgboard_setting_get('ip_blocklist', ''),
 		'count'     => count(imgboard_ip_blocklist()),
+		'bans'      => $ban_list,
+		'ban_count' => count($ban_list),
+		'anon_on'   => function_exists('imgboard_anon_block_on') ? imgboard_anon_block_on() : false,
+		'pow_on'    => function_exists('imgboard_pow_on') ? imgboard_pow_on() : false,
 		'token'     => make_secure_link_token('ip-block'),
 	], $mod);
 }

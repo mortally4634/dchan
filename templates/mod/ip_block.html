@@ -2,19 +2,59 @@
 	<p>
 		IPs and CIDR ranges listed here get a bare <strong>403</strong> on every page except
 		the mod panel (so you can't lock yourself out). One entry per line; <code>#</code> starts
-		a comment. IPv4 and IPv6, with an optional <code>/prefix</code> &mdash; e.g.
-		<code>203.0.113.4</code>, <code>203.0.113.0/24</code>, <code>2001:db8::/32</code>.
-		Currently blocking {{ count }} entr{{ count == 1 ? 'y' : 'ies' }}.
+		a comment, and you can tag an entry inline, e.g. <code>203.0.113.4 # vpn spam</code>.
+		IPv4 and IPv6, with an optional <code>/prefix</code>. Currently blocking {{ count }}
+		entr{{ count == 1 ? 'y' : 'ies' }}.
 	</p>
 	<p class="unimportant">
 		Exact IPs are blocked on <strong>every page</strong> (static board HTML included) at the
-		nginx edge; CIDR ranges are enforced on posting and all dynamic pages. The mod panel stays
-		reachable either way, so you can't lock yourself out.
+		nginx edge; CIDR ranges are enforced on posting and all dynamic pages.
 	</p>
 
 	<form method="post" action="?/ip-block">
 		<input type="hidden" name="token" value="{{ token }}">
-		<textarea name="blocklist" rows="18" style="width:100%;font-family:monospace;" spellcheck="false" placeholder="203.0.113.4&#10;203.0.113.0/24&#10;2001:db8::/32">{{ blocklist|e }}</textarea>
+		<textarea name="blocklist" rows="14" style="width:100%;font-family:monospace;" spellcheck="false" placeholder="203.0.113.4 # vpn spam&#10;203.0.113.0/24&#10;2001:db8::/32">{{ blocklist|e }}</textarea>
 		<p><input type="submit" value="Save"></p>
 	</form>
+
+	<h3>Everything currently blocked</h3>
+	<p class="unimportant">A verbose view of what is blocked right now and why. The ban and
+		darknet entries below are managed automatically &mdash; they appear and disappear with
+		the ban / toggle, you don't edit them here.</p>
+	<table class="mod" style="width:100%">
+		<tr><th style="text-align:left">Source / target</th><th style="text-align:left">Type</th><th style="text-align:left">Note</th></tr>
+
+		{# Darknet toggles #}
+		<tr>
+			<td>Tor exit nodes / I2P</td>
+			<td>(darknet)</td>
+			<td>{% if anon_on %}<strong style="color:#080">blocked</strong> &middot; dynamic (Cloudflare T1 / I2P), toggle at <a href="?/tor-i2p">Tor / I2P block</a>{% else %}<span class="unimportant">not blocked</span> &middot; <a href="?/tor-i2p">Tor / I2P block</a>{% endif %}</td>
+		</tr>
+		<tr>
+			<td>Proof-of-work challenge</td>
+			<td>(pow)</td>
+			<td>{% if pow_on %}<strong style="color:#080">on</strong>{% else %}<span class="unimportant">off</span>{% endif %} &middot; <a href="?/pow-check">Proof-of-work check</a></td>
+		</tr>
+
+		{# Active bans with a real IP, derived live #}
+		{% for b in bans %}
+		<tr>
+			<td><a href="?/IP/{{ b.mask|e }}">{{ b.mask|e }}</a></td>
+			<td>({{ b.label }})</td>
+			<td class="unimportant">
+				<a href="?/edit_ban/{{ b.id }}">#{{ b.id }}</a>
+				&middot; {% if b.board %}/{{ b.board|e }}/{% else %}all boards{% endif %}
+				&middot; {% if b.expires %}expires {{ b.expires|date(config.ban_date) }}{% else %}permanent{% endif %}
+			</td>
+		</tr>
+		{% endfor %}
+
+		{% if not bans|length %}
+		<tr><td colspan="3" class="unimportant" style="text-align:center">(no active IP bans)</td></tr>
+		{% endif %}
+	</table>
+	<p class="unimportant">Showing {{ ban_count }} active IP ban{{ ban_count == 1 ? '' : 's' }}
+		(fingerprint-only bans aren't listed here). Banned IPs are blocked by the ban system, so
+		their ban page / Screamer / Blacklist notice still shows &mdash; they drop off this list
+		automatically when the ban is lifted or expires.</p>
 </div>
