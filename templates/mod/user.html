@@ -12,6 +12,14 @@
 			<th>{% trans 'Username' %}</th>
 			<td>{{ user.username|e }}</td>
 		</tr>
+		{% else %}
+		<tr>
+			<th>{% trans 'Username' %} <small style="font-weight:normal">({% trans 'optional' %})</small></th>
+			<td>
+				<input size="20" maxlength="30" type="text" name="username" value="" autocomplete="off">
+				<div class="unimportant" style="font-size:11px">{% trans 'Leave blank to auto-assign a name from the role.' %}</div>
+			</td>
+		</tr>
 		{% endif %}
 		<tr>
 			<th>{% trans 'Password' %}{% if not new %} <small style="font-weight:normal">({% trans 'new; optional' %})</small>{% endif %}</th>

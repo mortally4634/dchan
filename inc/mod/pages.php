@@ -2286,10 +2286,27 @@ function mod_user_new(Context $ctx) {
 		list($version, $password) = crypt_password($_POST['password']);
 
 		$role = $config['mod']['groups'][$type];
-		$seq = 'staff_seq_' . strtolower($role);
-		$names = query("SELECT `username` FROM ``mods``") or error(db_error());
-		list($username, $number) = imgboard_next_staff_name($role, $names->fetchAll(PDO::FETCH_COLUMN), (int)imgboard_setting_get($seq, '0'));
-		imgboard_setting_set($seq, (string)$number);
+
+		// A creator may name the account themselves; a blank field falls back
+		// to the auto-assigned role preset (e.g. admin1, mod2).
+		$custom = isset($_POST['username']) ? trim($_POST['username']) : '';
+		if ($custom !== '') {
+			if (mb_strlen($custom) > 30 || preg_match('/[\x00-\x1f\x7f]/', $custom))
+				error(sprintf($config['error']['invalidfield'], 'username'));
+
+			$check = prepare("SELECT 1 FROM ``mods`` WHERE BINARY `username` = :username LIMIT 1");
+			$check->bindValue(':username', $custom);
+			$check->execute() or error(db_error($check));
+			if ($check->fetchColumn())
+				error(_('That username is already taken.'));
+
+			$username = $custom;
+		} else {
+			$seq = 'staff_seq_' . strtolower($role);
+			$names = query("SELECT `username` FROM ``mods``") or error(db_error());
+			list($username, $number) = imgboard_next_staff_name($role, $names->fetchAll(PDO::FETCH_COLUMN), (int)imgboard_setting_get($seq, '0'));
+			imgboard_setting_set($seq, (string)$number);
+		}
 
 		$query = prepare('INSERT INTO ``mods`` VALUES (NULL, :username, :password, :version, :type, :boards)');
 		$query->bindValue(':username', $username);

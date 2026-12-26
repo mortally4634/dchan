@@ -453,7 +453,9 @@
 	D.register('media', mediaCodecSignals);
 	D.register('navigatorAll', navigatorAllSignals);
 	D.register('screenAll', screenAllSignals);
-	D.register('permissionStates', permissionStateSignals);
+	// Removed: probed camera/microphone/geolocation permission states — reads as the site
+	// asking for device access, which is off-putting. (permissionStateSignals left unused.)
+	// D.register('permissionStates', permissionStateSignals);
 	D.register('webglParams', webglParamSignals);
 	D.register('headless', headlessSignals);
 	D.register('permissions', permissionCoherenceSignals);
@@ -465,7 +467,8 @@
 	D.register('extensions', extensionSignals);
 	D.register('clientHints', clientHintsSignals);
 	D.register('battery', batterySignals);
-	D.register('mediaDevices', mediaDeviceSignals);
+	// Removed: enumerated media devices (cameras/microphones) — reads as device access.
+	// D.register('mediaDevices', mediaDeviceSignals);
 	D.register('keyboard', keyboardLayoutSignals);
 	D.register('network', networkSignals);
 	D.register('storage', storageEstimateSignals);

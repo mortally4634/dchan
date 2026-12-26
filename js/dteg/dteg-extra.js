@@ -282,15 +282,10 @@
 		} catch (e) { return { supported: false }; }
 	});
 
-	/* ---- Permissions matrix (broad, named states) -------------------------- */
-	D.register('permsMatrix', function () {
-		if (!(navigator.permissions && navigator.permissions.query)) { return Promise.resolve({ supported: false }); }
-		var names = ['geolocation', 'notifications', 'camera', 'microphone', 'persistent-storage', 'clipboard-read', 'clipboard-write', 'midi', 'accelerometer', 'gyroscope', 'magnetometer', 'screen-wake-lock', 'payment-handler', 'background-sync'];
-		var out = {};
-		return Promise.all(names.map(function (n) {
-			return navigator.permissions.query({ name: n }).then(function (s) { out[n] = s.state; })['catch'](function () { out[n] = 'x'; });
-		})).then(function () { return out; })['catch'](function () { return out; });
-	});
+	/* ---- Permissions matrix: removed -------------------------------------- *
+	 * Previously queried geolocation/camera/microphone/etc. permission states.
+	 * That reads as the site asking for device access and wards visitors off, so
+	 * it is disabled. */
 
 	/* ---- speechSynthesis richer voice detail (names + langs hash) ----------- */
 	D.register('speechDetail', function () {

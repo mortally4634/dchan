@@ -20,7 +20,9 @@ $queue = get_queue('generate');
 while (true) {
   $q = $queue->pop(2);
   foreach ($q as $v) {
-    list($__, $func, $ary, $action) = unserialize($v);
+    // Queue payloads are only ('build', funcname, args-array, action) - all scalars/arrays.
+    // Refuse object instantiation so a tampered queue entry can't trigger object injection.
+    list($__, $func, $ary, $action) = unserialize($v, ['allowed_classes' => false]);
     echo "Starting to generate $func ".implode(" ", $ary)."... ";
 
     call_user_func_array($func, $ary);
