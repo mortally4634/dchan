@@ -1339,6 +1339,14 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $arch
 	$query->bindValue(':board', $board['uri']);
 	$query->execute() or error(db_error($query));
 
+	// Drop any reports for the posts just deleted, so the dashboard/badge report
+	// count never lingers on posts that no longer exist.
+	if ($ids) {
+		$query = prepare("DELETE FROM ``reports`` WHERE `board` = :board AND (`post` = " . implode(' OR `post` = ', $ids) . ")");
+		$query->bindValue(':board', $board['uri']);
+		$query->execute() or error(db_error($query));
+	}
+
 	// No need to run on OPs
 	if ($config['anti_bump_flood'] && isset($thread_id)) {
 		$query = prepare(sprintf("SELECT `sage` FROM ``posts_%s`` WHERE `id` = :thread", $board['uri']));

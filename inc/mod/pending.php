@@ -5140,7 +5140,7 @@ function imgboard_notify_count(): int {
 	}
 	if (function_exists('imgboard_modreq_count')) { $n += imgboard_modreq_count(); } // 0 for roles that can't approve
 	if ($mod && !empty($config['ban_appeals']) && hasPermission($config['mod']['view_ban_appeals'] ?? 20)) {
-		try { if ($q = query("SELECT COUNT(*) FROM ``ban_appeals``")) { $n += (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
+		try { if ($q = query("SELECT COUNT(*) FROM ``ban_appeals`` WHERE `denied` != 1")) { $n += (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
 	}
 	return $n;
 }
