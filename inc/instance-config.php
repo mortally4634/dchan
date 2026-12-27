@@ -144,6 +144,13 @@
 	// Ctrl+Enter in a post form submits the post.
 	$config['additional_javascript'][] = 'js/ctrl-enter-post.js';
 
+	// Floating Quick Reply: clicking a post number (citeReply -> the 'cite' event)
+	// pops up a draggable, synced copy of the post form by the cursor instead of
+	// jumping to the form at the bottom. jquery-ui supplies the drag handle; without
+	// it the box still works, just fixed in place. Loads after jquery.min.js (config.php).
+	$config['additional_javascript'][] = 'js/jquery-ui.custom.min.js';
+	$config['additional_javascript'][] = 'js/quick-reply.js';
+
 	// Enable URL embedding (YouTube / Vimeo / Dailymotion / Rumble, etc. - the
 	// providers are defined in config.php) so the post form's Select row offers
 	// an "Embed" option alongside File / Oekaki / Poll.
@@ -265,7 +272,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.0.3';
+	$config['imgboard_dchan_version']     = '2.0.4';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
