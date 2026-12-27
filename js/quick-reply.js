@@ -433,6 +433,16 @@
 	};
 	
 	$(window).on('cite', function(e, id, with_link) {
+		// If hide-form.js has the post form collapsed behind its [Post a Reply]
+		// toggle, open it first so the normal reply box is available (and so the
+		// form has real geometry for the hide_at_top check below). The floating
+		// box itself still only appears once the form is scrolled out of view, so
+		// a short thread with the form still visible just uses the form.
+		var $toggle = $('#show-post-form');
+		if ($toggle.length && $toggle.is(':visible')) {
+			$('form[name="post"]').first().show();
+			$toggle.hide();
+		}
 		if ($(this).width() <= 400)
 			return;
 		show_quick_reply();
