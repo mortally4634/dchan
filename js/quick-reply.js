@@ -79,6 +79,9 @@
 			padding: 0 0 0 0;\
 			width: 300px;\
 			z-index: 100;\
+			border-radius: 7px;\
+			overflow: hidden;\
+			box-shadow: 0 6px 24px rgba(0,0,0,.35);\
 		}\
 		#quick-reply table {\
 			border-collapse: collapse;\
@@ -112,6 +115,10 @@
 			display: inline-block;\
 		}\
 		#quick-reply th .close-btn {\
+			float: right;\
+			padding: 0 5px;\
+		}\
+		#quick-reply th .qr-min {\
 			float: right;\
 			padding: 0 5px;\
 		}\
@@ -157,6 +164,18 @@
 		}\
 		#quick-reply td.recaptcha-response {\
 			padding: 0 0 1px 0;\
+		}\
+		#quick-reply.qr-collapsed table tr:not(:first-child) {\
+			display: none;\
+		}\
+		@media (prefers-reduced-motion: no-preference) {\
+			#quick-reply {\
+				animation: qr-in .12s ease-out;\
+			}\
+		}\
+		@keyframes qr-in {\
+			from { opacity: 0; transform: scale(.96); }\
+			to { opacity: 1; transform: none; }\
 		}\
 		@media screen and (max-width: 400px) {\
 			#quick-reply {\
