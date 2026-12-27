@@ -15,7 +15,49 @@
 
 (function() {
 	var settings = new script_settings('quick-reply');
-	
+
+	// Remember the last real pointer press so the box can spawn next to the
+	// click. citeReply() is an inline onclick with no event handed to the
+	// 'cite' handler, so we capture it here instead.
+	var lastPointer = null;
+	$(document).on('mousedown', function(e) {
+		lastPointer = { x: e.clientX, y: e.clientY, at: Date.now() };
+	});
+	var freshPointer = function() {
+		return (lastPointer && (Date.now() - lastPointer.at) < 1500) ? lastPointer : null;
+	};
+
+	// Esc closes an open box (reuses the × teardown so #body id is restored).
+	$(document).on('keydown.quickreply', function(e) {
+		if ((e.key === 'Escape' || e.keyCode === 27) && $('#quick-reply').length) {
+			$('#quick-reply th .close-btn').click();
+		}
+	});
+
+	// Place an already-built #quick-reply next to the last click, clamped to the
+	// viewport. With no fresh pointer (e.g. the #q... hash path on load) it does
+	// nothing, leaving the stock top-right / restored-drag position in place.
+	var place_near_pointer = function() {
+		var $qr = $('#quick-reply');
+		if (!$qr.length)
+			return;
+		var p = freshPointer();
+		if (!p)
+			return;
+		// Measure without flashing the box in the wrong spot.
+		var wasHidden = $qr.is(':hidden');
+		$qr.css('visibility', 'hidden');
+		if (wasHidden) $qr.show();
+		var w = $qr.outerWidth(), h = $qr.outerHeight();
+		$qr.css('visibility', '');
+		var vw = $(window).width(), vh = $(window).height();
+		var left = Math.max(4, Math.min(p.x + 12, vw - w - 4));
+		var top  = Math.max(4, Math.min(p.y,      vh - h - 4));
+		// qr-pinned opts this box out of the hide-at-top scroll fade: a box the
+		// user deliberately spawned at the cursor should stay where it landed.
+		$qr.addClass('qr-pinned').css({ left: left + 'px', top: top + 'px', right: 'auto' }).stop(true, true).show();
+	};
+
 	var do_css = function() {
 		$('#quick-reply-css').remove();
 		
@@ -289,7 +331,8 @@
 		$postForm.find('table').prepend('<tr><th colspan="2">\
 			<span class="handle">\
 				<a class="close-btn" href="javascript:void(0)">×</a>\
-				' + _('Quick Reply') + '\
+				<a class="qr-min" href="javascript:void(0)" title="' + _('Minimize') + '">–</a>\
+				<span class="qr-title">' + _('Quick Reply') + '</span>\
 			</span>\
 			</th></tr>');
 		
@@ -355,6 +398,11 @@
 			$postForm.remove();
 			floating_link();
 		});
+
+		$postForm.find('th .qr-min').click(function() {
+			$postForm.toggleClass('qr-collapsed');
+			$(this).text($postForm.hasClass('qr-collapsed') ? '+' : '–');
+		});
 		
 		// Fix bug when table gets too big for form. Shouldn't exist, but crappy CSS etc.
 		$postForm.show();
@@ -367,6 +415,8 @@
 			if (settings.get('hide_at_top', true)) {
 				$(window).scroll(function() {
 					if ($(this).width() <= 400)
+						return;
+					if ($postForm.hasClass('qr-pinned'))
 						return;
 					if ($(this).scrollTop() < $origPostForm.offset().top + $origPostForm.height() - 100)
 						$postForm.fadeOut(100);
@@ -390,6 +440,12 @@
 		if ($(this).width() <= 400)
 			return;
 		show_quick_reply();
+		if (id) {
+			var cid = String(id).replace(/[^0-9]/g, '');
+			if (cid)
+				$('#quick-reply .qr-title').html(_('Reply to') + ' &gt;&gt;' + cid);
+		}
+		place_near_pointer();
 		if (with_link) {
 			$(document).ready(function() {
 				if ($('#' + id).length) {
