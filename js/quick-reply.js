@@ -16,17 +16,6 @@
 (function() {
 	var settings = new script_settings('quick-reply');
 
-	// Remember the last real pointer press so the box can spawn next to the
-	// click. citeReply() is an inline onclick with no event handed to the
-	// 'cite' handler, so we capture it here instead.
-	var lastPointer = null;
-	$(document).on('mousedown', function(e) {
-		lastPointer = { x: e.clientX, y: e.clientY, at: Date.now() };
-	});
-	var freshPointer = function() {
-		return (lastPointer && (Date.now() - lastPointer.at) < 1500) ? lastPointer : null;
-	};
-
 	// Esc closes an open box (reuses the × teardown so #body id is restored).
 	$(document).on('keydown.quickreply', function(e) {
 		if ((e.key === 'Escape' || e.keyCode === 27) && $('#quick-reply').length) {
@@ -34,28 +23,25 @@
 		}
 	});
 
-	// Place an already-built #quick-reply next to the last click, clamped to the
-	// viewport. With no fresh pointer (e.g. the #q... hash path on load) it does
-	// nothing, leaving the stock top-right / restored-drag position in place.
-	var place_near_pointer = function() {
-		var $qr = $('#quick-reply');
-		if (!$qr.length)
+	// Guarantee the floating box has a working file drop/select area. file-selector
+	// binds its drag/drop/paste/click handlers on document (delegated to .dropzone)
+	// and posting appends the shared files[] on ajax_before_post, so ANY .dropzone in
+	// the box is fully functional — we just make sure one is present and visible, since
+	// tab state / clone timing can otherwise leave the box without it.
+	var ensure_dropzone = function($box) {
+		var $uploadRow = $box.find('[id="upload"]');
+		if (!$uploadRow.length)
 			return;
-		var p = freshPointer();
-		if (!p)
-			return;
-		// Measure without flashing the box in the wrong spot.
-		var wasHidden = $qr.is(':hidden');
-		$qr.css('visibility', 'hidden');
-		if (wasHidden) $qr.show();
-		var w = $qr.outerWidth(), h = $qr.outerHeight();
-		$qr.css('visibility', '');
-		var vw = $(window).width(), vh = $(window).height();
-		var left = Math.max(4, Math.min(p.x + 12, vw - w - 4));
-		var top  = Math.max(4, Math.min(p.y,      vh - h - 4));
-		// qr-pinned opts this box out of the hide-at-top scroll fade: a box the
-		// user deliberately spawned at the cursor should stay where it landed.
-		$qr.addClass('qr-pinned').css({ left: left + 'px', top: top + 'px', right: 'auto' }).stop(true, true).show();
+		$uploadRow.show();
+		var $cell = $uploadRow.find('td').first();
+		var $dz = $box.find('.dropzone-wrap');
+		if ($dz.length) {
+			$dz.css('display', '');
+		} else {
+			var $src = $('form[name="post"]:first').find('.dropzone-wrap').first();
+			if ($src.length && $cell.length)
+				$src.clone().css('display', '').prependTo($cell);
+		}
 	};
 
 	var do_css = function() {
@@ -350,6 +336,8 @@
 		
 		$postForm.appendTo($('body')).hide();
 		$origPostForm = $('form[name="post"]:first');
+
+		ensure_dropzone($postForm);
 		
 		// Synchronise body text with original post form
 		$origPostForm.find('textarea[name="body"]').on('change input propertychange', function() {
@@ -426,8 +414,6 @@
 				$(window).scroll(function() {
 					if ($(this).width() <= 400)
 						return;
-					if ($postForm.hasClass('qr-pinned'))
-						return;
 					if ($(this).scrollTop() < $origPostForm.offset().top + $origPostForm.height() - 100)
 						$postForm.fadeOut(100);
 					else
@@ -455,7 +441,6 @@
 			if (cid)
 				$('#quick-reply .qr-title').html(_('Reply to') + ' &gt;&gt;' + cid);
 		}
-		place_near_pointer();
 		if (with_link) {
 			$(document).ready(function() {
 				if ($('#' + id).length) {
