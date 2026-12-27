@@ -1,5 +1,7 @@
-# Anubis proof-of-work rules. First ALLOW / DENY / CHALLENGE match wins.
-# Staff can turn the whole check off from the mod dashboard.
+# Anubis proof-of-work rules. First ALLOW / DENY / CHALLENGE match wins; WEIGH rules are not
+# terminal - they accumulate, then the `thresholds` block at the bottom turns the final
+# weight into the challenge difficulty. Staff can turn the whole check off from the mod
+# dashboard.
 bots:
   - import: (data)/bots/_deny-pathological.yaml
   - import: (data)/bots/aggressive-brazilian-scrapers.yaml
@@ -45,13 +47,86 @@ bots:
   #   remote_addresses:
   #     - 160.16.237.251/32   # verify before enabling; SAKURA Internet, may change
 
-  # Trust nobody else until they have done the work.
-  - name: everyone
+  # --- Hard DENY: non-browser HTTP tooling ---------------------------------------------
+  # Scrapers that don't even pretend to be a browser. The "curl bypass" the April-2026
+  # "Everything Wrong With Anubis" writeup demonstrates (and that worked against
+  # lore.kernel.org) only exists on Anubis's STOCK policy, which merely WEIGHs a Mozilla
+  # user-agent and lets everything else through at ALLOW. Here these clients get a flat 403
+  # and never even see the challenge page. Legitimate non-browser fetches of /.well-known,
+  # robots.txt, sitemap.xml and the favicon are ALLOWed above (keep-internet-working), so
+  # discovery and link-unfurl probes to those paths still work.
+  - name: deny-http-libraries
+    action: DENY
+    user_agent_regex: (?i)\b(curl|wget|libcurl|python-requests|python-urllib|aiohttp|httpx|httpie|go-http-client|node-fetch|undici|axios|okhttp|apache-?httpclient|java|guzzle|libwww-perl|lwp|mechanize|scrapy|postmanruntime|insomnia|restsharp|winhttp|zgrab|masscan|nikto|fasthttp|reqwest|ruby|perl|phpcrawl|wpbot|dotbot|mj12bot|ahrefsbot|semrushbot|blexbot|dataforseo|serpstatbot)\b
+
+  # --- Weight-based tiering -------------------------------------------------------------
+  # Everyone who reaches here IS challenged; the `thresholds` block at the bottom turns the
+  # accumulated weight into a difficulty. The writeup's core verifiable point is that
+  # difficulty 4 (the stock default, what this rule used to hard-code) is solved by current
+  # scrapers, and so is 5 - only difficulty 6 still stops them (per lore.kernel.org's own
+  # crawler data). So: a real browser gets difficulty 5, and anything that is NOT a browser
+  # (odd/empty user-agent, a scraper that didn't bother spoofing one) is treated as
+  # suspicious and pushed to difficulty 6. The solve is once per session (COOKIE_EXPIRATION
+  # is 72h here), not per page.
+
+  # Floor: every still-undecided request starts out suspicious (weight 30).
+  - name: baseline-untrusted
     path_regex: .*
+    action: WEIGH
+    weight:
+      adjust: 30
+
+  # ...but a genuine browser earns its way down into the standard tier (-> weight 20).
+  - name: generic-browser
+    user_agent_regex: Mozilla|Opera
+    action: WEIGH
+    weight:
+      adjust: -10
+
+  # --- Optional network escalators (DISABLED: need a MaxMind GeoLite2 DB) ---------------
+  # Uncomment these AND mount a GeoLite2-Country / GeoLite2-ASN .mmdb into the anubis
+  # container (point Anubis at it, and make sure it sees the real client IP via the tunnel's
+  # X-Forwarded-For). They push scraper-heavy networks/countries straight to difficulty 6
+  # even behind a spoofed browser UA (browser 20 + 15 >= 30). Without a DB these rules can
+  # never match, so they are kept commented out rather than silently inert.
+  # - name: aggressive-scraper-countries
+  #   action: WEIGH
+  #   geoip:
+  #     countries: [BR, CN]
+  #   weight:
+  #     adjust: 15
+  # - name: aggressive-scraper-asns
+  #   action: WEIGH
+  #   asns:
+  #     match: [13335, 45102, 136907]   # Cloudflare, Alibaba, Huawei
+  #   weight:
+  #     adjust: 15
+
+# Final accumulated weight -> challenge level. (A CHALLENGE bot rule above would bypass
+# these, so the gate is driven entirely by the WEIGH rules + thresholds now.)
+thresholds:
+  # Only reachable through a negative-weight rule; none ship enabled, so in practice nothing
+  # is auto-allowed here - kept as a safety floor.
+  - name: trusted
+    expression: weight <= 0
+    action: ALLOW
+  # Real browsers: baseline 30 - browser 10 = 20.
+  - name: standard
+    expression:
+      all:
+        - weight > 0
+        - weight < 30
     action: CHALLENGE
     challenge:
       algorithm: fast
-      difficulty: 4
+      difficulty: 5
+  # Non-browsers (and flagged networks once a GeoIP DB is mounted): weight >= 30.
+  - name: suspicious
+    expression: weight >= 30
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 6
 
 # nginx auth_request treats 200 as "let through".
 status_codes:
