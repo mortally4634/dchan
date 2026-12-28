@@ -51,14 +51,18 @@ RUN apk add --no-cache \
         zip \
     # opcache is now compiled statically into php:8.6.x, so it is no longer an installable ext.
     # php:8.4+ images ship no PEAR/pecl, and the current *stable* igbinary/redis/imagick releases
-    # do not compile against the PHP 8.6 internal API. Until tagged releases add 8.6 support we
-    # build these three from their upstream default branches (igbinary=master, phpredis=develop,
-    # imagick=master). NOTE: tracking moving branches means builds are not fully reproducible;
-    # pin to a commit/tag once upstream ships 8.6-compatible releases.
-    && for spec in igbinary/igbinary@master phpredis/phpredis@develop Imagick/imagick@master; do \
-         repo="${spec%@*}"; branch="${spec#*@}"; name="${repo##*/}" \
-         && echo "=== building $name ($branch) ===" \
-         && curl -fsSL "https://codeload.github.com/$repo/tar.gz/refs/heads/$branch" -o "/tmp/$name.tgz" \
+    # do not compile against the PHP 8.6 internal API, so build them from upstream source. Pinned
+    # to specific commits for reproducible builds, taken from each project's default branch as of
+    # 2026-12-27 (igbinary master, phpredis develop, imagick master). Bump these to a tagged
+    # release once upstream ships 8.6-compatible stable releases. codeload serves a bare commit
+    # SHA at /tar.gz/<sha> just like a branch ref.
+    && for spec in \
+         igbinary/igbinary@37e35736ac9deb303142b8eda957911a9336769a \
+         phpredis/phpredis@9fd83f750096163326df5babc58ab5e331a4660f \
+         Imagick/imagick@6e058f221ce6e51173608b99da6e47e45b621934 ; do \
+         repo="${spec%@*}"; ref="${spec#*@}"; name="${repo##*/}" \
+         && echo "=== building $name ($ref) ===" \
+         && curl -fsSL "https://codeload.github.com/$repo/tar.gz/$ref" -o "/tmp/$name.tgz" \
          && mkdir -p "/tmp/src-$name" \
          && tar -xf "/tmp/$name.tgz" -C "/tmp/src-$name" --strip-components=1 \
          && ( cd "/tmp/src-$name" && phpize && ./configure && make -j"$(nproc)" && make install ) \
