@@ -4662,11 +4662,27 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 				? imgboard_fp_flatten($components[$grp][$key]) : $d;
 		};
 		$private = $components['incognito']['private'] ?? null;
+
+		// The strongest, human-readable identifiers first — the ones a mod can actually
+		// reason about (OS, GPU, CPU/RAM, screen, timezone, languages), not opaque hashes.
+		$mem   = $g('nav', 'deviceMemory');
+		$depth = $g('screen', 'colorDepth');
+		$dpr   = $g('screen', 'devicePixelRatio');
+		$screen = '';
+		if ($g('screen', 'width') !== '' && $g('screen', 'height') !== '') {
+			$screen = $g('screen', 'width') . ' x ' . $g('screen', 'height');
+			if ($depth !== '') $screen .= ', ' . $depth . '-bit';
+			if ($dpr !== '')   $screen .= ' @ ' . $dpr . 'x';
+		}
 		$device = array_filter([
 			'Platform'         => trim($g('nav', 'platform') . '  ' . $g('uaData', 'platform')),
 			'User agent'       => $g('nav', 'userAgent'),
 			'GPU'              => $g('webgl', 'unmaskedRenderer', $g('webgl', 'renderer')),
-			'Screen'           => trim($g('screen', 'width') . ' x ' . $g('screen', 'height') . ' @ ' . $g('screen', 'devicePixelRatio') . 'x', ' x@'),
+			'GPU vendor'       => $g('webgl', 'unmaskedVendor', $g('webgl', 'vendor')),
+			'CPU threads'      => $g('nav', 'hardwareConcurrency'),
+			'Device memory'    => $mem !== '' ? $mem . ' GB' : '',
+			'Screen'           => $screen,
+			'Touch points'     => $g('nav', 'maxTouchPoints'),
 			'Timezone'         => $g('locale', 'timezone'),
 			'Languages'        => $g('nav', 'languages', $g('nav', 'language')),
 			'Private browsing' => $private === null ? '' : (filter_var($private, FILTER_VALIDATE_BOOLEAN) ? 'likely' : 'no'),

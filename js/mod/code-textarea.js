@@ -19,6 +19,13 @@
 	}
 
 	function upgrade(ta) {
+		// Idempotent: the Blocks page includes this script once per blocklist (words,
+		// links) plus once for the hash blocker, so init() can run several times and
+		// re-select the same textareas. Upgrade each one only once, or they end up
+		// wrapped in nested gutters.
+		if (ta.getAttribute('data-codeta')) { return; }
+		ta.setAttribute('data-codeta', '1');
+
 		ta.setAttribute('wrap', 'off');
 		ta.classList.add('codeta-input');
 

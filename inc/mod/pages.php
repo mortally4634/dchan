@@ -2580,8 +2580,7 @@ function mod_pm(Context $ctx, $id, $reply = false) {
 		$cache = $ctx->get(CacheDriver::class);
 		$cache->delete('pm_unread_' . $mod['id']);
 		$cache->delete('pm_unreadcount_' . $mod['id']);
-
-		modLog('Read a PM');
+		// No mod-log entry for reading a PM: who-read-what is too invasive to record.
 	}
 
 	if ($reply) {
