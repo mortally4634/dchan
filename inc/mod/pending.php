@@ -155,6 +155,10 @@ $config['mod']['custom_pages']['/ip-block'] = 'secure_POST ip_block';
 $config['mod']['edit_turnstile'] = 35;  // Manager + Root
 $config['mod']['custom_pages']['/turnstile'] = 'secure_POST turnstile';
 
+// Predefined ban reasons + curated visitor-facing messages, Admin-editable from
+// ?/reasons (gated on edit_pages_content, the same permission as edit-rules/news).
+$config['mod']['custom_pages']['/reasons'] = 'secure_POST reasons';
+
 // Drag-to-reorder top bar editor (reorder/hide nav links + boards). The
 // dashboard link lives in the Administration section (mod/dashboard.html),
 // gated by edit_topbar so it only shows for roles that may use it.
@@ -1411,8 +1415,7 @@ function imgboard_blocklist_view_args(string $type): array {
 	$can_suggest = hasPermission($config['mod']['suggest_blocklists']);
 
 	$arows = query("SELECT `value` FROM ``$table`` WHERE `status` = 'active' ORDER BY `id` ASC") or error(db_error());
-	$avalues = array_map(fn($r) => $r['value'], $arows->fetchAll(PDO::FETCH_ASSOC));
-	$active_text = implode("\n", $avalues);
+	$active_text = implode("\n", array_map(fn($r) => $r['value'], $arows->fetchAll(PDO::FETCH_ASSOC)));
 
 	$srows = query("SELECT * FROM ``$table`` WHERE `status` = 'suggested' ORDER BY `id` DESC") or error(db_error());
 	$suggested = $srows->fetchAll(PDO::FETCH_ASSOC);
@@ -1425,7 +1428,6 @@ function imgboard_blocklist_view_args(string $type): array {
 	return [
 		'type'        => $type,
 		'active_text' => $active_text,
-		'count'       => count($avalues),
 		'suggested'   => $suggested,
 		'can_edit'    => $can_edit,
 		'can_suggest' => $can_suggest,
@@ -3081,6 +3083,180 @@ function mod_turnstile(Context $ctx) {
 		'sitekey'    => imgboard_setting_get('turnstile_sitekey', ''),
 		'has_secret' => imgboard_setting_get('turnstile_secret', '') !== '',
 		'token'      => make_secure_link_token('turnstile'),
+	], $mod);
+}
+
+/* -----------------------------------------------------------------------
+ *  Reasons & messages (?/reasons)
+ *
+ *  Admin-editable predefined ban reasons (they prefill the ban form) and a
+ *  curated set of visitor-facing rejection/notice messages. Both are stored in
+ *  imgboard_settings (no migration) and applied onto $config at load, exactly
+ *  like Turnstile keys and capcode styles. Replaces the config-only, disabled
+ *  $config['premade_ban_reasons'].
+ * ----------------------------------------------------------------------- */
+
+// $config['error'] keys an Admin may reword here, in display order: key => label.
+// Deliberately limited to TOKEN-FREE defaults (no %s / %d / %name% / HTML), so a
+// stored override can never break a sprintf/printf consumer (the save rejects any
+// '%'). The word/link-block rejection is intentionally absent: it rides the shared
+// 'flood' message so the filter stays hidden (see dchan 2.3.1) - rewording 'flood'
+// here changes both, which is the point of the note on the page.
+const IMGBOARD_EDITABLE_MESSAGES = [
+	'flood'            => 'Post discarded (flood). Also shown for a blocked word/link, on purpose - keep it generic.',
+	'simple_spam'      => 'New-thread question not answered.',
+	'spam'             => 'Request looks automated; post discarded.',
+	'too_many_threads' => 'Hourly new-thread limit reached.',
+	'locked'           => 'Reply to a locked thread.',
+	'unoriginal'       => 'Duplicate / unoriginal content.',
+	'toomanylinks'     => 'Too many links in a post.',
+	'toomanycites'     => 'Too many cites (>>) in a post.',
+	'toomanycross'     => 'Too many cross-board links.',
+	'maxsize'          => 'Uploaded file too big.',
+	'fileext'          => 'Unsupported image format.',
+	'nonexistant'      => 'Thread does not exist.',
+	'darknet_link'     => '.onion / .i2p link posted.',
+	'tor_blocked'      => 'Access over Tor refused.',
+	'i2p_blocked'      => 'Access over I2P refused.',
+];
+
+// Decoded [['reason'=>,'length'=>], ...] ban-reason presets from the DB, or [].
+function imgboard_ban_reasons_list(): array {
+	try {
+		$raw = imgboard_setting_get('ban_reasons', '');
+	} catch (\Throwable $e) {
+		return [];
+	}
+	if ($raw === '') return [];
+	$data = json_decode($raw, true);
+	if (!is_array($data)) return [];
+	$out = [];
+	foreach ($data as $it) {
+		if (!is_array($it) || !isset($it['reason'])) continue;
+		$reason = trim((string)$it['reason']);
+		if ($reason === '') continue;
+		$out[] = ['reason' => $reason, 'length' => trim((string)($it['length'] ?? ''))];
+	}
+	return $out;
+}
+
+// Render the presets as "length | reason" lines for the edit textarea.
+function imgboard_ban_reasons_text(): string {
+	$lines = [];
+	foreach (imgboard_ban_reasons_list() as $it) {
+		$len = ($it['length'] !== '') ? $it['length'] : '-';
+		$lines[] = $len . ' | ' . $it['reason'];
+	}
+	return implode("\n", $lines);
+}
+
+// Parse the textarea back into [['reason'=>,'length'=>], ...]. Each non-empty line
+// is "length | reason"; a leading "-" or blank length means a permanent ban; a line
+// with no "|" is all reason (permanent).
+function imgboard_ban_reasons_parse(string $text): array {
+	$out = [];
+	foreach (preg_split('/[\r\n]+/', $text) as $line) {
+		$line = trim($line);
+		if ($line === '') continue;
+		if (strpos($line, '|') !== false) {
+			[$len, $reason] = explode('|', $line, 2);
+			$len = trim($len);
+			$reason = trim($reason);
+			if ($len === '-') $len = '';
+		} else {
+			$len = '';
+			$reason = $line;
+		}
+		if ($reason === '') continue;
+		$out[] = ['reason' => mb_substr($reason, 0, 300), 'length' => mb_substr($len, 0, 32)];
+	}
+	return $out;
+}
+
+// Decoded {key:value} message overrides from the DB, limited to allowed, safe keys.
+function imgboard_error_overrides_list(): array {
+	try {
+		$raw = imgboard_setting_get('error_overrides', '');
+	} catch (\Throwable $e) {
+		return [];
+	}
+	if ($raw === '') return [];
+	$data = json_decode($raw, true);
+	if (!is_array($data)) return [];
+	$out = [];
+	foreach ($data as $k => $v) {
+		if (!isset(IMGBOARD_EDITABLE_MESSAGES[$k])) continue;
+		$v = trim((string)$v);
+		if ($v === '' || strpos($v, '%') !== false) continue; // safety: never a format token
+		$out[$k] = $v;
+	}
+	return $out;
+}
+
+// Apply DB presets onto $config['premade_ban_reasons'] (from instance-config).
+function imgboard_apply_ban_reasons(): void {
+	global $config;
+	try {
+		$list = imgboard_ban_reasons_list();
+		if ($list) $config['premade_ban_reasons'] = $list;
+	} catch (\Throwable $e) {
+		// DB not ready during an early config load - keep the config default.
+	}
+}
+
+// Apply DB message overrides onto $config['error'] (from instance-config).
+function imgboard_apply_error_overrides(): void {
+	global $config;
+	try {
+		foreach (imgboard_error_overrides_list() as $k => $v) {
+			$config['error'][$k] = $v;
+		}
+	} catch (\Throwable $e) {
+		// DB not ready during an early config load - keep the config defaults.
+	}
+}
+
+// ?/reasons - edit the predefined ban reasons and the curated visitor messages.
+function mod_reasons(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['edit_pages_content']))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		$reasons = imgboard_ban_reasons_parse((string)($_POST['reasons'] ?? ''));
+		imgboard_setting_set('ban_reasons', $reasons ? json_encode($reasons) : '');
+
+		$overrides = [];
+		$msgs = (array)($_POST['msg'] ?? []);
+		foreach (IMGBOARD_EDITABLE_MESSAGES as $k => $_label) {
+			$v = trim((string)($msgs[$k] ?? ''));
+			if ($v === '') continue;                   // blank = fall back to the config default
+			if (strpos($v, '%') !== false) continue;   // reject format tokens, keep it safe
+			$overrides[$k] = mb_substr($v, 0, 500);
+		}
+		imgboard_setting_set('error_overrides', $overrides ? json_encode($overrides) : '');
+
+		modLog('Updated predefined ban reasons / visitor messages');
+		header('Location: ?/' . imgboard_mod_ext('reasons'), true, $config['redirect_http']);
+		return;
+	}
+
+	$overrides = imgboard_error_overrides_list();
+	$messages = [];
+	foreach (IMGBOARD_EDITABLE_MESSAGES as $k => $label) {
+		$messages[] = [
+			'key'      => $k,
+			'label'    => $label,
+			'default'  => $config['error'][$k] ?? '',
+			'override' => $overrides[$k] ?? '',
+		];
+	}
+
+	echo mod_page(_('Reasons & messages'), 'mod/reasons.html', [
+		'reasons_text'  => imgboard_ban_reasons_text(),
+		'reasons_count' => count(imgboard_ban_reasons_list()),
+		'messages'      => $messages,
+		'token'         => make_secure_link_token('reasons'),
 	], $mod);
 }
 

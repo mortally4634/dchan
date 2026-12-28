@@ -274,7 +274,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.3.2';
+	$config['imgboard_dchan_version']     = '2.3.3';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -362,6 +362,12 @@
 
 	// Site-wide staff capcode styles set at ?/capcode-styles (Admin+).
 	imgboard_apply_capcode_styles();
+
+	// Predefined ban reasons + curated visitor messages set at ?/reasons (Admin+).
+	// DB values win over the config defaults; runs every loadConfig, after config.php
+	// has populated $config['error'] and pending.php is loaded above.
+	if (function_exists('imgboard_apply_ban_reasons'))    imgboard_apply_ban_reasons();
+	if (function_exists('imgboard_apply_error_overrides')) imgboard_apply_error_overrides();
 
 	// Dashboard IP blocker (?/ip-block, Admin+): blocked (suspicious / noted-malicious) IPs
 	// get a 403 here.

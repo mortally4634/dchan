@@ -1,0 +1,64 @@
+<div class="reasons-settings">
+	<p>
+		Predefined <strong>ban reasons</strong> and the visitor-facing <strong>messages</strong>,
+		editable here instead of in <code>inc/config.php</code>. Saved straight to the site &mdash;
+		no code change.
+	</p>
+
+	<form method="post" action="?/reasons">
+		<input type="hidden" name="token" value="{{ token }}">
+
+		<fieldset>
+			<legend>Predefined ban reasons ({{ reasons_count }})</legend>
+			<p>
+				These fill the <strong>Predefined Reasons</strong> table on the ban form &mdash; a mod
+				clicks one to drop the reason and length into the form in one go.
+			</p>
+			<p class="unimportant">
+				One reason per line, written as <code>length | reason</code>. Length is a ban duration
+				like <code>1d</code>, <code>2w</code>, <code>30d</code>, <code>1y</code>; use
+				<code>-</code> (or leave it blank) for a permanent ban. A line with no <code>|</code>
+				is treated as a permanent-ban reason.
+			</p>
+			<textarea name="reasons" rows="8" cols="64" spellcheck="false" placeholder="1d | Low-quality posting&#10;3d | Off-topic&#10;30d | Ban evasion&#10;- | Illegal content">{{ reasons_text|e }}</textarea>
+		</fieldset>
+
+		<fieldset>
+			<legend>Visitor messages ({{ messages|length }})</legend>
+			<p>
+				Reword the messages a visitor sees when a post is refused. Leave a box
+				<strong>blank</strong> to use the built-in default shown beside it.
+			</p>
+			<p class="unimportant" style="color:#b00">
+				A blocked word or link is refused with the generic <strong>flood</strong> message on
+				purpose, so the filter can't be spotted. Rewording <code>flood</code> here changes that
+				shared message for real floods too &mdash; keep it generic.
+			</p>
+			<p class="unimportant">
+				Plain text only &mdash; a <code>%</code> is rejected on save, since some messages are
+				formatted with values and a stray token would break the page.
+			</p>
+			<table>
+				<tr>
+					<th style="text-align:left;padding:4px 8px">Message</th>
+					<th style="text-align:left;padding:4px 8px">Default</th>
+					<th style="text-align:left;padding:4px 8px">Your wording</th>
+				</tr>
+				{% for m in messages %}
+				<tr>
+					<td style="padding:4px 8px;vertical-align:top">
+						<code>{{ m.key }}</code>
+						<div class="unimportant">{{ m.label }}</div>
+					</td>
+					<td style="padding:4px 8px;vertical-align:top" class="unimportant"><em>{{ m.default|e }}</em></td>
+					<td style="padding:4px 8px;vertical-align:top">
+						<input type="text" name="msg[{{ m.key }}]" size="36" value="{{ m.override|e }}" placeholder="(use default)">
+					</td>
+				</tr>
+				{% endfor %}
+			</table>
+		</fieldset>
+
+		<p><input type="submit" value="Save"></p>
+	</form>
+</div>
