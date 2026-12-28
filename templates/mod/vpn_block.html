@@ -1,8 +1,8 @@
 <div class="vpn-block">
 	<p>
-		Blocks visitors on known commercial VPN / proxy IP addresses. <strong>Off by default.</strong>
-		Two independent switches &mdash; stop VPN users from posting, refuse them the whole
-		site, or both. Staff (the mod panel) are never blocked.
+		Blocks visitors on known commercial VPN, proxy and datacenter / hosting IP addresses.
+		<strong>Off by default.</strong> Two independent switches &mdash; stop these users from
+		posting, refuse them the whole site, or both. Staff (the mod panel) are never blocked.
 	</p>
 	<form action="?/vpn-block" method="post">
 		<input type="hidden" name="token" value="{{ vpn.token }}">
@@ -17,7 +17,7 @@
 		<p><input type="submit" name="save" value="Save"></p>
 	</form>
 	<p class="unimportant">
-		Currently matching <strong>{{ vpn.count }}</strong> IP{{ vpn.count == 1 ? '' : 'es' }}{% if vpn.updated %} &middot; list updated {{ vpn.updated|date(config.post_date) }}{% else %} &middot; <em>list not loaded yet &mdash; run the updater below</em>{% endif %}.
+		{% if vpn.updated %}Loaded <strong>{{ vpn.count }}</strong> entr{{ vpn.count == 1 ? 'y' : 'ies' }}{% if vpn.addresses %} covering ~<strong>{{ vpn.addresses|number_format }}</strong> addresses{% endif %} &middot; list updated {{ vpn.updated|date(config.post_date) }}.{% else %}<em>List not loaded yet &mdash; the nightly updater will populate it (or run it by hand, below).</em>{% endif %}
 	</p>
 	{% if vpn.sources %}
 		<p class="unimportant">Per source:
@@ -25,8 +25,10 @@
 		</p>
 	{% endif %}
 	<p class="unimportant">
-		Refresh the list on the server with <code>php tools/update-vpn-lists.php</code>
-		(cron it to stay current). IP data from the public-domain (CC0&nbsp;1.0) project
-		<a href="https://github.com/Joe12387/open-source-vpn-ip-lists" rel="noreferrer noopener">Joe12387/open-source-vpn-ip-lists</a>.
+		A nightly cron refreshes this on the server (or run <code>php tools/update-vpn-lists.php</code>
+		by hand). IP data from
+		<a href="https://github.com/Joe12387/open-source-vpn-ip-lists" rel="noreferrer noopener">Joe12387/open-source-vpn-ip-lists</a> (public domain, CC0&nbsp;1.0)
+		and <a href="https://github.com/X4BNet/lists_vpn" rel="noreferrer noopener">X4BNet/lists_vpn</a>
+		(MIT, &copy;&nbsp;X4B / Mathew&nbsp;Heard; upstream ASN data from IPLocate, CC&nbsp;BY-SA&nbsp;4.0).
 	</p>
 </div>

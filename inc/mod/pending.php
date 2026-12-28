@@ -2789,22 +2789,33 @@ function imgboard_enforce_darknet_link_block(array $post, $board_uri): void {
  *    vpn_block_posting - VPN/proxy IPs may read but cannot post (enforced in post.php)
  *    vpn_block_site    - VPN/proxy IPs get a bare 403 on every dynamic page, like the
  *                        Tor/I2P block (enforced here from inc/instance-config.php)
- *  The IP set is an exact-match table (imgboard_vpn_ip) loaded by
- *  tools/update-vpn-lists.php from the public-domain (CC0 1.0) list
- *  Joe12387/open-source-vpn-ip-lists. Staff (the mod panel) are never blocked.
+ *  The IP set is loaded by tools/update-vpn-lists.php: IPv4 as merged, non-overlapping
+ *  ranges in imgboard_vpn_net (indexed predecessor lookup), IPv6 single IPs in the
+ *  exact-match imgboard_vpn_ip. Sources: Joe12387/open-source-vpn-ip-lists (CC0 1.0)
+ *  and X4BNet/lists_vpn (MIT). Staff (the mod panel) are never blocked.
  * ----------------------------------------------------------------------- */
 
 function imgboard_vpn_table(): string {
+	// IPv6 single hosts (exact match).
 	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_vpn_ip`` (
 		`ip` varbinary(16) NOT NULL,
 		`source` varchar(32) NOT NULL DEFAULT '',
 		PRIMARY KEY (`ip`)
 	) ENGINE=InnoDB DEFAULT CHARSET=ascii") or error(db_error());
+	// IPv4 as a minimal set of non-overlapping ranges (single IPs are stored as
+	// start==end). Lets one indexed predecessor seek cover both single IPs and CIDRs.
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_vpn_net`` (
+		`start_ip` varbinary(4) NOT NULL,
+		`end_ip` varbinary(4) NOT NULL,
+		`source` varchar(32) NOT NULL DEFAULT '',
+		KEY `idx_start` (`start_ip`)
+	) ENGINE=InnoDB DEFAULT CHARSET=ascii") or error(db_error());
 	return 'imgboard_vpn_ip';
 }
 
-// True if $ip is an exact match in the loaded VPN/proxy blocklist. Cached per request.
-// (Named distinctly from imgboard_ip_is_vpn(), which is the proxycheck.io display signal.)
+// True if $ip falls in the loaded VPN/proxy/datacenter blocklist. Cached per request.
+// IPv4 uses a single predecessor seek over merged, non-overlapping ranges; IPv6 uses an
+// exact match. (Named distinctly from imgboard_ip_is_vpn(), the proxycheck.io display signal.)
 function imgboard_vpn_ip_listed(string $ip): bool {
 	static $cache = [];
 	if ($ip === '') return false;
@@ -2813,6 +2824,16 @@ function imgboard_vpn_ip_listed(string $ip): bool {
 	if ($bin === false) return $cache[$ip] = false;
 	try {
 		imgboard_vpn_table();
+		if (strlen($bin) === 4) {
+			// Ranges are merged + non-overlapping, so the row with the greatest
+			// start_ip <= ip is the only one that can contain ip.
+			$q = prepare("SELECT `end_ip` FROM ``imgboard_vpn_net`` WHERE `start_ip` <= :ip ORDER BY `start_ip` DESC LIMIT 1");
+			$q->bindValue(':ip', $bin);
+			$q->execute();
+			$end = $q->fetchColumn();
+			// strcmp (not >=): packed IPv4 can look like a numeric string to PHP.
+			return $cache[$ip] = ($end !== false && strcmp((string)$end, $bin) >= 0);
+		}
 		$q = prepare("SELECT 1 FROM ``imgboard_vpn_ip`` WHERE `ip` = :ip LIMIT 1");
 		$q->bindValue(':ip', $bin);
 		$q->execute();
@@ -2846,11 +2867,13 @@ function imgboard_enforce_vpn_block(): void {
 	}
 }
 
+// Number of loaded entries = merged IPv4 ranges + exact IPv6 IPs.
 function imgboard_vpn_count(): int {
 	try {
 		imgboard_vpn_table();
-		$q = query("SELECT COUNT(*) FROM ``imgboard_vpn_ip``");
-		return $q ? (int)$q->fetchColumn() : 0;
+		$n = query("SELECT COUNT(*) FROM ``imgboard_vpn_net``");
+		$m = query("SELECT COUNT(*) FROM ``imgboard_vpn_ip``");
+		return ($n ? (int)$n->fetchColumn() : 0) + ($m ? (int)$m->fetchColumn() : 0);
 	} catch (\Throwable $e) { return 0; }
 }
 
@@ -2870,6 +2893,7 @@ function imgboard_vpn_view_args(): array {
 		'posting_on' => imgboard_vpn_block_posting_on(),
 		'site_on'    => imgboard_vpn_block_site_on(),
 		'count'      => imgboard_vpn_count(),
+		'addresses'  => isset($meta['addresses']) ? (int)$meta['addresses'] : 0,
 		'updated'    => isset($meta['updated']) ? (int)$meta['updated'] : 0,
 		'sources'    => (isset($meta['sources']) && is_array($meta['sources'])) ? $meta['sources'] : [],
 		'token'      => make_secure_link_token('vpn-block'),
