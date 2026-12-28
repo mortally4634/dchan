@@ -3555,6 +3555,14 @@ function imgboard_fp_decrypt(?string $stored): ?string {
 	return $plain === false ? '' : $plain;
 }
 
+// Private messages reuse the same at-rest cipher as fingerprint payloads. New PMs are
+// stored as an FPE1: token; a legacy plaintext PM passes through decrypt unchanged, so
+// there is no backfill or migration -- the existing TEXT `message` column holds the
+// ciphertext. Encryption only protects the message at rest (DB dumps, lower-rank DB
+// access); who may VIEW a PM is still enforced by the per-PM/master_pm permission checks.
+function imgboard_pm_encrypt(?string $s): ?string { return imgboard_fp_encrypt($s); }
+function imgboard_pm_decrypt(?string $s): ?string { return imgboard_fp_decrypt($s); }
+
 // Every request header, which together identify a browser. Credentials are never stored.
 function imgboard_request_headers(): array {
 	$out = [];

@@ -93,6 +93,12 @@
 	$config['mod']['ban']               = 10; // JANITOR - [B]
 	$config['mod']['bandelete']         = 10; // JANITOR - [B&D]
 
+	// Managers and up: a single page (?/pms) listing every private message to or from
+	// anyone. Bodies are decrypted only for this authorised rank; lower ranks and regular
+	// users never see others' PMs (and new PMs are encrypted at rest). Reading an
+	// individual PM by id stays governed by $config['mod']['master_pm'] (Admin).
+	$config['mod']['view_all_pms']      = 35; // MANAGER
+
 	// Root only: each of these lets its holder run code on the server or script in other staff
 	// members' browsers, so lowering one hands that rank control of the whole site.
 	$config['mod']['edit_config'] = 40; // config editor
@@ -267,7 +273,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.2.2';
+	$config['imgboard_dchan_version']     = '2.2.3';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

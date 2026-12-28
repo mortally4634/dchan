@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798472048;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798472640;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -73,7 +73,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
 			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard (each its own settings page, like Cloudflare Turnstile).',
 			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Temp-JSID).' ],
-		35 => [ 'Open and export visitor fingerprint data.',
+		35 => [ 'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you, and staff below you only ever see their own inbox.',
+			'Open and export visitor fingerprint data.',
 			'Turn Cloudflare Turnstile on or off and paste its keys on the dashboard (Cloudflare Turnstile) &mdash; no code change needed.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],
 		40 => [ 'You own the site: JSID, the config editor, themes and raw HTML are yours alone.',

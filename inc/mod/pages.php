@@ -2565,6 +2565,9 @@ function mod_pm(Context $ctx, $id, $reply = false) {
 	if ((!$pm = $query->fetch(PDO::FETCH_ASSOC)) || ($pm['to'] != $mod['id'] && !hasPermission($config['mod']['master_pm'])))
 		error($config['error']['404']);
 
+	if (function_exists('imgboard_pm_decrypt'))
+		$pm['message'] = imgboard_pm_decrypt($pm['message']);
+
 	if (isset($_POST['delete'])) {
 		$query = prepare("DELETE FROM ``pms`` WHERE `id` = :id");
 		$query->bindValue(':id', $id);
@@ -2659,6 +2662,8 @@ function mod_inbox(Context $ctx) {
 	$unread = $query->fetchColumn();
 
 	foreach ($messages as &$message) {
+		if (function_exists('imgboard_pm_decrypt'))
+			$message['message'] = imgboard_pm_decrypt($message['message']);
 		$message['snippet'] = pm_snippet($message['message']);
 	}
 
@@ -2704,7 +2709,7 @@ function mod_new_pm(Context $ctx, $username) {
 		$query = prepare("INSERT INTO ``pms`` VALUES (NULL, :me, :id, :message, :time, 1)");
 		$query->bindValue(':me', $mod['id']);
 		$query->bindValue(':id', $id);
-		$query->bindValue(':message', $_POST['message']);
+		$query->bindValue(':message', function_exists('imgboard_pm_encrypt') ? imgboard_pm_encrypt($_POST['message']) : $_POST['message']);
 		$query->bindValue(':time', time());
 		$query->execute() or error(db_error($query));
 
@@ -3094,6 +3099,53 @@ function mod_view_deleted(Context $ctx, $page_no = 1) {
 			'pages' => $pages,
 			'total' => $total,
 			'boards' => $boards,
+		],
+		$mod
+	);
+}
+
+// Managers and up: every private message, to or from anyone. Bodies are decrypted only
+// here (an authorised rank); lower ranks never reach this page. Opening a single message
+// still goes through ?/PM/<id>, governed by master_pm.
+function mod_view_all_pms(Context $ctx, $page_no = 1) {
+	global $mod;
+	$config = $ctx->get('config');
+
+	if (!hasPermission($config['mod']['view_all_pms']))
+		error($config['error']['noaccess']);
+
+	if (!is_numeric($page_no) || $page_no < 1)
+		$page_no = 1;
+
+	$per_page = 50;
+
+	$total = (int)query("SELECT COUNT(*) FROM ``pms``")->fetchColumn();
+	$pages = max(1, (int)ceil($total / $per_page));
+	if ($page_no > $pages)
+		$page_no = $pages;
+	$offset = ($page_no - 1) * $per_page;
+
+	$q = prepare("SELECT ``pms``.`id`, ``pms``.`time`, ``pms``.`unread`, ``pms``.`message`, `s`.`username` AS `from_username`, `r`.`username` AS `to_username` FROM ``pms`` LEFT JOIN ``mods`` AS `s` ON `s`.`id` = ``pms``.`sender` LEFT JOIN ``mods`` AS `r` ON `r`.`id` = ``pms``.`to` ORDER BY ``pms``.`id` DESC LIMIT :offset, :limit");
+	$q->bindValue(':offset', $offset, PDO::PARAM_INT);
+	$q->bindValue(':limit', $per_page, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	$messages = $q->fetchAll(PDO::FETCH_ASSOC);
+
+	foreach ($messages as &$m) {
+		if (function_exists('imgboard_pm_decrypt'))
+			$m['message'] = imgboard_pm_decrypt($m['message']);
+		$m['snippet'] = pm_snippet($m['message']);
+	}
+	unset($m);
+
+	mod_page(
+		sprintf('%s (%d)', _('All private messages'), $total),
+		$config['file_mod_pms_all'],
+		[
+			'messages' => $messages,
+			'page_no' => $page_no,
+			'pages' => $pages,
+			'total' => $total,
 		],
 		$mod
 	);
