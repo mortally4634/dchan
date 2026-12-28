@@ -1224,14 +1224,20 @@ function imgboard_deleted_posts_table(): void {
 	$done = true;
 }
 
-// Archive a post that was auto-rejected at submission time (banned word/link, banned file
-// hash, StopForumSpam, etc.) into the staff deleted-posts record, so it shows in ?/deleted
-// even though it was never saved to the board. Writes a verbose mod-log entry that links
-// to the archived record. Returns the new record id, or 0 on failure. Never fatal: a
-// rejection must still go through even if archiving hiccups, so every step is guarded and
-// nothing here throws. $deleted_by is a short label ("auto", "StopForumSpam", ...).
+// Archive a post that was auto-BANNED-and-removed at submission time (a ban-worthy blocked
+// word/link match) into the staff deleted-posts record, so it shows in ?/deleted even
+// though it was never saved to the board. Writes a verbose mod-log entry that links to the
+// archived record. Returns the new record id, or 0 on failure. Never fatal: a rejection
+// must still go through even if archiving hiccups, so every step is guarded and nothing
+// here throws. $deleted_by is a short label ("blocklist", ...).
+//
+// Only genuine B&D cases are archived: when $banned is false (StopForumSpam, banned file
+// hash, a non-banning blocklist match) the post is merely refused, the poster is NOT banned
+// and can trip the path again -- archiving those let an IP-rotating spammer flood the mod
+// log and deleted_posts (pentest finding M1, 2026-12-28). So reject-only calls are no-ops.
 function imgboard_archive_rejected_post(array $post, string $reason, bool $banned, string $deleted_by = 'auto'): int {
 	global $pdo, $board;
+	if (!$banned) return 0;
 	$id = 0;
 	$uri = isset($post['board']) ? $post['board'] : (isset($board['uri']) ? $board['uri'] : null);
 	try {

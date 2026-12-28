@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798472640;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798474097;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -65,7 +65,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Suggest word and link blocklist entries (on the Blocks page), and send private messages.' ],
 		20 => [ 'Manage the Blocks page &mdash; word, link and file-hash blockers and the IP &amp; fingerprint ban registry, all in one place &mdash; plus the ban list, unbans and ban appeals.',
 			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
-			'Posts auto-rejected at submission (blocked word or link, banned file hash, StopForumSpam) are kept in the deleted-posts archive (?/deleted), and each one leaves an explanatory entry in the moderation log that links straight to its archived record.',
+			'Posts auto-banned-and-removed at submission (a ban-worthy blocked word or link) are kept in the deleted-posts archive (?/deleted), and each leaves an explanatory entry in the moderation log that links straight to its archived record.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role.',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards.',
