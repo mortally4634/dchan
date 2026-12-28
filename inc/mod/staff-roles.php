@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798468537;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798469783;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -119,7 +119,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 
 	if (!$mediator) {
 		$out .= $section('Ban types &amp; reach', $list([
-			'On the ban form pick a <b>type</b>: <b>Normal</b> (the standard ban page), <b>Screamer</b> (a strobing clip with sound plays for the banned user on every request), or <b>Blacklist</b> (a bare 403 everywhere but the ban notice).',
+			'On the ban form &mdash; whether you ban from a post, a typed-in IP, or a fingerprint directly on its <b>?/fp</b> page &mdash; pick a <b>type</b>: <b>Normal</b> (the standard ban page), <b>Screamer</b> (a strobing clip with sound plays for the banned user on every request), or <b>Blacklist</b> (a bare 403 everywhere but the ban notice).',
 			"Every ban also covers the offender's device fingerprint, not just their IP, so it follows them across address changes. The ban list marks a ban that carries fingerprints with an <b>FP&times;N</b> badge.",
 			'The ban form has a <b>Download .txt</b> link for the device fingerprint it covers (the same plain-text report as the ?/fp page) &mdash; handy for keeping a record of who you banned.',
 			'When banning from a post you can also tick <b>Show this post in the ban list</b> (with or without a copy of its file) &mdash; this is separate from the public "(USER WAS BANNED FOR THIS POST)" message &mdash; and <b>Hash-ban</b> / <b>Link-ban</b> the file(s) or link(s) in the post, which adds them straight to the Blocks page.',

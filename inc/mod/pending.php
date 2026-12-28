@@ -4569,8 +4569,10 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 			error('Nothing on record to ban.');
 		// with no public address, the ban row holds an unroutable one and only the identifiers apply
 		$ip = $identity['ips'][0] ?? '0.0.0.0';
-		Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $scope, false, false,
+		$ban_id = Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $scope, false, false,
 			[ strlen($hash) === 32 ? 'cookie_id' : 'fp_hash' => $hash, 'ip' => $ip ]);
+		if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
+			imgboard_ban_set_type((int)$ban_id, (string)$_POST['ban_type']);
 		modLog('Banned fingerprint ' . $link);
 		header('Location: ?/fp/' . $hash, true, $config['redirect_http']);
 		return;
