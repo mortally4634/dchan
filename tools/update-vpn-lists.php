@@ -32,7 +32,6 @@ function vpn_fetch(string $url): ?string {
 		]);
 		$body = curl_exec($ch);
 		$code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-		curl_close($ch);
 		return ($body !== false && $code >= 200 && $code < 300) ? $body : null;
 	}
 	$body = @file_get_contents($url);
@@ -61,6 +60,7 @@ foreach ($files as $name) {
 if (!$all) { fwrite(STDERR, "No IPs fetched; leaving the table unchanged.\n"); exit(1); }
 
 global $pdo;
+query('SELECT 1'); // force the PDO connection open (imgboard_vpn_table() may no-op on a DDL cache hit)
 $pdo->beginTransaction();
 query("DELETE FROM ``imgboard_vpn_ip``") or error(db_error());
 $ins   = prepare("INSERT INTO ``imgboard_vpn_ip`` (`ip`, `source`) VALUES (:ip, :src)");
