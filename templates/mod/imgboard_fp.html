@@ -95,6 +95,24 @@
 	</form>
 	{% endif %}
 
+	{% if can_bans %}
+	<h3 id="bans">Bans <span class="unimportant">(on IPs seen at this fingerprint)</span></h3>
+	<table class="modlog">
+		{% for b in bans %}
+		<tr>
+			<td class="k">{{ b.created|date('Y-m-d H:i') }}</td>
+			<td class="k"><a href="?/IP/{{ b.ip|e }}">{{ b.mask|e }}</a></td>
+			<td class="k">{{ b.board ? '/' ~ b.board|e ~ '/' : 'all' }}</td>
+			<td>{{ b.reason }}{% if b.type == 'screamer' %} <span class="capcode">[screamer]</span>{% elseif b.type == 'blacklist' %} <span class="capcode">[blacklist]</span>{% endif %}</td>
+			<td class="k">{% if b.expires %}until {{ b.expires|date('Y-m-d H:i') }}{% else %}<em>permanent</em>{% endif %}</td>
+			<td class="k"><a href="?/edit_ban/{{ b.id }}">[edit]</a></td>
+		</tr>
+		{% else %}
+		<tr><td class="unimportant">No bans on record for this fingerprint's addresses.</td></tr>
+		{% endfor %}
+	</table>
+	{% endif %}
+
 	{% if can_ban %}
 	<details id="ban">
 		<summary>Ban this fingerprint</summary>

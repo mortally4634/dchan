@@ -11,6 +11,7 @@ class Bans {
 	static private function deleteBans(array $ban_ids) {
 		$len = count($ban_ids);
 		if ($len === 1) {
+			if (function_exists('imgboard_ban_snapshot_thumb_delete')) imgboard_ban_snapshot_thumb_delete((int)$ban_ids[0]);
 			$query = prepare('DELETE FROM ``bans`` WHERE `id` = :id');
 			$query->bindValue(':id', $ban_ids[0], PDO::PARAM_INT);
 			$query->execute() or error(db_error());
@@ -308,6 +309,11 @@ class Bans {
 			if ($ban['post']) {
 				$post = json_decode($ban['post']);
 				$ban['message'] = isset($post->body) ? $post->body : 0;
+				// Snapshot thumbnail: in-mod view only, never the public feed (it could be
+				// the offending image). $filter_ips is set for the anonymized public bans.json.
+				if (!$filter_ips && isset($post->snap_thumb) && $post->snap_thumb !== '') {
+					$ban['file'] = 'static/banthumbs/' . basename((string)$post->snap_thumb);
+				}
 			}
 			unset($ban['ipstart'], $ban['ipend'], $ban['post'], $ban['creator']);
 
@@ -391,6 +397,7 @@ class Bans {
 				(filter_var($mask, FILTER_VALIDATE_IP) !== false ? "<a href=\"?/IP/$cloaked_mask\">$cloaked_mask</a>" : $cloaked_mask));
 		}
 
+		if (function_exists('imgboard_ban_snapshot_thumb_delete')) imgboard_ban_snapshot_thumb_delete((int)$ban_id);
 		query("DELETE FROM ``bans`` WHERE `id` = " . (int)$ban_id) or error(db_error());
 		if (function_exists('imgboard_fp_ban_delete')) imgboard_fp_ban_delete((int)$ban_id);
 		if (function_exists('imgboard_ban_meta_delete')) imgboard_ban_meta_delete((int)$ban_id);

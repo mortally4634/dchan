@@ -6,6 +6,13 @@
 	</p>
 {% endif %}
 
+{% if fp_keys|length %}
+	<p class="unimportant" style="margin:4px 0;">
+		{% trans 'FPs associated with this IP' %}:
+		{% for k in fp_keys %}<a href="?/fp/{{ k.key|e }}">{{ k.tag|e }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+	</p>
+{% endif %}
+
 {% for board_posts in posts %}
 	<fieldset>
 		<legend>

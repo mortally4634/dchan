@@ -1022,6 +1022,18 @@ function mod_ip(Context $ctx, $cip) {
 	$args['sfs'] = function_exists('imgboard_ip_sfs') ? imgboard_ip_sfs($ip) : null;
 	$args['posts'] = [];
 
+	// Device fingerprints seen at this address, so the picture is complete from the IP
+	// page too (the reverse of the IPs already listed on each ?/fp page). Needs the same
+	// rank that lets a mod open a ?/fp page at all; each entry links straight to it.
+	$args['fp_keys'] = [];
+	if (hasPermission($config['mod']['fp_hashed']) && function_exists('imgboard_fp_keys_at')) {
+		try {
+			foreach (imgboard_fp_keys_at($ip) as $k) {
+				$args['fp_keys'][] = [ 'key' => $k, 'tag' => function_exists('imgboard_fp_tag') ? imgboard_fp_tag($k) : substr($k, 0, 12) ];
+			}
+		} catch (\Throwable $e) { /* fp tables may not exist yet */ }
+	}
+
 	if ($config['mod']['dns_lookup'] && empty($config['ipcrypt_key']))
 		$args['hostname'] = htmlspecialchars((string)rDNS($ip));
 
@@ -1816,8 +1828,9 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 
 	$security_token = make_secure_link_token($board . '/ban/' . $post);
 
-	$query = prepare(sprintf('SELECT ' . ($config['ban_show_post'] ? '*' : '`ip`, `thread`, `cookie_id`, `fp_hash`') .
-		' FROM ``posts_%s`` WHERE `id` = :id', $board));
+	// Always the full row: the snapshot / hash-ban / link-ban options below need the files,
+	// hashes and links as well as the identity columns.
+	$query = prepare(sprintf('SELECT * FROM ``posts_%s`` WHERE `id` = :id', $board));
 	$query->bindValue(':id', $post);
 	$query->execute() or error(db_error($query));
 	if (!$_post = $query->fetch(PDO::FETCH_ASSOC))
@@ -1838,12 +1851,48 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 			$ip = $_POST['ip'];
 
 		imgboard_require_ban_scope($_POST['board'] == '*' ? false : $_POST['board']);
+
+		// "Show this post in the ban list" — a per-ban choice (independent of the global
+		// $config['ban_show_post'] and of the public "(USER WAS BANNED FOR THIS POST)"
+		// message). When shown, staff may also keep a copy of the file's thumbnail: it is
+		// stashed aside here (before any B&D shreds the original) and referenced from the
+		// stored post JSON as `snap_thumb`, which only the in-mod ban list renders.
+		$show_post = isset($_POST['snap_show']) ? (bool)$_POST['snap_show'] : (bool)$config['ban_show_post'];
+		$snap = false;
+		if ($show_post) {
+			$snap = $_post;
+			$keep_file = (($_POST['snap_file'] ?? 'strip') === 'keep');
+			if ($keep_file && function_exists('imgboard_ban_snapshot_thumb')) {
+				$files = @json_decode($_post['files'] ?? '', true);
+				$ext = (is_array($files) && isset($files[0]['thumb'])) ? pathinfo((string)$files[0]['thumb'], PATHINFO_EXTENSION) : '';
+				$name = bin2hex(random_bytes(8)) . ($ext !== '' ? '.' . preg_replace('/[^a-z0-9]/i', '', $ext) : '');
+				$saved = imgboard_ban_snapshot_thumb($board, $_post, $name);
+				if ($saved !== '') $snap['snap_thumb'] = $saved;
+			}
+			unset($snap['files']); // the ban list shows body + (optional) snap_thumb, not the raw files json
+		}
+
 		// The $_post identity is always passed, so every post ban also bans the offender's
 		// fingerprint, not just their IP (Bans::new_ban -> imgboard_fp_ban_capture).
 		$new_ban_id = Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $_POST['board'] == '*' ? false : $_POST['board'],
-			false, $config['ban_show_post'] ? $_post : false, $_post);
+			false, $snap, $_post);
 		if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
 			imgboard_ban_set_type((int)$new_ban_id, (string)$_POST['ban_type']);
+
+		// Hash-ban the file(s) and/or link-ban the link(s) in the post, if chosen. Same
+		// machinery the pending-file "Reject + hashban / ban link" actions use; the values
+		// land in the Hash Blocker / Blocked links lists on ?/Blocks.
+		if (!empty($_POST['hashban']) && function_exists('imgboard_filehash_ban')) {
+			$hashes = [];
+			if (!empty($_post['filehash'])) $hashes[] = $_post['filehash'];
+			$files = @json_decode($_post['files'] ?? '', true);
+			if (is_array($files)) foreach ($files as $f) { if (isset($f['hash'])) $hashes[] = $f['hash']; }
+			if ($hashes) imgboard_filehash_ban($hashes, isset($mod['username']) ? $mod['username'] : null);
+		}
+		if (!empty($_POST['banlinks']) && function_exists('imgboard_post_links') && function_exists('imgboard_blocklist_add')) {
+			foreach (imgboard_post_links($_post) as $url)
+				imgboard_blocklist_add('links', $url, isset($mod['username']) ? $mod['username'] : null);
+		}
 
 		if (isset($_POST['public_message'], $_POST['message'])) {
 			// public ban message
@@ -1888,6 +1937,7 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 		header('Location: ?/' . sprintf($config['board_path'], $board) . $config['file_index'], true, $config['redirect_http']);
 	}
 
+	$files_json = @json_decode($_post['files'] ?? '', true);
 	$args = array(
 		'ip' => $ip,
 		'hide_ip' => !hasPermission($config['mod']['show_ip'], $board),
@@ -1897,7 +1947,9 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 		'delete_scope' => $delete_scope,
 		'boards' => listBoards(),
 		'reasons' => $config['premade_ban_reasons'],
-		'token' => $security_token
+		'token' => $security_token,
+		'has_file' => (is_array($files_json) && $files_json) || (int)($_post['num_files'] ?? 0) > 0,
+		'has_link' => function_exists('imgboard_post_links') && count(imgboard_post_links($_post)) > 0,
 	);
 
 	mod_page(_('New ban'), $config['file_mod_ban_form'], $args, $mod);

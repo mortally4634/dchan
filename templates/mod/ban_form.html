@@ -79,6 +79,28 @@ $(document).ready(function(){
 				</td>
 			</tr>
 		{% endif %}
+		{% if post and board %}
+			<tr>
+				<th>{% trans 'Ban list' %}</th>
+				<td>
+					<label style="display:inline"><input type="checkbox" name="snap_show" value="1"{% if config.ban_show_post %} checked{% endif %}> {% trans 'Show this post in the ban list' %}</label>
+					<div class="unimportant" style="margin:3px 0 0 18px">
+						<label style="display:inline;margin-right:12px"><input type="radio" name="snap_file" value="strip" checked> {% trans 'without the file' %}</label>
+						<label style="display:inline"><input type="radio" name="snap_file" value="keep"{% if not has_file %} disabled{% endif %}> {% trans 'keep a copy of the file' %}</label>
+					</div>
+				</td>
+			</tr>
+			{% if has_file or has_link %}
+			<tr>
+				<th>{% trans 'Also block' %}</th>
+				<td>
+					{% if has_file %}<label style="display:block"><input type="checkbox" name="hashban" value="1"> {% trans 'Hash-ban the file(s) in this post' %}</label>{% endif %}
+					{% if has_link %}<label style="display:block"><input type="checkbox" name="banlinks" value="1"> {% trans 'Link-ban the link(s) in this post' %}</label>{% endif %}
+					<div class="unimportant" style="margin-top:2px">{% trans 'Added to the Hash / Link blockers on ?/Blocks.' %}</div>
+				</td>
+			</tr>
+			{% endif %}
+		{% endif %}
 		<tr>
 			<th>
 				<label for="length">{% trans 'Length' %}</label>

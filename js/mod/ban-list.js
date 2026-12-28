@@ -38,6 +38,10 @@ var banlist_init = function(token, my_boards, inMod) {
 	  add += "<i class='fa fa-comment' title='"+_("Message for which user was banned is included")+"'></i>";
 	  suf = "<br /><br /><strong>"+_("Message:")+"</strong><br />"+f.message;
 	}
+	// Snapshot of the banned post's file (in-mod view only; server omits it from the public feed).
+	if (inMod && f.file) {
+	  suf += "<br /><a href='"+esc(f.file)+"' target='_blank'><img src='"+esc(f.file)+"' alt='' style='max-width:120px;max-height:120px;margin-top:4px;border:1px solid #888'></a>";
+	}
 
 	// Imgboard: fold the fingerprint bans into this list - show how many fingerprint
 	// identifiers a ban also covers, plus a tag for screamer / blacklist bans (staff only).

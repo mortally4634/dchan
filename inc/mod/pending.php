@@ -77,6 +77,8 @@ $config['mod']['custom_pages']['/(\%b)/rejectlinkban/(\d+)']           = 'secure
 $config['mod']['custom_pages']['/blocked-(words|links)']               = 'secure_POST blocklist';
 $config['mod']['custom_pages']['/blocked-(words|links)/approve/(\d+)'] = 'secure blocklist_approve';
 $config['mod']['custom_pages']['/blocked-(words|links)/delete/(\d+)']  = 'secure blocklist_delete';
+$config['mod']['custom_pages']['/blocked-hashes']                      = 'secure_POST blocklist_hashes';
+$config['mod']['custom_pages']['/Blocks']                              = 'secure_POST blocks';
 $config['mod']['custom_pages']['/fp-bans']                             = 'fp_bans';
 $config['mod']['custom_pages']['/fp-bans/delete/(\d+)']                = 'secure fp_ban_delete';
 $config['mod']['custom_pages']['/upgrade-db']                         = 'upgrade_db';
@@ -925,6 +927,44 @@ function imgboard_filehash_banned_list(): array {
 	return $out;
 }
 
+// Every banned file hash with its metadata, newest first (for the Hash Blocker UI).
+function imgboard_filehash_all(): array {
+	imgboard_filehash_table();
+	$rows = query("SELECT `hash`, `added_by`, `time` FROM ``banned_file_hashes`` ORDER BY `time` DESC") or error(db_error());
+	return $rows->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// Replace the whole banned-hash set with $hashes (one md5 each). Survivors keep their
+// `added_by`/`time`; new ones are stamped; removed ones are dropped. Non-md5 lines ignored.
+function imgboard_filehash_set(array $hashes, ?string $by): void {
+	imgboard_filehash_table();
+	$want = [];
+	foreach ($hashes as $h) {
+		$h = strtolower(trim((string)$h));
+		if (preg_match('/^[a-f0-9]{32}$/', $h)) $want[$h] = true;
+	}
+	$existing = [];
+	$rows = query("SELECT `hash` FROM ``banned_file_hashes``");
+	foreach ($rows ? $rows->fetchAll(PDO::FETCH_ASSOC) : [] as $r) $existing[$r['hash']] = true;
+	foreach (array_keys($existing) as $h) {
+		if (!isset($want[$h])) {
+			$d = prepare("DELETE FROM ``banned_file_hashes`` WHERE `hash` = :h");
+			$d->bindValue(':h', $h);
+			$d->execute() or error(db_error($d));
+		}
+	}
+	foreach (array_keys($want) as $h) {
+		if (!isset($existing[$h])) {
+			$i = prepare("INSERT IGNORE INTO ``banned_file_hashes`` (`hash`, `added_by`, `time`) VALUES (:h, :u, :t)");
+			$i->bindValue(':h', $h);
+			$i->bindValue(':u', $by);
+			$i->bindValue(':t', time(), PDO::PARAM_INT);
+			$i->execute() or error(db_error($i));
+		}
+	}
+	cache::delete('imgboard_filehash_bans');
+}
+
 // Called from post.php: true if any of these file hashes is banned.
 function imgboard_filehash_is_banned(array $hashes): bool {
 	$banned = imgboard_filehash_banned_list();
@@ -1339,7 +1379,7 @@ function mod_blocklist(Context $ctx, $type) {
 		}
 		modLog("Edited the blocked " . $type . " list (" . count($values) . " entries)");
 		cache_delete_blocklist($type);
-		header('Location: ?/' . imgboard_mod_ext('blocked-' . $type), true, $config['redirect_http']);
+		header('Location: ?/Blocks#' . $type, true, $config['redirect_http']);
 		return;
 	}
 
@@ -1352,15 +1392,25 @@ function mod_blocklist(Context $ctx, $type) {
 		$q->execute() or error(db_error($q));
 		modLog("Suggested a blocked " . rtrim($type, 's') . ": " . utf8tohtml((string)$_POST['value']));
 		cache_delete_blocklist($type);
-		header('Location: ?/' . imgboard_mod_ext('blocked-' . $type), true, $config['redirect_http']);
+		header('Location: ?/Blocks#' . $type, true, $config['redirect_http']);
 		return;
 	}
 
-	// Active values, one per line, for the code editor.
+	// The editor now lives on the unified ?/Blocks page; the forms still post here.
+	header('Location: ?/Blocks#' . ($type === 'links' ? 'links' : 'words'), true, $config['redirect_http']);
+}
+
+// Args for one blocklist section (words or links), shared by ?/Blocks.
+function imgboard_blocklist_view_args(string $type): array {
+	global $config;
+	$type  = ($type === 'links') ? 'links' : 'words';
+	$table = imgboard_blocklist_table($type);
+	$can_edit    = hasPermission($config['mod']['edit_blocklists']);
+	$can_suggest = hasPermission($config['mod']['suggest_blocklists']);
+
 	$arows = query("SELECT `value` FROM ``$table`` WHERE `status` = 'active' ORDER BY `id` ASC") or error(db_error());
 	$active_text = implode("\n", array_map(fn($r) => $r['value'], $arows->fetchAll(PDO::FETCH_ASSOC)));
 
-	// Pending suggestions, listed separately with approve / dismiss.
 	$srows = query("SELECT * FROM ``$table`` WHERE `status` = 'suggested' ORDER BY `id` DESC") or error(db_error());
 	$suggested = $srows->fetchAll(PDO::FETCH_ASSOC);
 	foreach ($suggested as &$it) {
@@ -1369,14 +1419,14 @@ function mod_blocklist(Context $ctx, $type) {
 	}
 	unset($it);
 
-	echo mod_page($type === 'words' ? 'Blocked words' : 'Blocked links', 'mod/blocklist.html', [
+	return [
 		'type'        => $type,
 		'active_text' => $active_text,
 		'suggested'   => $suggested,
 		'can_edit'    => $can_edit,
 		'can_suggest' => $can_suggest,
 		'token'       => make_secure_link_token("blocked-$type"),
-	], $mod);
+	];
 }
 
 function mod_blocklist_approve(Context $ctx, $type, $id) {
@@ -1390,7 +1440,7 @@ function mod_blocklist_approve(Context $ctx, $type, $id) {
 	$q->execute() or error(db_error($q));
 	modLog("Approved a suggested blocked " . rtrim($type, 's') . " (#" . (int)$id . ")");
 	cache_delete_blocklist($type);
-	header('Location: ?/' . imgboard_mod_ext('blocked-' . $type), true, $config['redirect_http']);
+	header('Location: ?/Blocks#' . $type, true, $config['redirect_http']);
 }
 
 function mod_blocklist_delete(Context $ctx, $type, $id) {
@@ -1404,7 +1454,7 @@ function mod_blocklist_delete(Context $ctx, $type, $id) {
 	$q->execute() or error(db_error($q));
 	modLog("Deleted a blocked " . rtrim($type, 's') . " (#" . (int)$id . ")");
 	cache_delete_blocklist($type);
-	header('Location: ?/' . imgboard_mod_ext('blocked-' . $type), true, $config['redirect_http']);
+	header('Location: ?/Blocks#' . $type, true, $config['redirect_http']);
 }
 
 /* ----------------------------------------------------------------------- *
@@ -2729,25 +2779,9 @@ function imgboard_enforce_darknet_link_block(array $post, $board_uri): void {
 	}
 }
 
-function mod_ip_block(Context $ctx) {
-	global $mod, $config;
-	if (!hasPermission($config['mod']['edit_ipblock']))
-		error($config['error']['noaccess']);
-
-	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-		$raw = (string) ($_POST['blocklist'] ?? '');
-		$lines = [];
-		foreach (preg_split('/[\r\n]+/', $raw) as $line) {
-			$line = trim($line);
-			if ($line !== '') $lines[] = mb_substr($line, 0, 128); // room for a "# label"
-		}
-		imgboard_setting_set('ip_blocklist', implode("\n", array_slice($lines, 0, 5000)));
-		imgboard_ipblock_sync_flags();
-		modLog('Edited the IP blocklist (' . count($lines) . ' entr' . (count($lines) === 1 ? 'y' : 'ies') . ')');
-		header('Location: ?/' . imgboard_mod_ext('ip-block'), true, $config['redirect_http']);
-		return;
-	}
-
+// Args for the IP-blocker view (the manual 403 list + the live ban-derived registry).
+// Shared by the legacy ?/ip-block page and the unified ?/Blocks page.
+function imgboard_ipblock_view_args(): array {
 	// Verbose registry: active bans that carry a real IP, labelled by type, newest first.
 	// Derived live from the bans table, so they show here and drop off automatically on
 	// unban/expiry; they are enforced by the ban system (ban page / Screamer / Blacklist),
@@ -2771,7 +2805,7 @@ function mod_ip_block(Context $ctx) {
 		}
 	} catch (\Throwable $e) { /* bans table edge cases */ }
 
-	echo mod_page('IP blocker', 'mod/ip_block.html', [
+	return [
 		'blocklist' => imgboard_setting_get('ip_blocklist', ''),
 		'count'     => count(imgboard_ip_blocklist()),
 		'bans'      => $ban_list,
@@ -2779,7 +2813,101 @@ function mod_ip_block(Context $ctx) {
 		'anon_on'   => function_exists('imgboard_anon_block_on') ? imgboard_anon_block_on() : false,
 		'pow_on'    => function_exists('imgboard_pow_on') ? imgboard_pow_on() : false,
 		'token'     => make_secure_link_token('ip-block'),
-	], $mod);
+	];
+}
+
+// Save the manual IP blocklist from a textarea (shared by ?/ip-block and ?/Blocks forms).
+function imgboard_ipblock_save(string $raw): int {
+	$lines = [];
+	foreach (preg_split('/[\r\n]+/', $raw) as $line) {
+		$line = trim($line);
+		if ($line !== '') $lines[] = mb_substr($line, 0, 128); // room for a "# label"
+	}
+	imgboard_setting_set('ip_blocklist', implode("\n", array_slice($lines, 0, 5000)));
+	imgboard_ipblock_sync_flags();
+	return count($lines);
+}
+
+function mod_ip_block(Context $ctx) {
+	global $config;
+	if (!hasPermission($config['mod']['edit_ipblock']))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		$n = imgboard_ipblock_save((string)($_POST['blocklist'] ?? ''));
+		modLog('Edited the IP blocklist (' . $n . ' entr' . ($n === 1 ? 'y' : 'ies') . ')');
+	}
+	// The blocker now lives on the unified ?/Blocks page; this route still accepts the
+	// POST (its forms post here) and otherwise sends the viewer there.
+	header('Location: ?/Blocks#ip', true, $config['redirect_http']);
+}
+
+// Hash Blocker save (textarea of md5s, one per line, '#' comment allowed). Posts here
+// from the ?/Blocks page; its values are the same ``banned_file_hashes`` the pending
+// "Reject + hashban" and the ban form's "Hash-ban the file(s)" option feed.
+function mod_blocklist_hashes(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['edit_blocklists']))
+		error($config['error']['noaccess']);
+	if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['content'])) {
+		$hashes = [];
+		foreach (preg_split('/\r\n|\r|\n/', (string)$_POST['content']) as $line) {
+			$h = ($p = strpos($line, '#')) !== false ? substr($line, 0, $p) : $line;
+			$h = strtolower(trim($h));
+			if ($h !== '') $hashes[] = $h;
+		}
+		imgboard_filehash_set($hashes, $mod['username']);
+		modLog('Edited the banned file-hash list (' . count($hashes) . ' entries)');
+	}
+	header('Location: ?/Blocks#hashes', true, $config['redirect_http']);
+}
+
+/* ----------------------------------------------------------------------- *
+ *  Unified blocks page (?/Blocks)
+ *
+ *  One page that binds together the IP blocker, the fingerprint-ban registry
+ *  (loosely mixed with IPs), the blocked-words and blocked-links lists, and the
+ *  new hash blocker. Each section is gated on its own existing permission and is
+ *  shown only to staff who may use it; the forms still post to the proven
+ *  per-section endpoints (?/ip-block, ?/blocked-words|links|hashes, ?/fp-bans).
+ * ----------------------------------------------------------------------- */
+function mod_blocks(Context $ctx) {
+	global $mod, $config;
+
+	$can_ip  = hasPermission($config['mod']['edit_ipblock']);
+	$can_bl  = hasPermission($config['mod']['edit_blocklists']);
+	$can_sug = hasPermission($config['mod']['suggest_blocklists']);
+	$can_fp  = hasPermission($config['mod']['ban']) && hasPermission($config['mod']['show_ip']);
+	if (!$can_ip && !$can_bl && !$can_sug && !$can_fp)
+		error($config['error']['noaccess']);
+
+	$args = [
+		'can_ip'     => $can_ip,
+		'can_words'  => $can_bl || $can_sug,
+		'can_links'  => $can_bl || $can_sug,
+		'can_hashes' => $can_bl,
+		'can_fp'     => $can_fp,
+	];
+	if ($can_ip) {
+		$args['ip'] = imgboard_ipblock_view_args();
+	}
+	if ($can_bl || $can_sug) {
+		$args['words'] = imgboard_blocklist_view_args('words');
+		$args['links'] = imgboard_blocklist_view_args('links');
+	}
+	if ($can_bl) {
+		$hrows = imgboard_filehash_all();
+		$args['hashes'] = [
+			'text'  => implode("\n", array_map(fn($r) => $r['hash'], $hrows)),
+			'count' => count($hrows),
+			'token' => make_secure_link_token('blocked-hashes'),
+		];
+	}
+	if ($can_fp) {
+		$args['fp_bans'] = imgboard_fp_bans_view();
+	}
+
+	echo mod_page(_('Blocks'), 'mod/blocks.html', $args, $mod);
 }
 
 // Cloudflare Turnstile settings, managed from the dashboard by Manager/Root (no code change).
@@ -3822,6 +3950,54 @@ function imgboard_ban_type_map(): array {
 	return $out;
 }
 
+/* ----------------------------------------------------------------------- *
+ *  Ban-list post snapshot thumbnail
+ *
+ *  When staff choose "show this post in the ban list" and "keep the file", the
+ *  banned post's thumbnail is copied aside into static/banthumbs/ at ban time
+ *  (before any B&D shreds the original), and its name is recorded in the ban's
+ *  stored post JSON as `snap_thumb`. The in-mod ban list renders it; the public
+ *  bans.json never does. The copy is removed when the ban is lifted.
+ * ----------------------------------------------------------------------- */
+function imgboard_banthumb_dir(): string {
+	global $config;
+	$root = ($config['root_file'] ?? false) ?: (getcwd() ?: '.');
+	return rtrim($root, '/') . '/static/banthumbs';
+}
+
+// Copy the first file's thumbnail of $post into static/banthumbs/$name. Returns the
+// saved name on success, '' otherwise (no file, spoiler/placeholder thumb, or I/O fail).
+function imgboard_ban_snapshot_thumb(string $board, array $post, string $name): string {
+	global $config;
+	$files = @json_decode($post['files'] ?? '', true);
+	if (!is_array($files) || !$files) return '';
+	$f = $files[0];
+	$thumb = is_array($f) ? (string)($f['thumb'] ?? '') : '';
+	if ($thumb === '' || in_array($thumb, ['spoiler', 'deleted', 'file', 'no-thumb'], true)) return '';
+	$src = $board . '/' . $config['dir']['thumb'] . $thumb;
+	if (!is_file($src)) return '';
+	$dir = imgboard_banthumb_dir();
+	if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) return '';
+	return @copy($src, $dir . '/' . $name) ? $name : '';
+}
+
+// Remove a ban's snapshot thumbnail (called when the ban is deleted). Reads the name
+// from the ban's stored post JSON; tolerant of a missing table/row/file.
+function imgboard_ban_snapshot_thumb_delete(int $ban_id): void {
+	try {
+		$q = prepare("SELECT `post` FROM ``bans`` WHERE `id` = :id");
+		$q->bindValue(':id', $ban_id, PDO::PARAM_INT);
+		$q->execute() or error(db_error($q));
+		$row = $q->fetch(PDO::FETCH_ASSOC);
+	} catch (\Throwable $e) { return; }
+	if (!$row || empty($row['post'])) return;
+	$post = @json_decode($row['post'], true);
+	$name = is_array($post) ? (string)($post['snap_thumb'] ?? '') : '';
+	$name = preg_replace('/[^a-zA-Z0-9._-]/', '', $name);
+	if ($name === '') return;
+	@unlink(imgboard_banthumb_dir() . '/' . $name);
+}
+
 // ban_id => count of linked fingerprint identifiers (devices + cookies + nets).
 function imgboard_fp_ban_counts(): array {
 	imgboard_fp_ban_ids_table();
@@ -3850,16 +4026,22 @@ function imgboard_fp_ban_list(): array {
 	return array_values($bans);
 }
 
-// Staff screen. It shows cookie ids and networks, so it needs the same rank as IPs.
+// Fingerprint bans: shows cookie ids and networks, so it needs the same rank as IPs.
+// Folded into the unified ?/Blocks page; this route redirects there.
 function mod_fp_bans(Context $ctx) {
-	global $config, $mod;
+	global $config;
 	if (!hasPermission($config['mod']['ban']) || !hasPermission($config['mod']['show_ip'])) error($config['error']['noaccess']);
+	header('Location: ?/Blocks#fp', true, $config['redirect_http']);
+}
+
+// FP-ban rows with delete tokens, for the ?/Blocks fingerprint section.
+function imgboard_fp_bans_view(): array {
 	$bans = imgboard_fp_ban_list();
 	foreach ($bans as &$b) {
 		$b['del_token'] = make_secure_link_token('fp-bans/delete/' . $b['id']);
 	}
 	unset($b);
-	mod_page(_('Fingerprint bans'), 'mod/fp_bans.html', [ 'bans' => $bans ], $mod);
+	return $bans;
 }
 
 // Lifting reaches across boards, so it needs an all-boards account.
@@ -3868,7 +4050,7 @@ function mod_fp_ban_delete(Context $ctx, $id) {
 	if (!hasPermission($config['mod']['ban'], '*') || !hasPermission($config['mod']['show_ip'], '*')) error($config['error']['noaccess']);
 	imgboard_fp_ban_delete((int)$id);
 	modLog('Removed the fingerprint links of ban #' . (int)$id);
-	header('Location: ?/' . imgboard_mod_ext('fp-bans'), true, $config['redirect_http']);
+	header('Location: ?/Blocks#fp', true, $config['redirect_http']);
 }
 
 /* ----------------------------------------------------------------------- *
@@ -4540,9 +4722,32 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		usort($notes, fn($a, $b) => (int)$b['time'] <=> (int)$a['time']);
 	}
 
+	// IP bans tied to this fingerprint: every ban on an address the device was seen at,
+	// shown alongside the notes so a moderator sees bans from either page. De-duplicated
+	// by ban id; each links back to the address it was placed on.
+	$fp_bans = [];
+	if ($can_ip && hasPermission($config['mod']['view_banlist'])) {
+		$seen_ban = [];
+		$with_staff = hasPermission($config['mod']['view_banstaff']);
+		foreach (array_keys($ips) as $aip) {
+			if (filter_var($aip, FILTER_VALIDATE_IP) === false) continue;
+			try {
+				foreach (Bans::find($aip, false, $with_staff, null, false) as $b) {
+					if (isset($seen_ban[$b['id']])) continue;
+					$seen_ban[$b['id']] = true;
+					$b['ip'] = $aip;
+					$b['type'] = imgboard_ban_type((int)$b['id']);
+					$fp_bans[] = $b;
+				}
+			} catch (\Throwable $e) { /* bans edge cases */ }
+		}
+		usort($fp_bans, fn($a, $b) => (int)$b['created'] <=> (int)$a['created']);
+	}
+
 	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
 		'found'       => $rows || $activity['total'] || $activity['visits'],
 		'notes'       => $notes,
+		'bans'        => $fp_bans,
 		'can_notes'   => hasPermission($config['mod']['view_notes']),
 		'can_note'    => hasPermission($config['mod']['create_notes']),
 		'can_unnote'  => hasPermission($config['mod']['remove_notes']),

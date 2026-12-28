@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798417225;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798425756;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -62,14 +62,14 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Keep notes on posters, run the file steganography check and read the noticeboard.' ],
 		10 => [ 'Delete posts and files, delete by IP, spoiler images and ban.',
 			'Work the report queue, and approve or deny Mediator proposals.',
-			'Suggest word and link blocklist entries, and send private messages.' ],
-		20 => [ 'Manage the word and link blocklists, the ban list, unbans and ban appeals.',
+			'Suggest word and link blocklist entries (on the Blocks page), and send private messages.' ],
+		20 => [ 'Manage the Blocks page &mdash; word, link and file-hash blockers and the IP &amp; fingerprint ban registry, all in one place &mdash; plus the ban list, unbans and ban appeals.',
 			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role.',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
-			'Set staff capcode colours (Capcode styles) and block IPs from the site (IP blocker), both on the dashboard.',
+			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
 			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard (each its own settings page, like Cloudflare Turnstile).',
 			'Read and edit the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Temp-JSID).' ],
 		35 => [ 'Open and export visitor fingerprint data.',
@@ -121,7 +121,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		$out .= $section('Ban types &amp; reach', $list([
 			'On the ban form pick a <b>type</b>: <b>Normal</b> (the standard ban page), <b>Screamer</b> (a strobing clip with sound plays for the banned user on every request), or <b>Blacklist</b> (a bare 403 everywhere but the ban notice).',
 			"Every ban also covers the offender's device fingerprint, not just their IP, so it follows them across address changes. The ban list marks a ban that carries fingerprints with an <b>FP&times;N</b> badge.",
-			'Deleted and banned-from posts by an IP or device now appear on its <b>?/IP</b> and <b>?/fp</b> records (if you may view deleted posts), so a poster\'s full history is visible from either page.',
+			'When banning from a post you can also tick <b>Show this post in the ban list</b> (with or without a copy of its file) &mdash; this is separate from the public "(USER WAS BANNED FOR THIS POST)" message &mdash; and <b>Hash-ban</b> / <b>Link-ban</b> the file(s) or link(s) in the post, which adds them straight to the Blocks page.',
+			'Deleted and banned-from posts by an IP or device now appear on its <b>?/IP</b> and <b>?/fp</b> records (if you may view deleted posts), so a poster\'s full history is visible from either page. Each page now also cross-links the other: the ?/IP page lists the fingerprints seen at that address, and the ?/fp page lists the bans on its addresses.',
 		]));
 	}
 

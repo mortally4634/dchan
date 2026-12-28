@@ -49,6 +49,7 @@ Thumbs.db
 #vichan custom
 favicon.ico
 /static/spoiler.png
+/static/banthumbs/
 /local-instances
 
 /vendor/

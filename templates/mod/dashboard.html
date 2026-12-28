@@ -123,11 +123,9 @@
 			{% set modreq_total = imgboard_modreq_count() %}
 			<li>{% if modreq_total > 0 %}<strong>{% endif %}<a href="?/mod-requests" title="Mediator delete/ban proposals awaiting review">Mod requests ({{ modreq_total }})</a>{% if modreq_total > 0 %}</strong>{% endif %}</li>
 		{% endif %}
-		{% if mod|hasPermission(config.mod.suggest_blocklists) %}
-			{% set bw_pending = imgboard_blocklist_suggested_count('words') %}
-			{% set bl_pending = imgboard_blocklist_suggested_count('links') %}
-			<li>{% if bw_pending > 0 %}<strong>{% endif %}<a href="?/blocked-words" title="Suggested blocked words awaiting approval">Blocked words{% if bw_pending > 0 %} ({{ bw_pending }}){% endif %}</a>{% if bw_pending > 0 %}</strong>{% endif %}</li>
-			<li>{% if bl_pending > 0 %}<strong>{% endif %}<a href="?/blocked-links" title="Suggested blocked links awaiting approval">Blocked links{% if bl_pending > 0 %} ({{ bl_pending }}){% endif %}</a>{% if bl_pending > 0 %}</strong>{% endif %}</li>
+		{% if mod|hasPermission(config.mod.suggest_blocklists) or mod|hasPermission(config.mod.edit_blocklists) or mod|hasPermission(config.mod.edit_ipblock) or (mod|hasPermission(config.mod.ban) and mod|hasPermission(config.mod.show_ip)) %}
+			{% set blk_pending = imgboard_blocklist_suggested_count('words') + imgboard_blocklist_suggested_count('links') %}
+			<li>{% if blk_pending > 0 %}<strong>{% endif %}<a href="?/Blocks" title="IP &amp; fingerprint blocker, blocked words / links / file hashes">Blocks{% if blk_pending > 0 %} ({{ blk_pending }}){% endif %}</a>{% if blk_pending > 0 %}</strong>{% endif %}</li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.view_banlist) %}
 			<li><a href="?/bans">{% trans 'Ban list' %}</a></li>
@@ -166,9 +164,6 @@
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_capcodes) %}
 			<li><a href="?/capcode-styles">Capcode styles</a></li>
-		{% endif %}
-		{% if mod|hasPermission(config.mod.edit_ipblock) %}
-			<li><a href="?/ip-block">IP blocker</a></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_turnstile) %}
 			<li><a href="?/turnstile">Cloudflare Turnstile</a></li>
