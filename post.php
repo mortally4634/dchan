@@ -1089,9 +1089,13 @@ if (isset($_POST['delete'])) {
 				$file['extension'] = strtolower(mb_substr($file['filename'], mb_strrpos($file['filename'], '.') + 1));
 				if (isset($config['filename_func']))
 					$file['file_id'] = $config['filename_func']($file);
-				else
-					// Random digits: a pending file's URL must not be guessable from its post time.
-					$file['file_id'] = time() . substr(microtime(), 2, 3) . random_int(100000000, 999999999);
+				else {
+					// Stored name: the unix epoch timestamp plus three random lowercase letters.
+					$suffix = '';
+					for ($l = 0; $l < 3; $l++)
+						$suffix .= chr(random_int(97, 122));
+					$file['file_id'] = time() . $suffix;
+				}
 
 				if (sizeof($_FILES) > 1)
 					$file['file_id'] .= "-$i";
