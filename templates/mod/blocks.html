@@ -1,6 +1,20 @@
+<style>
+.blocks-page details.block-section{border:1px solid #888;margin:0 0 10px;padding:0;}
+.blocks-page details.block-section > summary{
+	list-style:none;cursor:pointer;padding:5px 10px;font-weight:bold;
+	background:rgba(128,128,128,.12);user-select:none;
+}
+.blocks-page details.block-section > summary::-webkit-details-marker{display:none;}
+.blocks-page details.block-section > summary::before{content:"\25B8\00a0";font-weight:normal;opacity:.7;}
+.blocks-page details.block-section[open] > summary::before{content:"\25BE\00a0";}
+.blocks-page details.block-section > summary .count{font-weight:normal;opacity:.65;margin-left:6px;}
+.blocks-page details.block-section > summary .note{font-weight:normal;}
+.blocks-page details.block-section > .section-body{padding:6px 10px 12px;}
+</style>
 <div class="blocks-page">
 	<p class="unimportant" style="margin-bottom:12px">
 		Everything that keeps content or visitors off the board, in one place.
+		Each section folds away - click a heading to collapse it; your choice is remembered.
 		{% if can_ip or can_fp %}<a href="#ip">Addresses &amp; fingerprints</a>{% endif %}
 		{% if can_words %} &middot; <a href="#words">Words</a>{% endif %}
 		{% if can_links %} &middot; <a href="#links">Links</a>{% endif %}
@@ -9,60 +23,71 @@
 	</p>
 
 	{% if can_ip or can_fp %}
-	<fieldset id="ip">
-		<legend>IP &amp; fingerprint blocker</legend>
-		{% if can_ip %}
-			{% include 'mod/ip_block.html' with ip %}
-		{% endif %}
+	<details class="block-section" id="ip" data-collapse="blocks:ip" open>
+		<summary>IP &amp; fingerprint blocker</summary>
+		<div class="section-body">
+			{% if can_ip %}
+				{% include 'mod/ip_block.html' with ip %}
+			{% endif %}
 
-		{% if can_fp %}
-			<h3 id="fp">Fingerprint bans <span class="unimportant">(these follow a target across addresses)</span></h3>
-			{% include 'mod/fp_bans.html' with { 'bans': fp_bans } %}
-		{% endif %}
-	</fieldset>
+			{% if can_fp %}
+				<h3 id="fp">Fingerprint bans <span class="unimportant">(these follow a target across addresses)</span></h3>
+				{% include 'mod/fp_bans.html' with { 'bans': fp_bans } %}
+			{% endif %}
+		</div>
+	</details>
 	{% endif %}
 
 	{% if can_words %}
-	<fieldset id="words">
-		<legend>Blocked words</legend>
-		{% include 'mod/blocklist.html' with words %}
-	</fieldset>
+	<details class="block-section" id="words" data-collapse="blocks:words" open>
+		<summary>Blocked words <span class="count">({{ words.count }})</span></summary>
+		<div class="section-body">
+			{% include 'mod/blocklist.html' with words %}
+		</div>
+	</details>
 	{% endif %}
 
 	{% if can_links %}
-	<fieldset id="links">
-		<legend>Blocked links</legend>
-		{% include 'mod/blocklist.html' with links %}
-	</fieldset>
+	<details class="block-section" id="links" data-collapse="blocks:links" open>
+		<summary>Blocked links <span class="count">({{ links.count }})</span></summary>
+		<div class="section-body">
+			{% include 'mod/blocklist.html' with links %}
+		</div>
+	</details>
 	{% endif %}
 
 	{% if can_hashes %}
-	<fieldset id="hashes">
-		<legend>Hash blocker</legend>
-		<div class="blocklist">
-			<p>
-				Uploads whose file hash (md5) is listed here are refused. One hash per line;
-				<code>#</code> starts a comment. Currently blocking {{ hashes.count }}
-				hash{{ hashes.count == 1 ? '' : 'es' }}.
-			</p>
-			<p class="unimportant">
-				The pending "Reject + hashban" action and the ban form's "Hash-ban the file(s)"
-				option add to this same list.
-			</p>
-			<form action="?/blocked-hashes" method="post">
-				<input type="hidden" name="token" value="{{ hashes.token }}">
-				<textarea name="content" class="code-lines" rows="12" spellcheck="false" placeholder="d41d8cd98f00b204e9800998ecf8427e&#10;5d41402abc4b2a76b9719d911017c592 # repeat spam">{{ hashes.text|e }}</textarea>
-				<p><input type="submit" value="Save"></p>
-			</form>
+	<details class="block-section" id="hashes" data-collapse="blocks:hashes" open>
+		<summary>Hash blocker <span class="count">({{ hashes.count }})</span></summary>
+		<div class="section-body">
+			<div class="blocklist">
+				<p>
+					Uploads whose file hash (md5) is listed here are refused. One hash per line;
+					<code>#</code> starts a comment. Currently blocking {{ hashes.count }}
+					hash{{ hashes.count == 1 ? '' : 'es' }}.
+				</p>
+				<p class="unimportant">
+					The pending "Reject + hashban" action and the ban form's "Hash-ban the file(s)"
+					option add to this same list.
+				</p>
+				<form action="?/blocked-hashes" method="post">
+					<input type="hidden" name="token" value="{{ hashes.token }}">
+					<textarea name="content" class="code-lines" rows="12" spellcheck="false" placeholder="d41d8cd98f00b204e9800998ecf8427e&#10;5d41402abc4b2a76b9719d911017c592 # repeat spam">{{ hashes.text|e }}</textarea>
+					<p><input type="submit" value="Save"></p>
+				</form>
+			</div>
+			<script type="text/javascript" src="{{ config.additional_javascript_url }}js/mod/code-textarea.js?v={{ config.resource_version }}"></script>
 		</div>
-		<script type="text/javascript" src="{{ config.additional_javascript_url }}js/mod/code-textarea.js?v={{ config.resource_version }}"></script>
-	</fieldset>
+	</details>
 	{% endif %}
 
 	{% if can_vpn %}
-	<fieldset id="vpn">
-		<legend>VPN / proxy blocking <span class="unimportant">(Admin+, off by default)</span></legend>
-		{% include 'mod/vpn_block.html' with { 'vpn': vpn } %}
-	</fieldset>
+	<details class="block-section" id="vpn" data-collapse="blocks:vpn">
+		<summary>VPN / proxy blocking <span class="note unimportant">(Admin+, off by default)</span></summary>
+		<div class="section-body">
+			{% include 'mod/vpn_block.html' with { 'vpn': vpn } %}
+		</div>
+	</details>
 	{% endif %}
 </div>
+<script type="text/javascript" src="{{ config.additional_javascript_url }}js/mod/collapsible.js?v={{ config.resource_version }}"></script>

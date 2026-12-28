@@ -3,6 +3,16 @@
 .dash .board_image{display:block;margin:0 auto 8px;}
 .dash fieldset{border:1px solid #888;margin:0 0 6px;padding:2px 8px 12px;}
 .dash legend{padding:0 2px;}
+.dash details.dash-sect{border:1px solid #888;margin:0 0 6px;padding:0;}
+.dash details.dash-sect > summary{
+	cursor:pointer;padding:3px 8px;font-weight:bold;list-style:none;
+	user-select:none;background:rgba(128,128,128,.10);
+}
+.dash details.dash-sect > summary::-webkit-details-marker{display:none;}
+.dash details.dash-sect > summary::before{content:"\25B8\00a0";font-weight:normal;opacity:.7;}
+.dash details.dash-sect[open] > summary::before{content:"\25BE\00a0";}
+.dash details.dash-sect > summary .count{font-weight:normal;opacity:.65;margin-left:4px;}
+.dash .dash-body{padding:2px 8px 12px;}
 .dash ul{list-style:disc;margin:14px 0 0;padding-left:40px;}
 .dash li{margin:0;line-height:1.15;}
 .dash .dash-boards li{margin-bottom:12px;}
@@ -14,15 +24,14 @@
 </style>
 <div class="dash">
 {% if config.url_banner %}<img class="board_image" src="{{ config.url_banner }}" {% if config.banner_width or config.banner_height %}style="{% if config.banner_width %}width:{{ config.banner_width }}px{% endif %};{% if config.banner_width %}height:{{ config.banner_height }}px{% endif %}" {% endif %}alt="" />{% endif %}
-<fieldset>
-	<legend>{% trans 'Boards' %}</legend>
-
-
+<details class="dash-sect" data-collapse="dash:boards" open>
+	<summary>{% trans 'Boards' %} <span class="count">({{ boards|length }})</span></summary>
+	<div class="dash-body">
 	<ul class="dash-boards">
 		{% for board in boards %}
 			<li>
 				<a href="?/{{ config.board_path|sprintf(board.uri) }}{{ config.file_index }}">{{ config.board_abbreviation|sprintf(board.uri) }}</a>
-					 - 
+					 -
 				{{ board.title|e }}
 				{% if board.subtitle %}
 					<small>-
@@ -62,10 +71,12 @@
 			<li class="dash-new"><a href="?/new-board"><strong>{% trans 'Create new board' %}</strong></a></li>
 		{% endif %}
 	</ul>
-</fieldset>
+	</div>
+</details>
 
-<fieldset>
-	<legend>{% trans 'Messages' %}</legend>
+<details class="dash-sect" data-collapse="dash:messages" open>
+	<summary>{% trans 'Messages' %}{% if unread_pms > 0 %} <span class="count">({{ unread_pms }} unread)</span>{% endif %}</summary>
+	<div class="dash-body">
 	<ul>
 		{% if mod|hasPermission(config.mod.noticeboard) %}
 			{% if noticeboard|length > 0 %}
@@ -97,12 +108,14 @@
 			<li><a href="?/pms">{% trans 'All private messages' %}</a></li>
 		{% endif %}
 	</ul>
-</fieldset>
+	</div>
+</details>
 
 {# Queues — things waiting on a staff decision, with live counts. #}
 {% if mod|hasPermission(config.mod.ppa_approve) or mod|hasPermission(config.mod.reports) or mod|hasPermission(config.mod.approve_files) or mod|hasPermission(config.mod.approve_links) or mod|hasPermission(config.mod.approve_mod_requests) or (config.ban_appeals and mod|hasPermission(config.mod.view_ban_appeals)) %}
-<fieldset>
-	<legend>Queues</legend>
+<details class="dash-sect" data-collapse="dash:queues" open>
+	<summary>Queues</summary>
+	<div class="dash-body">
 	<ul>
 		{% if mod|hasPermission(config.mod.ppa_approve) %}
 			<li class="ppa-dash">
@@ -131,13 +144,15 @@
 			<li>{% if appeals > 0 %}<strong>{% endif %}<a href="?/ban-appeals">{% trans 'Ban appeals' %} ({{ appeals|default(0) }})</a>{% if appeals > 0 %}</strong>{% endif %}</li>
 		{% endif %}
 	</ul>
-</fieldset>
+	</div>
+</details>
 {% endif %}
 
 {# Security & blocks — blockers, challenges and emergency switches. #}
 {% if mod|hasPermission(config.mod.suggest_blocklists) or mod|hasPermission(config.mod.edit_blocklists) or mod|hasPermission(config.mod.edit_ipblock) or (mod|hasPermission(config.mod.ban) and mod|hasPermission(config.mod.show_ip)) or mod|hasPermission(config.mod.view_banlist) or mod|hasPermission(config.mod.edit_turnstile) or mod|hasPermission(config.mod.pow_check) or mod|hasPermission(config.mod.edit_protection) or mod.type >= 30 %}
-<fieldset>
-	<legend>Security &amp; blocks</legend>
+<details class="dash-sect" data-collapse="dash:security" open>
+	<summary>Security &amp; blocks</summary>
+	<div class="dash-body">
 	<ul>
 		{% if mod|hasPermission(config.mod.suggest_blocklists) or mod|hasPermission(config.mod.edit_blocklists) or mod|hasPermission(config.mod.edit_ipblock) or (mod|hasPermission(config.mod.ban) and mod|hasPermission(config.mod.show_ip)) %}
 			{% set blk_pending = imgboard_blocklist_suggested_count('words') + imgboard_blocklist_suggested_count('links') %}
@@ -165,13 +180,15 @@
 			<li><a href="?/jsid">JSID</a></li>
 		{% endif %}
 	</ul>
-</fieldset>
+	</div>
+</details>
 {% endif %}
 
 {# Content — boards, pages and styling. #}
 {% if mod|hasPermission(config.mod.edit_pages_content) or mod|hasPermission(config.mod.edit_board_names) or mod|hasPermission(config.mod.themes) or mod|hasPermission(config.mod.edit_capcodes) or mod|hasPermission(config.mod.edit_topbar) or mod|hasPermission(config.mod.edit_pages) %}
-<fieldset>
-	<legend>Content</legend>
+<details class="dash-sect" data-collapse="dash:content" open>
+	<summary>Content</summary>
+	<div class="dash-body">
 	<ul>
 		{% if mod|hasPermission(config.mod.edit_pages_content) %}
 			<li><a href="?/edit-rules">Edit rules</a></li>
@@ -194,13 +211,15 @@
 			<li><a href="?/edit_pages">{% trans 'Global static pages' %}</a></li>
 		{% endif %}
 	</ul>
-</fieldset>
+	</div>
+</details>
 {% endif %}
 
 {# Logs & data. #}
 {% if mod|hasPermission(config.mod.modlog) or mod|hasPermission(config.mod.view_deleted) or mod|hasPermission(config.mod.recent) or mod|hasPermission(config.mod.fp_data) %}
-<fieldset>
-	<legend>Logs &amp; data</legend>
+<details class="dash-sect" data-collapse="dash:logs" open>
+	<summary>Logs &amp; data</summary>
+	<div class="dash-body">
 	<ul>
 		{% if mod|hasPermission(config.mod.modlog) %}
 			<li><a href="?/log">{% trans 'Moderation log' %}</a>{% if mod|hasPermission(config.mod.edit_modlog) %} <span class="unimportant">(editable)</span>{% endif %}</li>
@@ -215,13 +234,15 @@
 			<li><a href="?/fingerprints">User fingerprint data{% if fp_count is defined and fp_count is not null %} ({{ fp_count }}){% endif %}</a> <span class="unimportant">(staff devices/IPs/cookies excluded)</span></li>
 		{% endif %}
 	</ul>
-</fieldset>
+	</div>
+</details>
 {% endif %}
 
 {# Users & staff. #}
 {% if mod|hasPermission(config.mod.manageusers) or mod|hasPermission(config.mod.change_password) or mod|hasPermission(config.mod.manage_passes) %}
-<fieldset>
-	<legend>Users &amp; staff</legend>
+<details class="dash-sect" data-collapse="dash:users" open>
+	<summary>Users &amp; staff</summary>
+	<div class="dash-body">
 	<ul>
 		{% if mod|hasPermission(config.mod.manageusers) %}
 			<li><a href="?/users">{% trans 'Manage users' %}</a></li>
@@ -233,13 +254,15 @@
 			<li>{% if pass_pending > 0 %}<strong>{% endif %}<a href="?/passes">Manage {{ imgboard_pass_name()|e }}{% if pass_pending > 0 %} ({{ pass_pending }} pending){% endif %}</a>{% if pass_pending > 0 %}</strong>{% endif %}</li>
 		{% endif %}
 	</ul>
-</fieldset>
+	</div>
+</details>
 {% endif %}
 
 {# Site — configuration and rebuild. #}
 {% if mod|hasPermission(config.mod.rebuild) or mod|hasPermission(config.mod.edit_config) %}
-<fieldset>
-	<legend>Site</legend>
+<details class="dash-sect" data-collapse="dash:site" open>
+	<summary>Site</summary>
+	<div class="dash-body">
 	<ul>
 		{% if mod|hasPermission(config.mod.edit_config) %}
 			<li><a href="?/config">{% trans 'Configuration' %}</a></li>
@@ -248,12 +271,14 @@
 			<li><a href="?/rebuild">{% trans 'Rebuild' %}</a></li>
 		{% endif %}
 	</ul>
-</fieldset>
+	</div>
+</details>
 {% endif %}
 
 {% if (mod.real_type|default(mod.type)) >= 5 %}
-	<fieldset>
-		<legend>View as</legend>
+	<details class="dash-sect" data-collapse="dash:viewas" open>
+		<summary>View as</summary>
+		<div class="dash-body">
 		{% if mod.viewas is defined and mod.viewas %}
 			<p style="color:#b00;font-weight:bold;">You are previewing the site as
 				{{ config.mod.groups[mod.viewas]|default(mod.viewas) }}
@@ -269,37 +294,40 @@
 			{% endfor %}
 		</ul>
 		<p class="unimportant">Preview only lowers what you can see and do; it never grants extra access. Exit to return to your own rank. In the regular-user preview the staff panel is hidden; use the red Exit preview bar at the bottom of any page.</p>
-	</fieldset>
+		</div>
+	</details>
 {% endif %}
 
 {% if mod|hasPermission(config.mod.search) %}
-	<fieldset>
-		<legend>{% trans 'Search' %}</legend>
-
-
+	<details class="dash-sect" data-collapse="dash:search" open>
+		<summary>{% trans 'Search' %}</summary>
+		<div class="dash-body">
 		<ul>
 			<li>
 				{% include 'mod/search_form.html' %}
 			</li>
 		</ul>
-	</fieldset>
+		</div>
+	</details>
 {%  endif %}
 
 {% if config.mod.dashboard_links and config.mod.dashboard_links|length %}
-	<fieldset>
-		<legend>{% trans 'Other' %}</legend>
-
+	<details class="dash-sect" data-collapse="dash:other" open>
+		<summary>{% trans 'Other' %}</summary>
+		<div class="dash-body">
 		<ul>
 			{% for label,link in config.mod.dashboard_links %}
 				<li><a href="{{ link }}">{{ label }}</a></li>
 			{% endfor %}
 		</ul>
-	</fieldset>
+		</div>
+	</details>
 {% endif %}
 
 {% if config.debug %}
-	<fieldset>
-		<legend>{% trans 'Debug' %}</legend>
+	<details class="dash-sect" data-collapse="dash:debug" open>
+		<summary>{% trans 'Debug' %}</summary>
+		<div class="dash-body">
 		<ul>
 			<li><a href="?/debug/antispam">{% trans 'Anti-spam' %}</a></li>
 			<li><a href="?/debug/recent">{% trans 'Recent posts' %}</a></li>
@@ -307,7 +335,8 @@
 				<li><a href="?/debug/sql">{% trans 'SQL' %}</a></li>
 			{% endif %}
 		</ul>
-	</fieldset>
+		</div>
+	</details>
 {% endif %}
 
 {% if newer_release %}
@@ -333,3 +362,4 @@
 </fieldset>
 
 </div>
+<script type="text/javascript" src="{{ config.additional_javascript_url }}js/mod/collapsible.js?v={{ config.resource_version }}"></script>

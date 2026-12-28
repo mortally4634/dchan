@@ -1411,7 +1411,8 @@ function imgboard_blocklist_view_args(string $type): array {
 	$can_suggest = hasPermission($config['mod']['suggest_blocklists']);
 
 	$arows = query("SELECT `value` FROM ``$table`` WHERE `status` = 'active' ORDER BY `id` ASC") or error(db_error());
-	$active_text = implode("\n", array_map(fn($r) => $r['value'], $arows->fetchAll(PDO::FETCH_ASSOC)));
+	$avalues = array_map(fn($r) => $r['value'], $arows->fetchAll(PDO::FETCH_ASSOC));
+	$active_text = implode("\n", $avalues);
 
 	$srows = query("SELECT * FROM ``$table`` WHERE `status` = 'suggested' ORDER BY `id` DESC") or error(db_error());
 	$suggested = $srows->fetchAll(PDO::FETCH_ASSOC);
@@ -1424,6 +1425,7 @@ function imgboard_blocklist_view_args(string $type): array {
 	return [
 		'type'        => $type,
 		'active_text' => $active_text,
+		'count'       => count($avalues),
 		'suggested'   => $suggested,
 		'can_edit'    => $can_edit,
 		'can_suggest' => $can_suggest,
