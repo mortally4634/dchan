@@ -3391,3 +3391,34 @@ function imgboard_mod_ext($name) {
 	$e = imgboard_mod_exts();
 	return $name . '.' . $e[crc32($name) % count($e)];
 }
+
+// Return $candidate only when it is a safe SAME-SITE redirect target (a local path such as
+// "?/dashboard" or "/b/res/1.html"); otherwise $fallback. Closes open-redirect abuse of a
+// user-supplied "redirect" field: rejects absolute/scheme URLs (http:, javascript:, data:),
+// protocol-relative "//host", backslash host tricks ("/\\host", "\\host"), and any control
+// or CR/LF character (header-splitting defence-in-depth).
+function imgboard_local_redirect(?string $candidate, string $fallback): string {
+	$c = (string)$candidate;
+	if ($c === '' || preg_match('/[\x00-\x1f\x7f]/', $c)) return $fallback;   // empty / control / CRLF
+	if (preg_match('~^[a-z][a-z0-9+.\-]*:~i', $c)) return $fallback;          // has a URI scheme
+	if ($c[0] === '\\') return $fallback;                                     // backslash host
+	if ($c[0] === '/' && isset($c[1]) && ($c[1] === '/' || $c[1] === '\\')) return $fallback; // //host or /\host
+	if ($c[0] !== '?' && $c[0] !== '/') return $fallback;                     // must be a local path
+	return $c;
+}
+
+// Display sanitiser for moderation-log text. The log is rendered without escaping (entries
+// legitimately carry small bits of HTML: capcode <small>, auto-action <a> deep-links), and
+// every modLog() caller is expected to utf8tohtml() user data -- but relying on that is
+// fragile. Running every row through the allow-list sanitiser here makes a forgotten
+// escape at a call site harmless (scripts/event-handlers/js: URIs are stripped) while
+// keeping the intended formatting. Falls back to full escaping if the sanitiser is absent.
+function imgboard_log_safe_html(?string $s): string {
+	$s = (string)$s;
+	// Fast path: with no '<' there is no tag/handler/js: URI to run, so the row (plain text,
+	// possibly with inert &..; entities) is already safe -- skip the DOM parse. This keeps the
+	// 350-rows-per-page log cheap, since almost every entry is plain text.
+	if (strpos($s, '<') === false) return $s;
+	if (function_exists('imgboard_sanitize_html')) return imgboard_sanitize_html($s);
+	return htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+}

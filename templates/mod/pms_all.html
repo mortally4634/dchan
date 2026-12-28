@@ -31,10 +31,16 @@
 		{% endfor %}
 	</table>
 	{% if pages > 1 %}
+		{% set lo = max(1, page_no - 3) %}
+		{% set hi = min(pages, page_no + 3) %}
 		<p style="text-align:center;padding:5px 0">
-			{% for p in 1..pages %}
+			{% if page_no > 1 %}<a href="?/pms/{{ page_no - 1 }}">&laquo;</a> {% endif %}
+			{% if lo > 1 %}<a href="?/pms/1">1</a> {% if lo > 2 %}&hellip; {% endif %}{% endif %}
+			{% for p in lo..hi %}
 				{% if p == page_no %}<strong>{{ p }}</strong>{% else %}<a href="?/pms/{{ p }}">{{ p }}</a>{% endif %}
 			{% endfor %}
+			{% if hi < pages %}{% if hi < pages - 1 %}&hellip; {% endif %}<a href="?/pms/{{ pages }}">{{ pages }}</a>{% endif %}
+			{% if page_no < pages %} <a href="?/pms/{{ page_no + 1 }}">&raquo;</a>{% endif %}
 		</p>
 	{% endif %}
 {% endif %}

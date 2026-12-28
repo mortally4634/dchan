@@ -126,6 +126,7 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			new Twig\TwigFilter('extension', 'twig_extension_filter'),
 			new Twig\TwigFilter('sprintf', 'sprintf'),
 			new Twig\TwigFilter('capcode', 'capcode'),
+			new Twig\TwigFilter('safe_html', 'imgboard_log_safe_html'),
 			new Twig\TwigFilter('remove_modifiers', 'remove_modifiers'),
 			new Twig\TwigFilter('hasPermission', 'twig_hasPermission_filter'),
 			new Twig\TwigFilter('fp_alt', 'imgboard_fp_alt'),

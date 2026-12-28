@@ -1247,10 +1247,8 @@ function mod_ban(Context $ctx) {
 	if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
 		imgboard_ban_set_type((int)$ban_id, (string)$_POST['ban_type']);
 
-	if (!empty($_POST['redirect']))
-		header('Location: ' . $_POST['redirect'], true, $config['redirect_http']);
-	else
-		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
+	// Only honour a same-site redirect target (no open redirect to an attacker URL).
+	header('Location: ' . imgboard_local_redirect($_POST['redirect'] ?? '', '?/' . imgboard_mod_ext('dashboard')), true, $config['redirect_http']);
 }
 
 function mod_bans(Context $ctx) {
