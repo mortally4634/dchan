@@ -1224,6 +1224,53 @@ function imgboard_deleted_posts_table(): void {
 	$done = true;
 }
 
+// Archive a post that was auto-rejected at submission time (banned word/link, banned file
+// hash, StopForumSpam, etc.) into the staff deleted-posts record, so it shows in ?/deleted
+// even though it was never saved to the board. Writes a verbose mod-log entry that links
+// to the archived record. Returns the new record id, or 0 on failure. Never fatal: a
+// rejection must still go through even if archiving hiccups, so every step is guarded and
+// nothing here throws. $deleted_by is a short label ("auto", "StopForumSpam", ...).
+function imgboard_archive_rejected_post(array $post, string $reason, bool $banned, string $deleted_by = 'auto'): int {
+	global $pdo, $board;
+	$id = 0;
+	$uri = isset($post['board']) ? $post['board'] : (isset($board['uri']) ? $board['uri'] : null);
+	try {
+		imgboard_deleted_posts_table();
+		$num_files = 0;
+		if (isset($post['files']) && is_array($post['files'])) $num_files = count($post['files']);
+		elseif (!empty($post['num_files'])) $num_files = (int)$post['num_files'];
+		$aq = prepare("INSERT INTO ``deleted_posts`` (`board`, `post_id`, `thread`, `subject`, `email`, `name`, `trip`, `capcode`, `body`, `body_nomarkup`, `files`, `num_files`, `time`, `ip`, `deleted_at`, `deleted_by`, `reason`, `was_banned`) VALUES (:board, 0, :thread, :subject, :email, :name, :trip, :capcode, :body, :body_nomarkup, NULL, :num_files, :time, :ip, :deleted_at, :deleted_by, :reason, :was_banned)");
+		$aq->bindValue(':board', $uri);
+		if (!empty($post['thread'])) $aq->bindValue(':thread', (int)$post['thread'], PDO::PARAM_INT);
+		else $aq->bindValue(':thread', null, PDO::PARAM_NULL);
+		$aq->bindValue(':subject', isset($post['subject']) ? $post['subject'] : null);
+		$aq->bindValue(':email', isset($post['email']) ? $post['email'] : null);
+		$aq->bindValue(':name', isset($post['name']) ? $post['name'] : null);
+		$aq->bindValue(':trip', isset($post['trip']) ? $post['trip'] : null);
+		$aq->bindValue(':capcode', isset($post['capcode']) ? $post['capcode'] : null);
+		$aq->bindValue(':body', isset($post['body']) ? $post['body'] : null);
+		$aq->bindValue(':body_nomarkup', isset($post['body_nomarkup']) ? $post['body_nomarkup'] : null);
+		$aq->bindValue(':num_files', $num_files, PDO::PARAM_INT);
+		$aq->bindValue(':time', time(), PDO::PARAM_INT);
+		$aq->bindValue(':ip', isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : null);
+		$aq->bindValue(':deleted_at', time(), PDO::PARAM_INT);
+		$aq->bindValue(':deleted_by', $deleted_by);
+		$aq->bindValue(':reason', $reason);
+		$aq->bindValue(':was_banned', $banned ? 1 : 0, PDO::PARAM_INT);
+		if ($aq->execute()) $id = (int)$pdo->lastInsertId();
+	} catch (\Throwable $e) {
+		$id = 0;
+	}
+	// Verbose, explanatory mod-log entry that deep-links to the archived record.
+	if (function_exists('modLog')) {
+		$where = $uri ? (' on /' . $uri . '/') : '';
+		$verb  = $banned ? 'Auto-banned &amp; removed a post' : 'Auto-rejected a post';
+		$link  = $id ? (' &mdash; <a href="?/' . imgboard_mod_ext('deleted') . '#del-' . $id . '">archived record #' . $id . '</a>') : '';
+		modLog($verb . $where . ': ' . $reason . $link, $uri);
+	}
+	return $id;
+}
+
 // Delete a post (reply or thread)
 function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $archive=false, $archive_meta=array()) {
 	global $board, $config;

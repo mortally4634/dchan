@@ -1501,6 +1501,8 @@ if (isset($_POST['delete'])) {
 		if ($ban_msg !== null && function_exists('imgboard_blocklist_autoban')) {
 			imgboard_blocklist_autoban($_SERVER['REMOTE_ADDR'] ?? '', $ban_msg);
 		}
+		if (function_exists('imgboard_archive_rejected_post'))
+			imgboard_archive_rejected_post($post, 'Blocked content: ' . $block_msg, $ban_msg !== null, 'blocklist');
 		error($block_msg);
 	}
 
@@ -1510,6 +1512,8 @@ if (isset($_POST['delete'])) {
 		$sfs = imgboard_ip_sfs($_SERVER['REMOTE_ADDR'] ?? '');
 		if (!empty($sfs['listed'])) {
 			undoImage($post);
+			if (function_exists('imgboard_archive_rejected_post'))
+				imgboard_archive_rejected_post($post, 'IP listed on StopForumSpam', false, 'StopForumSpam');
 			error(_('Your IP address is listed as a known spam source (StopForumSpam).'));
 		}
 	}
@@ -1521,6 +1525,8 @@ if (isset($_POST['delete'])) {
 		foreach ($post['files'] as $f) { if (isset($f['hash'])) $hashes[] = $f['hash']; }
 		if (imgboard_filehash_is_banned($hashes)) {
 			undoImage($post);
+			if (function_exists('imgboard_archive_rejected_post'))
+				imgboard_archive_rejected_post($post, 'Banned file hash', false, 'hashban');
 			error('That file has been banned.');
 		}
 	}

@@ -14,9 +14,9 @@
 	<p class="unimportant">{{ total|e }} archived{% if board_filter %} on /{{ board_filter|e }}/{% endif %} &middot; {% trans 'page' %} {{ page_no|e }} / {{ pages|e }}</p>
 	{% for entry in entries %}
 		{% set thread = entry.thread ? entry.thread : entry.post_id %}
-		<div class="post-wrapper"><hr/>
+		<div class="post-wrapper" id="del-{{ entry.id }}"><hr/>
 			<p class="intro">
-				<a href="?/{{ entry.board|e }}/{{ config.dir.res }}{{ thread }}.html#{{ entry.post_id }}">/{{ entry.board|e }}/{{ entry.post_id }}</a>
+				{% if entry.post_id %}<a href="?/{{ entry.board|e }}/{{ config.dir.res }}{{ thread }}.html#{{ entry.post_id }}">/{{ entry.board|e }}/{{ entry.post_id }}</a>{% else %}<span class="unimportant">/{{ entry.board|e }}/ &middot; {% trans 'rejected before posting' %}</span>{% endif %}
 				{% if entry.subject %}&middot; <span class="subject">{{ entry.subject|e }}</span>{% endif %}
 				{% set capcode = entry.capcode|capcode %}
 				<span {% if capcode.name %}style="{{ capcode.name }}" {% endif %}class="name">{{ entry.name|e }}</span>
