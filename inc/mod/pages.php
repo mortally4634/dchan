@@ -1938,6 +1938,19 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 	}
 
 	$files_json = @json_decode($_post['files'] ?? '', true);
+
+	// The poster's device fingerprint, so the ban form can offer its .txt report.
+	// The ?/fp .txt download keys on the device hash (stable_hash / fp_hash) and needs
+	// the global show_ip permission, so gate on that and only when a device is on record.
+	$fp_txt_hash = '';
+	if (hasPermission($config['mod']['show_ip']) && function_exists('imgboard_visitor_ids')) {
+		list($_cid, $_dev) = imgboard_visitor_ids([
+			'imgboard_uid' => $_post['cookie_id'] ?? null,
+			'imgboard_fp'  => $_post['fp_hash'] ?? null,
+		]);
+		$fp_txt_hash = $_dev;
+	}
+
 	$args = array(
 		'ip' => $ip,
 		'hide_ip' => !hasPermission($config['mod']['show_ip'], $board),
@@ -1948,6 +1961,7 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 		'boards' => listBoards(),
 		'reasons' => $config['premade_ban_reasons'],
 		'token' => $security_token,
+		'fp_txt_hash' => $fp_txt_hash,
 		'has_file' => (is_array($files_json) && $files_json) || (int)($_post['num_files'] ?? 0) > 0,
 		'has_link' => function_exists('imgboard_post_links') && count(imgboard_post_links($_post)) > 0,
 	);

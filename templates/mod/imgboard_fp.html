@@ -116,7 +116,7 @@
 	{% if can_ban %}
 	<details id="ban">
 		<summary>Ban this fingerprint</summary>
-		{% include 'mod/ban_form.html' %}
+		{% include 'mod/ban_form.html' with { 'fp_txt_hash': report_text ? hash : '' } %}
 	</details>
 	{% endif %}
 
