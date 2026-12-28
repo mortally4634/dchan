@@ -157,10 +157,7 @@
 			<li><a href="?/themes">{% trans 'Manage themes' %}</a></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.modlog) %}
-			<li><a href="?/log">{% trans 'Moderation log' %}</a></li>
-		{% endif %}
-		{% if mod|hasPermission(config.mod.edit_modlog) %}
-			<li><a href="?/modlog-edit">Edit moderation log</a></li>
+			<li><a href="?/log">{% trans 'Moderation log' %}</a>{% if mod|hasPermission(config.mod.edit_modlog) %} <span class="unimportant">(editable)</span>{% endif %}</li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_capcodes) %}
 			<li><a href="?/capcode-styles">Capcode styles</a></li>

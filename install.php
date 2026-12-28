@@ -664,7 +664,7 @@ function admin_notice(): string {
 	$login = $password === null
 		? '<p>Log in at <strong>/mod.php</strong> with your existing account.</p>'
 		: '<p>You can now log in to the admin panel at <strong>/mod.php</strong> with:</p>' .
-			'<p><strong>Username:</strong> admin</p>' .
+			'<p><strong>Username:</strong> root</p>' .
 			'<p><strong>Password:</strong> <code>' . $password . '</code></p>' .
 			'<p><strong>This password is shown only once.</strong> Save it now, then change it after logging in.</p>';
 	return '<div class="ban"><h2>Next Steps</h2>' . $login .

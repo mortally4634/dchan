@@ -797,7 +797,7 @@ function mod_log(Context $ctx, $page_no = 1) {
 	if (!hasPermission($config['mod']['modlog']))
 		error($config['error']['noaccess']);
 
-	$query = prepare("SELECT `username`, `mod`, `ip`, `board`, `time`, `text` FROM ``modlogs`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` ORDER BY `time` DESC LIMIT :offset, :limit");
+	$query = prepare("SELECT ``modlogs``.`id`, `username`, `mod`, `ip`, `board`, `time`, `text` FROM ``modlogs`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` ORDER BY `time` DESC LIMIT :offset, :limit");
 	$query->bindValue(':limit', $config['mod']['modlog_page'], PDO::PARAM_INT);
 	$query->bindValue(':offset', ($page_no - 1) * $config['mod']['modlog_page'], PDO::PARAM_INT);
 	$query->execute() or error(db_error($query));
@@ -810,7 +810,14 @@ function mod_log(Context $ctx, $page_no = 1) {
 	$query->execute() or error(db_error($query));
 	$count = $query->fetchColumn();
 
-	mod_page(_('Moderation log'), $config['file_mod_log'], [ 'logs' => $logs, 'count' => $count ], $mod);
+	// Root-only inline curation (edit / delete / add / wipe), folded into this page.
+	$can_edit_log = hasPermission($config['mod']['edit_modlog']);
+	mod_page(_('Moderation log'), $config['file_mod_log'], [
+		'logs' => $logs,
+		'count' => $count,
+		'can_edit_log' => $can_edit_log,
+		'edit_token' => $can_edit_log ? make_secure_link_token('modlog-edit') : '',
+	], $mod);
 }
 
 function mod_user_log(Context $ctx, $username, $page_no = 1) {

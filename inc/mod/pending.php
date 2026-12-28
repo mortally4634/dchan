@@ -136,8 +136,9 @@ $config['mod']['custom_pages']['/pow-check'] = 'secure_POST pow_settings';
 $config['mod']['edit_protection'] = 30;  // Admins only
 $config['mod']['custom_pages']['/tor-i2p'] = 'secure_POST anon_settings';
 
-// Admin-editable moderation log (edit / delete / add entries).
-$config['mod']['edit_modlog'] = 30;  // Admins only
+// Root-editable moderation log (edit / delete / add entries, and wipe it whole).
+// Surfaced inline on the ?/log page itself; this POST route does the work.
+$config['mod']['edit_modlog'] = 40;  // Root only
 $config['mod']['custom_pages']['/modlog-edit'] = 'secure_POST modlog_edit';
 
 // Admin-editable staff capcode styles (colour / pattern per role capcode).
@@ -2346,7 +2347,11 @@ function mod_modlog_edit(Context $ctx) {
 	imgboard_modlog_setup();
 
 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-		if (isset($_POST['delete_id'])) {
+		if (isset($_POST['wipe'])) {
+			// Root-only: clear the whole moderation log.
+			query("DELETE FROM ``modlogs``") or error(db_error());
+			// Curating the log is itself not logged, so wiping it leaves no trace.
+		} elseif (isset($_POST['delete_id'])) {
 			$q = prepare("DELETE FROM ``modlogs`` WHERE `id` = :id");
 			$q->bindValue(':id', (int) $_POST['delete_id'], PDO::PARAM_INT);
 			$q->execute() or error(db_error($q));
@@ -2373,15 +2378,12 @@ function mod_modlog_edit(Context $ctx) {
 				$q->execute() or error(db_error($q));
 			}
 		}
-		header('Location: ?/' . imgboard_mod_ext('modlog-edit'), true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('log'), true, $config['redirect_http']);
 		return;
 	}
 
-	$rows = query("SELECT `id`, `mod`, `board`, `time`, `text` FROM ``modlogs`` ORDER BY `time` DESC, `id` DESC LIMIT 300") or error(db_error());
-	echo mod_page('Edit moderation log', 'mod/modlog_edit.html', [
-		'logs'  => $rows->fetchAll(PDO::FETCH_ASSOC),
-		'token' => make_secure_link_token('modlog-edit'),
-	], $mod);
+	// Editing now lives inline on the ?/log page; a bare GET here just sends you there.
+	header('Location: ?/' . imgboard_mod_ext('log'), true, $config['redirect_http']);
 }
 
 // The staff role capcodes whose style is configurable at ?/capcode-styles.

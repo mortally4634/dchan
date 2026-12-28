@@ -99,7 +99,7 @@ function secure_admin_account(): ?string {
 	$query = query("SELECT COUNT(*) FROM ``mods``") or error(db_error());
 	$empty = !$query->fetchColumn();
 	if (!$empty) {
-		$query = query("SELECT `id`, `password`, `version` FROM ``mods`` WHERE `username` = 'admin'") or error(db_error());
+		$query = query("SELECT `id`, `password`, `version` FROM ``mods`` WHERE `username` = 'root'") or error(db_error());
 		$admin = $query->fetch(PDO::FETCH_ASSOC);
 		if (!$admin || !test_password($admin['password'], $admin['version'], 'password')[1]) {
 			return null;
@@ -109,7 +109,7 @@ function secure_admin_account(): ?string {
 	$password = bin2hex(random_bytes(12));
 	list($version, $hash) = crypt_password($password);
 	if ($empty) {
-		$query = prepare("INSERT INTO ``mods`` (`username`, `password`, `version`, `type`, `boards`) VALUES ('admin', :password, :version, 40, '*')");
+		$query = prepare("INSERT INTO ``mods`` (`username`, `password`, `version`, `type`, `boards`) VALUES ('root', :password, :version, 40, '*')");
 	} else {
 		$query = prepare("UPDATE ``mods`` SET `password` = :password, `version` = :version WHERE `id` = :id");
 		$query->bindValue(':id', $admin['id'], PDO::PARAM_INT);
