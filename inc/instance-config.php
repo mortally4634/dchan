@@ -180,6 +180,7 @@
 	$config['mod']['approve_links']     = 20;  // approve pending links   (Mods + Admins)
 	$config['mod']['edit_blocklists']   = 20;  // add/approve/delete      (Mods + Admins)
 	$config['mod']['suggest_blocklists'] = 10; // suggest entries         (Janitors)
+	$config['mod']['edit_vpn_block']    = 30;  // VPN/proxy panic mode    (Admins + up)
 
 	// Custom moderator pages (dispatched by mod.php without editing core).
 	$config['mod']['custom_pages']['/pending']                        = 'pending_files';
@@ -273,7 +274,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.2.5';
+	$config['imgboard_dchan_version']     = '2.2.6';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -368,6 +369,9 @@
 	// Darknet connection block (Tor / I2P). Off by default; a site turns it on with
 	// $config['imgboard_block_tor'] / ['imgboard_block_i2p'] above.
 	imgboard_enforce_access_block();
+	// VPN/proxy panic mode (?/Blocks -> VPN/proxy, Admin+). Off by default; the whole-site
+	// switch 403s known VPN/proxy IPs here, like the darknet block above.
+	if (function_exists('imgboard_enforce_vpn_block')) imgboard_enforce_vpn_block();
 
 	@include('inc/secrets.php');
 

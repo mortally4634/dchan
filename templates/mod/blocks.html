@@ -5,6 +5,7 @@
 		{% if can_words %} &middot; <a href="#words">Words</a>{% endif %}
 		{% if can_links %} &middot; <a href="#links">Links</a>{% endif %}
 		{% if can_hashes %} &middot; <a href="#hashes">File hashes</a>{% endif %}
+		{% if can_vpn %} &middot; <a href="#vpn">VPN / proxy</a>{% endif %}
 	</p>
 
 	{% if can_ip or can_fp %}
@@ -55,6 +56,13 @@
 			</form>
 		</div>
 		<script type="text/javascript" src="{{ config.additional_javascript_url }}js/mod/code-textarea.js?v={{ config.resource_version }}"></script>
+	</fieldset>
+	{% endif %}
+
+	{% if can_vpn %}
+	<fieldset id="vpn">
+		<legend>VPN / proxy blocking <span class="unimportant">(Admin+, off by default)</span></legend>
+		{% include 'mod/vpn_block.html' with { 'vpn': vpn } %}
 	</fieldset>
 	{% endif %}
 </div>

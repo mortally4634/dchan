@@ -1518,6 +1518,16 @@ if (isset($_POST['delete'])) {
 		}
 	}
 
+	// Imgboard: VPN/proxy posting block (?/Blocks -> VPN/proxy, Admin+). Off by default;
+	// refuses posts from known VPN/proxy IPs when the "block posting" switch is on. Staff
+	// posts (empty check) are exempt.
+	if (empty($post['mod']) && function_exists('imgboard_vpn_block_posting_on')
+			&& imgboard_vpn_block_posting_on()
+			&& imgboard_ip_is_vpn($_SERVER['REMOTE_ADDR'] ?? '')) {
+		undoImage($post);
+		error($config['error']['vpn_block'] ?? _('Posting from VPNs and proxies is currently disabled.'));
+	}
+
 	// Imgboard: refuse files whose hash a mod has banned (Reject + hashban).
 	if (empty($post['mod']) && $post['has_file'] && function_exists('imgboard_filehash_is_banned')) {
 		$hashes = [];

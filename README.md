@@ -296,7 +296,13 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.2.5 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.2.6 — this fork. <https://github.com/mortally4634/dchan>
+
+Data sources:
+
+- **open-source-vpn-ip-lists** by Joe12387 — the VPN/proxy IP set behind the optional
+  VPN/proxy blocking on the Blocks page. Public domain (CC0 1.0).
+  <https://github.com/Joe12387/open-source-vpn-ip-lists>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.

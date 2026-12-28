@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798474097;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798476553;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -72,6 +72,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
 			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard (each its own settings page, like Cloudflare Turnstile).',
+			'Turn <b>VPN / proxy blocking</b> on or off from the <b>Blocks</b> page (its own "panic mode" section, off by default): two switches &mdash; block VPN/proxy users from posting, refuse them the whole site, or both. The server keeps the IP list current with <code>tools/update-vpn-lists.php</code>.',
 			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Temp-JSID).' ],
 		35 => [ 'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you, and staff below you only ever see their own inbox.',
 			'Open and export visitor fingerprint data.',

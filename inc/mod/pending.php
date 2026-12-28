@@ -79,6 +79,7 @@ $config['mod']['custom_pages']['/blocked-(words|links)/approve/(\d+)'] = 'secure
 $config['mod']['custom_pages']['/blocked-(words|links)/delete/(\d+)']  = 'secure blocklist_delete';
 $config['mod']['custom_pages']['/blocked-hashes']                      = 'secure_POST blocklist_hashes';
 $config['mod']['custom_pages']['/Blocks']                              = 'secure_POST blocks';
+$config['mod']['custom_pages']['/vpn-block']                           = 'secure_POST vpn_block';
 $config['mod']['custom_pages']['/fp-bans']                             = 'fp_bans';
 $config['mod']['custom_pages']['/fp-bans/delete/(\d+)']                = 'secure fp_ban_delete';
 $config['mod']['custom_pages']['/upgrade-db']                         = 'upgrade_db';
@@ -2781,6 +2782,115 @@ function imgboard_enforce_darknet_link_block(array $post, $board_uri): void {
 	}
 }
 
+/* ----------------------------------------------------------------------- *
+ *  VPN / proxy blocking ("panic mode", on the ?/Blocks page, Admin+)
+ *
+ *  OFF by default. Two independent runtime switches, stored in imgboard_settings:
+ *    vpn_block_posting - VPN/proxy IPs may read but cannot post (enforced in post.php)
+ *    vpn_block_site    - VPN/proxy IPs get a bare 403 on every dynamic page, like the
+ *                        Tor/I2P block (enforced here from inc/instance-config.php)
+ *  The IP set is an exact-match table (imgboard_vpn_ip) loaded by
+ *  tools/update-vpn-lists.php from the public-domain (CC0 1.0) list
+ *  Joe12387/open-source-vpn-ip-lists. Staff (the mod panel) are never blocked.
+ * ----------------------------------------------------------------------- */
+
+function imgboard_vpn_table(): string {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_vpn_ip`` (
+		`ip` varbinary(16) NOT NULL,
+		`source` varchar(32) NOT NULL DEFAULT '',
+		PRIMARY KEY (`ip`)
+	) ENGINE=InnoDB DEFAULT CHARSET=ascii") or error(db_error());
+	return 'imgboard_vpn_ip';
+}
+
+// True if $ip is an exact match in the loaded VPN/proxy set. Cached per request.
+function imgboard_ip_is_vpn(string $ip): bool {
+	static $cache = [];
+	if ($ip === '') return false;
+	if (isset($cache[$ip])) return $cache[$ip];
+	$bin = @inet_pton($ip);
+	if ($bin === false) return $cache[$ip] = false;
+	try {
+		imgboard_vpn_table();
+		$q = prepare("SELECT 1 FROM ``imgboard_vpn_ip`` WHERE `ip` = :ip LIMIT 1");
+		$q->bindValue(':ip', $bin);
+		$q->execute();
+		return $cache[$ip] = (bool)$q->fetchColumn();
+	} catch (\Throwable $e) {
+		return $cache[$ip] = false;
+	}
+}
+
+function imgboard_vpn_block_posting_on(): bool {
+	try { return imgboard_setting_get('vpn_block_posting', '') === '1'; }
+	catch (\Throwable $e) { return false; }
+}
+
+function imgboard_vpn_block_site_on(): bool {
+	try { return imgboard_setting_get('vpn_block_site', '') === '1'; }
+	catch (\Throwable $e) { return false; }
+}
+
+// Full-site block: called on every request from inc/instance-config.php (like
+// imgboard_enforce_ip_block). Off unless vpn_block_site is on; the mod panel is
+// exempt so staff keep access. Fails open on any DB hiccup.
+function imgboard_enforce_vpn_block(): void {
+	if (PHP_SAPI === 'cli' || empty($_SERVER['REMOTE_ADDR'])) return;
+	if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'mod.php') return;
+	if (!imgboard_vpn_block_site_on()) return;
+	if (imgboard_ip_is_vpn((string)$_SERVER['REMOTE_ADDR'])) {
+		http_response_code(403);
+		header('Content-Type: text/plain; charset=utf-8');
+		exit('403 Forbidden');
+	}
+}
+
+function imgboard_vpn_count(): int {
+	try {
+		imgboard_vpn_table();
+		$q = query("SELECT COUNT(*) FROM ``imgboard_vpn_ip``");
+		return $q ? (int)$q->fetchColumn() : 0;
+	} catch (\Throwable $e) { return 0; }
+}
+
+// Per-source counts + last-update unix time, written by tools/update-vpn-lists.php.
+function imgboard_vpn_meta(): array {
+	try {
+		$raw = imgboard_setting_get('vpn_lists_meta', '');
+		if ($raw === '') return [];
+		$d = json_decode($raw, true);
+		return is_array($d) ? $d : [];
+	} catch (\Throwable $e) { return []; }
+}
+
+function imgboard_vpn_view_args(): array {
+	$meta = imgboard_vpn_meta();
+	return [
+		'posting_on' => imgboard_vpn_block_posting_on(),
+		'site_on'    => imgboard_vpn_block_site_on(),
+		'count'      => imgboard_vpn_count(),
+		'updated'    => isset($meta['updated']) ? (int)$meta['updated'] : 0,
+		'sources'    => (isset($meta['sources']) && is_array($meta['sources'])) ? $meta['sources'] : [],
+		'token'      => make_secure_link_token('vpn-block'),
+	];
+}
+
+// Save the two toggles from the ?/Blocks VPN section (secure_POST vpn_block).
+function mod_vpn_block(Context $ctx) {
+	global $config;
+	if (!hasPermission($config['mod']['edit_vpn_block']))
+		error($config['error']['noaccess']);
+	if (isset($_POST['save'])) {
+		$posting = !empty($_POST['block_posting']) ? '1' : '0';
+		$site    = !empty($_POST['block_site'])    ? '1' : '0';
+		imgboard_setting_set('vpn_block_posting', $posting);
+		imgboard_setting_set('vpn_block_site', $site);
+		modLog('Set VPN/proxy blocking - posting: ' . ($posting === '1' ? 'on' : 'off')
+			. ', whole-site: ' . ($site === '1' ? 'on' : 'off'));
+	}
+	header('Location: ?/Blocks#vpn', true, $config['redirect_http']);
+}
+
 // Args for the IP-blocker view (the manual 403 list + the live ban-derived registry).
 // Shared by the legacy ?/ip-block page and the unified ?/Blocks page.
 function imgboard_ipblock_view_args(): array {
@@ -2880,7 +2990,8 @@ function mod_blocks(Context $ctx) {
 	$can_bl  = hasPermission($config['mod']['edit_blocklists']);
 	$can_sug = hasPermission($config['mod']['suggest_blocklists']);
 	$can_fp  = hasPermission($config['mod']['ban']) && hasPermission($config['mod']['show_ip']);
-	if (!$can_ip && !$can_bl && !$can_sug && !$can_fp)
+	$can_vpn = hasPermission($config['mod']['edit_vpn_block']);
+	if (!$can_ip && !$can_bl && !$can_sug && !$can_fp && !$can_vpn)
 		error($config['error']['noaccess']);
 
 	$args = [
@@ -2889,7 +3000,11 @@ function mod_blocks(Context $ctx) {
 		'can_links'  => $can_bl || $can_sug,
 		'can_hashes' => $can_bl,
 		'can_fp'     => $can_fp,
+		'can_vpn'    => $can_vpn,
 	];
+	if ($can_vpn) {
+		$args['vpn'] = imgboard_vpn_view_args();
+	}
 	if ($can_ip) {
 		$args['ip'] = imgboard_ipblock_view_args();
 	}
