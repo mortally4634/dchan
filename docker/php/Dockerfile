@@ -1,7 +1,7 @@
 # Based on https://github.com/dead-guru/devichan/blob/master/php-fpm/Dockerfile
 
 FROM composer:2 AS composer
-FROM php:8.3.38-fpm-alpine
+FROM php:8.6.1-fpm-alpine
 
 RUN apk add --no-cache \
     zlib \
