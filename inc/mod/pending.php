@@ -2803,8 +2803,9 @@ function imgboard_vpn_table(): string {
 	return 'imgboard_vpn_ip';
 }
 
-// True if $ip is an exact match in the loaded VPN/proxy set. Cached per request.
-function imgboard_ip_is_vpn(string $ip): bool {
+// True if $ip is an exact match in the loaded VPN/proxy blocklist. Cached per request.
+// (Named distinctly from imgboard_ip_is_vpn(), which is the proxycheck.io display signal.)
+function imgboard_vpn_ip_listed(string $ip): bool {
 	static $cache = [];
 	if ($ip === '') return false;
 	if (isset($cache[$ip])) return $cache[$ip];
@@ -2838,7 +2839,7 @@ function imgboard_enforce_vpn_block(): void {
 	if (PHP_SAPI === 'cli' || empty($_SERVER['REMOTE_ADDR'])) return;
 	if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'mod.php') return;
 	if (!imgboard_vpn_block_site_on()) return;
-	if (imgboard_ip_is_vpn((string)$_SERVER['REMOTE_ADDR'])) {
+	if (imgboard_vpn_ip_listed((string)$_SERVER['REMOTE_ADDR'])) {
 		http_response_code(403);
 		header('Content-Type: text/plain; charset=utf-8');
 		exit('403 Forbidden');

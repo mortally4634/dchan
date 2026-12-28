@@ -1523,7 +1523,7 @@ if (isset($_POST['delete'])) {
 	// posts (empty check) are exempt.
 	if (empty($post['mod']) && function_exists('imgboard_vpn_block_posting_on')
 			&& imgboard_vpn_block_posting_on()
-			&& imgboard_ip_is_vpn($_SERVER['REMOTE_ADDR'] ?? '')) {
+			&& imgboard_vpn_ip_listed($_SERVER['REMOTE_ADDR'] ?? '')) {
 		undoImage($post);
 		error($config['error']['vpn_block'] ?? _('Posting from VPNs and proxies is currently disabled.'));
 	}
