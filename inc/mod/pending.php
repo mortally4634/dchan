@@ -684,22 +684,25 @@ function imgboard_topbar_catalog(string $root, $mod = false): array {
 		if (function_exists('imgboard_is_staff_board') && imgboard_is_staff_board($b['uri'])) {
 			continue;
 		}
+		// Imgboard: show the vichan /…/ wrapper (board_abbreviation) in the bar, and
+		// space-separate boards (see imgboard_topbar_build) so it reads "[ /a/ /b/ ]"
+		// like a stock vichan boardlist. The editor chips use the same label so the
+		// preview matches the real bar.
+		$abbr = sprintf($config['board_abbreviation'], $b['uri']);
 		$cat['board:' . $b['uri']] = [
 			'type'  => 'board',
-			// Imgboard: bare board name everywhere (the bar slash-separates
-			// boards instead of using the per-board /…/ wrapper), so the editor
-			// chips and preview match the real bar.
-			'label' => $b['uri'],
+			'label' => $abbr,
 			// Mods browse boards through mod.php so every page keeps the mod controls.
-			'html'  => '<a href="' . ($mod ? $modp . '?/' . $b['uri'] . '/' . $config['file_index'] : $root . $b['uri'] . '/') . '">' . $b['uri'] . '</a>',
+			'html'  => '<a href="' . ($mod ? $modp . '?/' . $b['uri'] . '/' . $config['file_index'] : $root . $b['uri'] . '/') . '">' . $abbr . '</a>',
 		];
 	}
 	if (!empty($config['future_boards'])) {
 		foreach ($config['future_boards'] as $fb) {
+			$fabbr = sprintf($config['board_abbreviation'], $fb);
 			$cat['future:' . $fb] = [
 				'type'  => 'future',
-				'label' => $fb . ' (soon)',
-				'html'  => '<span class="future-board unimportant" title="coming soon">' . $fb . '</span>',
+				'label' => $fabbr . ' (soon)',
+				'html'  => '<span class="future-board unimportant" title="coming soon">' . $fabbr . '</span>',
 			];
 		}
 	}
@@ -770,9 +773,11 @@ function imgboard_topbar_build(string $root, $mod = false): string {
 		if (!$g) {
 			continue;
 		}
-		// Imgboard: every group is slash-separated ("[ home / rules / news ]").
 		$html = array_map(function ($it) { return $it['html']; }, $g);
-		$out[] = '[ ' . implode(' / ', $html) . ' ]';
+		// Nav groups read "[ home / rules / news ]"; board groups read
+		// "[ /a/ /b/ /c/ ]" (space-separated /…/ tags), matching a stock vichan bar.
+		$is_boards = in_array($g[0]['type'], ['board', 'future'], true);
+		$out[] = '[ ' . implode($is_boards ? ' ' : ' / ', $html) . ' ]';
 	}
 	return implode(' ', $out);
 }

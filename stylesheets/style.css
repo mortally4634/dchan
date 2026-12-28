@@ -1055,6 +1055,8 @@ div.boardlist {
 
 	color: #89A;
 	font-size: 9pt;
+	white-space: nowrap;
+	overflow-x: auto;
 }
 
 div.boardlist.bottom {
