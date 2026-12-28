@@ -1,3 +1,13 @@
+{% if can_pm %}
+<fieldset style="margin-bottom:12px;">
+	<legend>{% trans 'Compose a PM' %}</legend>
+	<form onsubmit="var u=this.elements['to'].value.trim(); if(u){window.location='?/new_PM/'+encodeURIComponent(u);} return false;">
+		<label>{% trans 'To (staff username)' %}: <input type="text" name="to" size="24" required></label>
+		<input type="submit" value="{% trans 'Compose' %}">
+	</form>
+</fieldset>
+{% endif %}
+
 {% if messages|length == 0 %}
 	<p style="text-align:center" class="unimportant">({% trans 'No private messages for you.' %})</p>
 {% else %}

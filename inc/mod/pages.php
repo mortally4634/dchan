@@ -2668,7 +2668,8 @@ function mod_inbox(Context $ctx) {
 		[
 			'messages' => $messages,
 			'unread' => $unread,
-			'token' => make_secure_link_token('inbox')
+			'token' => make_secure_link_token('inbox'),
+			'can_pm' => hasPermission($config['mod']['create_pm'])
 		],
 		$mod
 	);
