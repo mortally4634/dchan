@@ -1493,19 +1493,19 @@ if (isset($_POST['delete'])) {
 	}
 
 	if (empty($post['mod']) && function_exists('imgboard_blocklist_match_post')
-			&& ($block_msg = imgboard_blocklist_match_post($post)) !== null) {
+			&& imgboard_blocklist_match_post($post) !== null) {
 		undoImage($post);
-		// Auto-ban (24h, site-wide) only for a plain match; a match that needed words glued
-		// together, or a blocked name inside a longer one, is just refused.
-		$ban_msg = imgboard_blocklist_match_post($post, true);
-		if ($ban_msg !== null && function_exists('imgboard_blocklist_autoban')) {
-			imgboard_blocklist_autoban($_SERVER['REMOTE_ADDR'] ?? '', $ban_msg);
-		}
-		// Archive only the ban-and-delete case ($ban_msg !== null); a reject-only match is
-		// not banned, so the helper no-ops it (keeps the mod log / ?/deleted ban-only).
+		// A blocked word or link never bans the poster and never reveals the filter: they get
+		// the ordinary flood message, so staff can keep the lists loose without a mishap
+		// banning an innocent post or tipping anyone off. The attempt is archived to ?/deleted
+		// (deduped + capped, pentest M1) so staff can review it; a blocked LINK is stripped
+		// from the stored copy first (it may point at illegal content), blocked WORDS are kept.
+		$has_link = function_exists('imgboard_blocklist_post_has_link') && imgboard_blocklist_post_has_link($post);
+		$archive_post = ($has_link && function_exists('imgboard_blocklist_redact_links'))
+			? imgboard_blocklist_redact_links($post) : $post;
 		if (function_exists('imgboard_archive_rejected_post'))
-			imgboard_archive_rejected_post($post, 'Blocked content: ' . $block_msg, $ban_msg !== null, 'blocklist');
-		error($block_msg);
+			imgboard_archive_rejected_post($archive_post, $has_link ? 'Blocked link (auto-filtered)' : 'Blocked word (auto-filtered)', false, 'blocklist');
+		error($config['error']['flood']);
 	}
 
 	// Imgboard: reject posts from IPs on the StopForumSpam abuser list when auto-reject

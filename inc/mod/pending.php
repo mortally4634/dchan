@@ -3572,19 +3572,46 @@ function imgboard_blocklist_match(string $body_nomarkup, bool $strict = false): 
 	);
 }
 
-// Auto-ban (24h, site-wide) a poster whose post plainly contained a blocked word/link. They
-// then see the ban screen and can appeal (if ban appeals are enabled). Called from post.php.
-// A currently-banned user can't post, so this never stacks bans on itself.
-// shortcut: fixed 24h site-wide; make the length/scope configurable if staff want.
-function imgboard_blocklist_autoban(string $ip, string $why): void {
-	if ($ip === '' || !class_exists('Bans')) return;
-	try {
-		// the request being refused IS the offender, so their identifiers are exact
-		list($cookie_id, $device) = imgboard_visitor_ids($_COOKIE);
-		Bans::new_ban($ip, 'Automatic ban: ' . $why, '24h', false /* site-wide */, -1 /* system */, false,
-			[ 'cookie_id' => $cookie_id, 'fp_hash' => $device, 'ip' => $ip ]);
-		if (function_exists('modLog')) { modLog('Auto-banned (24h) a poster for a blocked word/link', false); }
-	} catch (\Throwable $e) { /* never block the error response on a ban failure */ }
+// Does this post contain a blocked LINK (independent of any blocked word)? Lets the caller
+// strip the link from the copy it archives for staff even when a word match fired first.
+function imgboard_blocklist_post_has_link(array $post): bool {
+	$links = imgboard_blocklist_cached('links');
+	if (!$links) return false;
+	$parts = array_merge([(string)($post['body_nomarkup'] ?? ''), (string)($post['embed'] ?? '')], imgboard_post_text_parts($post));
+	foreach (array_filter($parts, 'strlen') as $part) {
+		if (imgboard_blocklist_match_core($part, [], $links, false) !== null) return true;
+	}
+	return false;
+}
+
+// Return $post with every blocked link scrubbed from the text staff would see in the
+// deleted-posts archive, replaced with a marker; words are left as written. If an obfuscated
+// blocked link survives the per-link pass, the body is withheld rather than archived, since a
+// blocked link may point at illegal content.
+function imgboard_blocklist_redact_links(array $post): array {
+	$links = imgboard_blocklist_cached('links');
+	if (!$links) return $post;
+	$canon = array_values(array_filter(array_map('imgboard_link_canon', $links), 'strlen'));
+	if (!$canon) return $post;
+	$marker = '[blocked link removed]';
+	foreach (['body', 'body_nomarkup', 'subject', 'name', 'email', 'embed'] as $f) {
+		if (!isset($post[$f]) || !is_string($post[$f]) || $post[$f] === '') continue;
+		foreach (imgboard_detect_links($post[$f]) as $u) {
+			$c = imgboard_link_canon($u);
+			if ($c === '') continue;
+			foreach ($canon as $lc) {
+				if (mb_strpos($c, $lc) !== false) { $post[$f] = str_replace($u, $marker, $post[$f]); break; }
+			}
+		}
+	}
+	// Safety net: a blocked link still showing in either stored copy (obfuscated past the
+	// per-link pass) means the body is withheld entirely rather than archived.
+	$residual = (string)($post['body_nomarkup'] ?? '') . "\n" . (string)($post['body'] ?? '');
+	if (trim($residual) !== '' && imgboard_blocklist_match_core($residual, [], $links, false) !== null) {
+		$post['body'] = $marker;
+		$post['body_nomarkup'] = $marker;
+	}
+	return $post;
 }
 
 /* ----------------------------------------------------------------------- *

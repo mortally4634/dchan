@@ -1231,13 +1231,13 @@ function imgboard_deleted_posts_table(): void {
 // must still go through even if archiving hiccups, so every step is guarded and nothing
 // here throws. $deleted_by is a short label ("blocklist", ...).
 //
-// Only genuine B&D cases are archived: when $banned is false (StopForumSpam, banned file
-// hash, a non-banning blocklist match) the post is merely refused, the poster is NOT banned
-// and can trip the path again -- archiving those let an IP-rotating spammer flood the mod
-// log and deleted_posts (pentest finding M1, 2026-12-28). So reject-only calls are no-ops.
+// Non-banned rejects (in practice the word/link blocklist) are archived too, so staff can
+// review what was being posted -- but only after the dedupe + cap guard, because a refused
+// post can be retried forever and archiving every attempt let an IP-rotating spammer flood
+// the mod log and deleted_posts (pentest finding M1, 2026-12-28). Banned removals skip it.
 function imgboard_archive_rejected_post(array $post, string $reason, bool $banned, string $deleted_by = 'auto'): int {
 	global $pdo, $board;
-	if (!$banned) return 0;
+	if (!$banned && imgboard_reject_archive_throttled($post, $deleted_by)) return 0;
 	$id = 0;
 	$uri = isset($post['board']) ? $post['board'] : (isset($board['uri']) ? $board['uri'] : null);
 	try {
@@ -1275,6 +1275,40 @@ function imgboard_archive_rejected_post(array $post, string $reason, bool $banne
 		modLog($verb . $where . ': ' . $reason . $link, $uri);
 	}
 	return $id;
+}
+
+// True when a non-banned auto-reject should NOT be archived, to keep a retried post from
+// flooding the deleted list / mod log (pentest finding M1): skip an identical body already
+// archived in the window (IP-agnostic, so address rotation does not defeat it), and skip once
+// a per-board cap of such archives in the window is reached. Window (default 1h) and cap
+// (default 300, 0 = none) are tunable via $config; both fail open (archive) on any error.
+function imgboard_reject_archive_throttled(array $post, string $deleted_by): bool {
+	global $config, $board;
+	$window = isset($config['imgboard_reject_archive_window']) ? (int)$config['imgboard_reject_archive_window'] : 3600;
+	$cap    = isset($config['imgboard_reject_archive_cap'])    ? (int)$config['imgboard_reject_archive_cap']    : 300;
+	if ($window < 1) $window = 3600;
+	$uri = isset($post['board']) ? $post['board'] : (isset($board['uri']) ? $board['uri'] : null);
+	$bnm = isset($post['body_nomarkup']) ? (string)$post['body_nomarkup'] : '';
+	try {
+		imgboard_deleted_posts_table();
+		$cutoff = time() - $window;
+		$dq = prepare("SELECT 1 FROM ``deleted_posts`` WHERE `deleted_by` = :db AND (`board` <=> :board) AND (`body_nomarkup` <=> :bnm) AND `deleted_at` >= :cut LIMIT 1");
+		$dq->bindValue(':db', $deleted_by);
+		$dq->bindValue(':board', $uri);
+		$dq->bindValue(':bnm', $bnm);
+		$dq->bindValue(':cut', $cutoff, PDO::PARAM_INT);
+		if ($dq->execute() && $dq->fetchColumn() !== false) return true;
+		if ($cap > 0) {
+			$cq = prepare("SELECT COUNT(*) FROM ``deleted_posts`` WHERE `deleted_by` = :db AND (`board` <=> :board) AND `deleted_at` >= :cut");
+			$cq->bindValue(':db', $deleted_by);
+			$cq->bindValue(':board', $uri);
+			$cq->bindValue(':cut', $cutoff, PDO::PARAM_INT);
+			if ($cq->execute() && (int)$cq->fetchColumn() >= $cap) return true;
+		}
+	} catch (\Throwable $e) {
+		return false;
+	}
+	return false;
 }
 
 // Delete a post (reply or thread)
