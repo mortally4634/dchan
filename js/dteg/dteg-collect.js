@@ -807,8 +807,9 @@
 				try { sessionStorage.setItem(marker, bucketOf(r)); } catch (e) {}
 			};
 
-			// Capture the visitor IMMEDIATELY -- even a sub-second bounce, before the slow
-			// detection probes finish -- with the fast-signal payload (the stable hash is
+			// Capture the visitor IMMEDIATELY (this is crucial for raid fingerprinting)
+			// -- even a sub-second bounce, before the slow detection probes finish --
+			// with the fast-signal payload (the stable hash is
 			// already final here, so identity / fingerprint-ban matching is correct). The
 			// unload beacons are wired up front too, so leaving the page always reports the
 			// latest snapshot even if the visitor never lingers.
