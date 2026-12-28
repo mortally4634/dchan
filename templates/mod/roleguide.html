@@ -1,0 +1,39 @@
+<div class="roleguide-settings">
+	<p>
+		Your <strong>{{ role|e }}</strong> role guide is the staff handbook for your rank. It is
+		sent to you by private message automatically whenever it is updated
+		{% if version %}<span class="unimportant">(current version {{ version }})</span>{% endif %}.
+	</p>
+
+	<fieldset>
+		<legend>Send it now</legend>
+		<p>Drop a fresh copy of your current role guide into your <a href="?/inbox">inbox</a>.</p>
+		<form method="post" action="?/role-guide">
+			<input type="hidden" name="token" value="{{ token }}">
+			<input type="hidden" name="send_now" value="1">
+			<p><input type="submit" value="Send my role guide now"></p>
+		</form>
+	</fieldset>
+
+	<fieldset>
+		<legend>Automatic delivery</legend>
+		<p>
+			Leave this on to keep receiving your guide by PM whenever it changes. Turn it off and
+			you won't be messaged automatically &mdash; you can still send it to yourself above any time.
+		</p>
+		<form method="post" action="?/role-guide">
+			<input type="hidden" name="token" value="{{ token }}">
+			<p>
+				<label>
+					<input type="checkbox" name="optout" value="1"{% if optout %} checked{% endif %}>
+					Don't send me my role guide automatically
+				</label>
+			</p>
+			<p><input type="submit" value="Save"></p>
+		</form>
+		<p class="unimportant">
+			Automatic delivery is currently
+			{% if optout %}<strong style="color:#b00">off</strong>{% else %}<strong style="color:#080">on</strong>{% endif %}.
+		</p>
+	</fieldset>
+</div>

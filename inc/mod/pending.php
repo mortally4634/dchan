@@ -159,6 +159,10 @@ $config['mod']['custom_pages']['/turnstile'] = 'secure_POST turnstile';
 // ?/reasons (gated on edit_pages_content, the same permission as edit-rules/news).
 $config['mod']['custom_pages']['/reasons'] = 'secure_POST reasons';
 
+// Per-staffer role-guide controls: re-send the guide on demand, or opt out of the
+// automatic delivery. Any staffer with a guide (rank in IMGBOARD_ROLE_RANKS).
+$config['mod']['custom_pages']['/role-guide'] = 'secure_POST roleguide';
+
 // Drag-to-reorder top bar editor (reorder/hide nav links + boards). The
 // dashboard link lives in the Administration section (mod/dashboard.html),
 // gated by edit_topbar so it only shows for roles that may use it.
@@ -3257,6 +3261,37 @@ function mod_reasons(Context $ctx) {
 		'reasons_count' => count(imgboard_ban_reasons_list()),
 		'messages'      => $messages,
 		'token'         => make_secure_link_token('reasons'),
+	], $mod);
+}
+
+// ?/role-guide - a staffer re-sends their own role guide on demand, or turns the
+// automatic (on-update) delivery on/off for themselves. Anyone whose real rank has a
+// guide may use it; the guide is about and addressed to the viewer only.
+function mod_roleguide(Context $ctx) {
+	global $mod, $config;
+	$id   = (int)($mod['id'] ?? 0);
+	$type = (int)($mod['real_type'] ?? $mod['type'] ?? 0);
+	if (!$id || !in_array($type, IMGBOARD_ROLE_RANKS, true))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		if (isset($_POST['send_now'])) {
+			imgboard_send_role_guide_pm($id, $type);
+			// Mark the current guide as delivered so the next mod.php load doesn't send a
+			// duplicate automatically right after.
+			imgboard_setting_set('role_guide_' . $id, $type . ':' . IMGBOARD_ROLE_GUIDE_VERSION);
+		} else {
+			imgboard_setting_set('roleguide_optout_' . $id, !empty($_POST['optout']) ? '1' : '');
+		}
+		header('Location: ?/' . imgboard_mod_ext('role-guide'), true, $config['redirect_http']);
+		return;
+	}
+
+	echo mod_page(_('Role guide'), 'mod/roleguide.html', [
+		'role'    => array_search($type, IMGBOARD_ROLE_RANKS, true),
+		'version' => IMGBOARD_ROLE_GUIDE_VERSION,
+		'optout'  => imgboard_roleguide_optout($id),
+		'token'   => make_secure_link_token('role-guide'),
 	], $mod);
 }
 

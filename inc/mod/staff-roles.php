@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798498489;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798498872;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -54,6 +54,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		'Staff PMs and these role guides are internal. Never screenshot, forward, quote or paste them anywhere off the site.',
 		'Open your inbox at <b>Inbox</b> in the mod panel. Tick the boxes beside messages to <b>mark selected read</b> or <b>delete selected</b>; you stay on the inbox after either.',
 		'Delete a PM once you have acted on it, so its contents cannot be leaked from your account later. Deleting is permanent and cannot be undone.',
+		'You normally get this guide by PM automatically whenever it is updated. From <b>Role guide</b> in the mod panel (Messages) you can re-send it to yourself any time, or turn that automatic delivery off - requesting it there still works after you do.',
 	]));
 
 	$duties = [
@@ -158,17 +159,44 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 	return $out . $section('Current rules (<a href="/rules.php">rules page</a>)', $body);
 }
 
+// Has this staff account turned off automatic role-guide delivery? (set at ?/role-guide)
+function imgboard_roleguide_optout(int $id): bool {
+	return imgboard_setting_get('roleguide_optout_' . $id) === '1';
+}
+
+// Build and PM the guide for $type to staff account $id, unconditionally - no marker,
+// no opt-out check. Used by the on-command "send it to me now" action; the automatic
+// path (imgboard_deliver_role_guide) layers the marker + opt-out on top of this.
+function imgboard_send_role_guide_pm(int $id, int $type): bool {
+	if (!in_array($type, IMGBOARD_ROLE_RANKS, true)) return false;
+	$guide = imgboard_role_guide($type, imgboard_rules_list(2000));
+	if ($guide === null || $guide === '') return false;
+	// Sender 0 is the site itself.
+	$q = prepare("INSERT INTO ``pms`` VALUES (NULL, 0, :to, :message, :time, 1)");
+	$q->bindValue(':to', $id, PDO::PARAM_INT);
+	$q->bindValue(':message', $guide);
+	$q->bindValue(':time', time(), PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	cache::delete('pm_unread_' . $id);
+	cache::delete('pm_unreadcount_' . $id);
+	return true;
+}
+
 // Sends a staff account the guide for its real rank, once each time the rank changes
-// or the guide is updated (IMGBOARD_ROLE_GUIDE_VERSION bumps).
+// or the guide is updated (IMGBOARD_ROLE_GUIDE_VERSION bumps). A staffer can opt out of
+// this automatic delivery at ?/role-guide (they can still request it there on demand).
 function imgboard_deliver_role_guide(array $mod): bool {
 	$id = (int)$mod['id'];
 	$type = (int)($mod['real_type'] ?? $mod['type']);
 	if (!in_array($type, IMGBOARD_ROLE_RANKS, true)) return false;
+	// Opt-out is checked before the marker is claimed, so the marker stays stale while
+	// opted out: re-opting-in (or a rank/version change meanwhile) still delivers the
+	// current guide.
+	if (imgboard_roleguide_optout($id)) return false;
 	$key = 'role_guide_' . $id;
 	// The stored marker is "<rank>:<guide version>"; a change in either re-delivers.
 	$want = $type . ':' . IMGBOARD_ROLE_GUIDE_VERSION;
 	if (imgboard_setting_get($key) === $want) return false;
-	$guide = imgboard_role_guide($type, imgboard_rules_list(2000));
 
 	// Claim before sending: of simultaneous page loads, only the one that changes the row sends.
 	$q = prepare("INSERT IGNORE INTO ``imgboard_settings`` (`name`, `value`) VALUES (:n, '')");
@@ -181,15 +209,7 @@ function imgboard_deliver_role_guide(array $mod): bool {
 	$q->execute() or error(db_error($q));
 	if ($q->rowCount() !== 1) return false;
 
-	// Sender 0 is the site itself.
-	$q = prepare("INSERT INTO ``pms`` VALUES (NULL, 0, :to, :message, :time, 1)");
-	$q->bindValue(':to', $id, PDO::PARAM_INT);
-	$q->bindValue(':message', $guide);
-	$q->bindValue(':time', time(), PDO::PARAM_INT);
-	$q->execute() or error(db_error($q));
-	cache::delete('pm_unread_' . $id);
-	cache::delete('pm_unreadcount_' . $id);
-	return true;
+	return imgboard_send_role_guide_pm($id, $type);
 }
 
 // The account name for a new staff member: the role plus the next number for it.
