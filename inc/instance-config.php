@@ -91,11 +91,6 @@
 	$config['mod']['deletebyip']        = 10; // JANITOR - [D+]  / [B&D+]
 	$config['mod']['deletebyip_global'] = 10; // JANITOR - [D++] / [B&D++]
 	$config['mod']['ban']               = 10; // JANITOR - [B]
-
-	// Dashboard link to your webmail (empty = none). It has its own accounts, so the rank
-	// below only controls who sees the link.
-	$config['webmail_url']    = getenv('VICHAN_WEBMAIL_URL') ?: '';
-	$config['mod']['webmail'] = 20; // Mod
 	$config['mod']['bandelete']         = 10; // JANITOR - [B&D]
 
 	// Root only: each of these lets its holder run code on the server or script in other staff
@@ -272,7 +267,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.0.9';
+	$config['imgboard_dchan_version']     = '2.1.0';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

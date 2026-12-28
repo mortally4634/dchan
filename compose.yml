@@ -106,8 +106,6 @@ services:
       VICHAN_DIRECTORIES_ROOT: ${VICHAN_DIRECTORIES_ROOT}
       # Checked before the proof-of-work switch can be turned on
       VICHAN_ANUBIS_DOMAINS: ${VICHAN_ANUBIS_DOMAINS:-}
-      # Link to your webmail on the staff dashboard (see mail/README.md)
-      VICHAN_WEBMAIL_URL: ${VICHAN_WEBMAIL_URL:-}
       # Cloudflare Turnstile (new-thread captcha)
       VICHAN_TURNSTILE_SITEKEY: ${VICHAN_TURNSTILE_SITEKEY:-}
       VICHAN_TURNSTILE_SECRET: ${VICHAN_TURNSTILE_SECRET:-}
@@ -164,11 +162,6 @@ services:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN}
     depends_on:
       - web
-    # mail_edge is how the tunnel reaches the optional mail server (mail/); the mail
-    # containers can reach nothing else of the site's.
-    networks:
-      - default
-      - mail_edge
 
   # Hidden-service mirrors. Both live on the private "hs" network, which only reaches the
   # web container (port 8081, see docker/nginx/onion.conf) - never the database or redis,
@@ -211,5 +204,3 @@ volumes:
 
 networks:
   hs:
-  mail_edge:
-    name: dchan_mail_edge

@@ -93,9 +93,6 @@
 				{% if unread_pms > 0 %}<strong>{%endif %} ({{ unread_pms }} unread){% if unread_pms > 0 %}</strong>{%endif %}
 			</a>
 		</li>
-		{% if config.webmail_url and mod|hasPermission(config.mod.webmail) %}
-			<li><a href="{{ config.webmail_url|e }}" target="_blank" rel="noopener noreferrer">{% trans 'Webmail' %}</a></li>
-		{% endif %}
 	</ul>
 </fieldset>
 

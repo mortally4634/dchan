@@ -163,12 +163,6 @@ new fingerprint details to it yourself (`?/edit-privacy`).
 | Maintenance and self-checks | `tools/` |
 | Containers (nginx, php-fpm, tor, i2pd) | `docker/`, `compose.yml` |
 
-## Your own mail server (optional)
-
-[`mail/`](mail/README.md) adds mailboxes at your domain with a webmail (Roundcube over
-Dovecot), two-factor login and an account manager for the admin. It is a separate Compose
-project and needs no inbound mail port.
-
 ## Features
 
 ### Staff ranks
@@ -302,7 +296,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.0.9 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.1.0 — this fork. <https://github.com/mortally4634/dchan>
 
 Licenses: dchan is under the GNU AGPL v3 License with the HWABAG modifier ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: AGPL-3.0-only WITH HWABAG-modifier`. Copyright (C) 2026 mortally4634.
