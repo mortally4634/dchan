@@ -44,16 +44,26 @@ RUN apk add --no-cache \
         curl \
         bcmath \
         gmp \
-        opcache \
         pdo_mysql \
         gettext \
         intl \
         mbstring \
         zip \
-    && pecl update-channels \
-    && pecl install -o -f igbinary \
-    && pecl install redis \
-    && pecl install imagick \
+    # opcache is now compiled statically into php:8.6.x, so it is no longer an installable ext.
+    # php:8.4+ images ship no PEAR/pecl, and the current *stable* igbinary/redis/imagick releases
+    # do not compile against the PHP 8.6 internal API. Until tagged releases add 8.6 support we
+    # build these three from their upstream default branches (igbinary=master, phpredis=develop,
+    # imagick=master). NOTE: tracking moving branches means builds are not fully reproducible;
+    # pin to a commit/tag once upstream ships 8.6-compatible releases.
+    && for spec in igbinary/igbinary@master phpredis/phpredis@develop Imagick/imagick@master; do \
+         repo="${spec%@*}"; branch="${spec#*@}"; name="${repo##*/}" \
+         && echo "=== building $name ($branch) ===" \
+         && curl -fsSL "https://codeload.github.com/$repo/tar.gz/refs/heads/$branch" -o "/tmp/$name.tgz" \
+         && mkdir -p "/tmp/src-$name" \
+         && tar -xf "/tmp/$name.tgz" -C "/tmp/src-$name" --strip-components=1 \
+         && ( cd "/tmp/src-$name" && phpize && ./configure && make -j"$(nproc)" && make install ) \
+         || exit 1; \
+       done \
     && docker-php-ext-enable \
         igbinary \
         redis \

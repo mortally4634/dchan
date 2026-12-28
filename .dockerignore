@@ -8,8 +8,11 @@ inc/instance-salts.php
 # A local vendor/ would overwrite the dependencies installed in the image.
 /vendor
 # Secrets and backups stay out of the images.
+# NOTE: no `!**/.env.example` re-include here on purpose. A negated pattern forces BuildKit to
+# walk every directory to look for re-includable files, which makes it descend into the
+# mode-700 mysql data dir under local-instances/ and abort the build context with a
+# "permission denied" on #innodb_redo. .env.example is not needed inside the image anyway.
 **/.env
 **/.env.*
-!**/.env.example
 /docker/db/init-admin.sql
 *.orig
