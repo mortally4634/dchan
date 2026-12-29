@@ -75,12 +75,12 @@ var banlist_init = function(token, my_boards, inMod) {
         fileblock = "<div class='files'><div class='file'><span class='ban-file-deleted'>"+_("File")+"<br>"+_("Deleted")+"</span></div></div>";
       }
 
-      var board = s.board ? ("/"+esc(s.board)+"/ ") : "";
+      var board = s.board ? ("<span class='unimportant'>/"+esc(s.board)+"/</span> ") : "";
       return "<div class='ban-attached'>"
            + "<p class='ban-attached-reason'><strong>"+(f.reason ? f.reason : "-")+"</strong></p>"
            + "<div class='post reply' id='ban_attached_"+(f.id|0)+"'>"
-           + fileblock
            + "<p class='intro'>"+board+intro+"</p>"
+           + fileblock
            + "<div class='body'>"+(s.body || "")+"</div>"
            + "<br class='clear'>"
            + "</div></div>";
@@ -183,7 +183,8 @@ var banlist_init = function(token, my_boards, inMod) {
     });
     lt.set_filter(filter);
 
-    // "Display all attached posts": build the rendered posts on first open, then toggle.
+    // "Display all attached posts": build the rendered posts (below the table) on
+    // first open, then toggle; scroll down to them when opening.
     var attached_built = false;
     $("#toggle-attached").on("click", function(e) {
       e.preventDefault();
@@ -195,6 +196,8 @@ var banlist_init = function(token, my_boards, inMod) {
         attached_built = true;
       }
       $c.toggle();
+      $(this).text($c.is(":visible") ? _("Hide attached posts") : _("Display all attached posts"));
+      if ($c.is(":visible") && $c[0] && $c[0].scrollIntoView) $c[0].scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     $(".banform").on("submit", function() { return false; });
