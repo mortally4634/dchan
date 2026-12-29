@@ -630,6 +630,10 @@ if (isset($_POST['delete'])) {
 	if (!isset($_POST['password']))
 		$_POST['password'] = '';
 
+	// You VVILL fill in the password field!
+	if (empty($_POST['password']))
+		error('Spam detected; Post discarded.');
+
 	if (isset($_POST['thread'])) {
 		$post['op'] = false;
 		$post['thread'] = round($_POST['thread']);
