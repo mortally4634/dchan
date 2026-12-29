@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798498872;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798518081;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -61,7 +61,10 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		5 => [ 'Work the pending queues: media (MPA), links (LPA) and held posts.',
 			'Outside the pending queues you cannot delete or ban directly: use the propose delete and propose ban controls on the post, and say which rule it breaks.',
 			'Keep notes on posters, run the file steganography check and read the noticeboard.' ],
-		10 => [ 'Delete posts and files, delete by IP, spoiler images and ban.',
+		10 => [ 'Delete posts and files, spoiler images, and ban &mdash; up to <b>Ban &amp; Delete all posts by this IP on the board</b> (B&amp;D++). The cross-board version stays with Mods and up.',
+			'You see posters <b>cloaked</b>: a masked IP (<code>1.2.x.x</code>) and the hashed fingerprint tag, never the raw IP or the full fingerprint breakdown. Mods and up see more, the raw data being Root\'s alone. Ban from a post and the real address is used for you without being shown.',
+			'Your ban form is the short one: IP/subnet, reason, length, boards, <b>Also block</b> and <b>Show this post in the ban list</b>. The Screamer / Blacklist ban types, the public attached message and the fingerprint .txt are Mod-and-up options.',
+			'The ban list is cloaked for you too: masked IPs, staff shown as "?", and no fingerprint or ban-type badges.',
 			'Work the report queue, and approve or deny Mediator proposals.',
 			'Suggest word and link blocklist entries (on the Blocks page), and send private messages.' ],
 		20 => [ 'Manage the Blocks page &mdash; word, link and file-hash blockers and the IP &amp; fingerprint ban registry, all in one place &mdash; plus the ban list, unbans and ban appeals.',
@@ -123,13 +126,21 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		'Reject removes the post, so ' . $ban . ' first, with the control on the post shown in the queue.',
 	]));
 
-	if (!$mediator) {
+	if ($type >= 20) {
 		$out .= $section('Ban types &amp; reach', $list([
 			'On the ban form &mdash; whether you ban from a post, a typed-in IP, or a fingerprint directly on its <b>?/fp</b> page &mdash; pick a <b>type</b>: <b>Normal</b> (the standard ban page), <b>Screamer</b> (a strobing clip with sound plays for the banned user on every request), or <b>Blacklist</b> (a bare 403 everywhere but the ban notice).',
 			"Every ban also covers the offender's device fingerprint, not just their IP, so it follows them across address changes. The ban list marks a ban that carries fingerprints with an <b>FP&times;N</b> badge.",
 			'The ban form has a <b>Download .txt</b> link for the device fingerprint it covers (the same plain-text report as the ?/fp page) &mdash; handy for keeping a record of who you banned.',
 			'When banning from a post you can also tick <b>Show this post in the ban list</b> (with or without a copy of its file) &mdash; this is separate from the public "(USER WAS BANNED FOR THIS POST)" message &mdash; and <b>Hash-ban</b> / <b>Link-ban</b> the file(s) or link(s) in the post, which adds them straight to the Blocks page.',
 			'Deleted and banned-from posts by an IP or device now appear on its <b>?/IP</b> and <b>?/fp</b> records (if you may view deleted posts), so a poster\'s full history is visible from either page. Each page now also cross-links the other: the ?/IP page lists the fingerprints seen at that address, and the ?/fp page lists the bans on its addresses.',
+		]));
+	} elseif (!$mediator) {
+		// Janitor: the limited ban form, no special ban types / fingerprint tooling.
+		$out .= $section('Your ban form', $list([
+			'The form is the short one: <b>IP/subnet</b>, <b>reason</b>, <b>length</b> and <b>boards</b>.',
+			'You can still tick <b>Show this post in the ban list</b> (with or without a copy of its file) and <b>Also block</b> &mdash; <b>Hash-ban</b> / <b>Link-ban</b> the file(s) or link(s) in the post, which adds them straight to the Blocks page.',
+			'The Screamer / Blacklist ban types, the public attached message and the fingerprint <b>Download .txt</b> are not on your form &mdash; those are Mod-and-up. A ban you place still covers the offender\'s device fingerprint automatically.',
+			'On the ban list your view is cloaked: masked IPs, staff shown as "?", and no fingerprint or ban-type badges.',
 		]));
 	}
 

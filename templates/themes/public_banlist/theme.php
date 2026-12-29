@@ -25,7 +25,9 @@
 
 		public static function gen_json($settings) {
 			ob_start();
-			Bans::stream_json(false, true, true, array());
+			// Keep about a page-full of the most recent bans; older ones drop off the
+			// public list. Fully anonymized: masked IPs, "System"/"Mod" staff only.
+			Bans::stream_json(false, true, true, array(), 50);
 			$out = ob_get_contents();
 			ob_end_clean();
 			return $out;

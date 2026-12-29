@@ -1213,7 +1213,10 @@ function mod_ban(Context $ctx) {
 		error($config['error']['noaccess']);
 
 	if (!isset($_POST['ip'], $_POST['reason'], $_POST['length'], $_POST['board'])) {
-		mod_page(_('New ban'), $config['file_mod_ban_form'], [ 'token' => make_secure_link_token('ban') ], $mod);
+		mod_page(_('New ban'), $config['file_mod_ban_form'], [
+			'token' => make_secure_link_token('ban'),
+			'can_special' => hasPermission($config['mod']['ban_special']),
+		], $mod);
 		return;
 	}
 
@@ -1866,10 +1869,15 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 		$snap = false;
 		if ($show_post) {
 			$snap = $_post;
+			$snap_files = @json_decode($_post['files'] ?? '', true);
+			// Recorded so the ban list can render the attached post faithfully: which
+			// board it came from, and whether it had a file (shown as "File Deleted"
+			// when no copy is kept, so the offending image is never re-served).
+			$snap['board'] = $board;
+			$snap['had_file'] = (is_array($snap_files) && $snap_files) || (int)($_post['num_files'] ?? 0) > 0;
 			$keep_file = (($_POST['snap_file'] ?? 'strip') === 'keep');
 			if ($keep_file && function_exists('imgboard_ban_snapshot_thumb')) {
-				$files = @json_decode($_post['files'] ?? '', true);
-				$ext = (is_array($files) && isset($files[0]['thumb'])) ? pathinfo((string)$files[0]['thumb'], PATHINFO_EXTENSION) : '';
+				$ext = (is_array($snap_files) && isset($snap_files[0]['thumb'])) ? pathinfo((string)$snap_files[0]['thumb'], PATHINFO_EXTENSION) : '';
 				$name = bin2hex(random_bytes(8)) . ($ext !== '' ? '.' . preg_replace('/[^a-z0-9]/i', '', $ext) : '');
 				$saved = imgboard_ban_snapshot_thumb($board, $_post, $name);
 				if ($saved !== '') $snap['snap_thumb'] = $saved;
@@ -1881,7 +1889,7 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 		// fingerprint, not just their IP (Bans::new_ban -> imgboard_fp_ban_capture).
 		$new_ban_id = Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $_POST['board'] == '*' ? false : $_POST['board'],
 			false, $snap, $_post);
-		if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
+		if (isset($_POST['ban_type']) && hasPermission($config['mod']['ban_special'], $board) && function_exists('imgboard_ban_set_type'))
 			imgboard_ban_set_type((int)$new_ban_id, (string)$_POST['ban_type']);
 
 		// Hash-ban the file(s) and/or link-ban the link(s) in the post, if chosen. Same
@@ -1899,7 +1907,7 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 				imgboard_blocklist_add('links', $url, isset($mod['username']) ? $mod['username'] : null);
 		}
 
-		if (isset($_POST['public_message'], $_POST['message'])) {
+		if (isset($_POST['public_message'], $_POST['message']) && hasPermission($config['mod']['ban_special'], $board)) {
 			// public ban message
 			$length_english = Bans::parse_time($_POST['length']) ? 'for ' . Format\until(Bans::parse_time($_POST['length'])) : 'permanently';
 			$_POST['message'] = preg_replace('/[\r\n]/', '', $_POST['message']);
@@ -1969,6 +1977,9 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 		'fp_txt_hash' => $fp_txt_hash,
 		'has_file' => (is_array($files_json) && $files_json) || (int)($_post['num_files'] ?? 0) > 0,
 		'has_link' => function_exists('imgboard_post_links') && count(imgboard_post_links($_post)) > 0,
+		// Below ban_special the form drops the Screamer/Blacklist type, the public
+		// attached message and the fingerprint .txt — the limited janitor ban form.
+		'can_special' => hasPermission($config['mod']['ban_special'], $board),
 	);
 
 	mod_page(_('New ban'), $config['file_mod_ban_form'], $args, $mod);

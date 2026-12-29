@@ -286,10 +286,13 @@ class Bans {
 		}
 	}
 
-	static public function stream_json($out = false, $filter_ips = false, $filter_staff = false, $board_access = false) {
+	static public function stream_json($out = false, $filter_ips = false, $filter_staff = false, $board_access = false, $max = 0) {
+		// $max > 0 keeps only that many most-recent bans (the public list shows about a
+		// page-full; older ones drop off). The mod list passes 0 and sees every ban.
+		$limit = ((int)$max > 0) ? ' LIMIT ' . (int)$max : '';
 		$query = query("SELECT ``bans``.*, `username` FROM ``bans``
 			LEFT JOIN ``mods`` ON ``mods``.`id` = `creator`
- 			ORDER BY `created` DESC") or error(db_error());
+ 			ORDER BY `created` DESC" . $limit) or error(db_error());
                 $bans = $query->fetchAll(PDO::FETCH_ASSOC);
 
 		if ($board_access && $board_access[0] == '*') $board_access = false;
@@ -307,12 +310,29 @@ class Bans {
 			$ban['mask'] = self::range_to_string([$ban['ipstart'], $ban['ipend']]);
 
 			if ($ban['post']) {
-				$post = json_decode($ban['post']);
-				$ban['message'] = isset($post->body) ? $post->body : 0;
-				// Snapshot thumbnail: in-mod view only, never the public feed (it could be
-				// the offending image). $filter_ips is set for the anonymized public bans.json.
-				if (!$filter_ips && isset($post->snap_thumb) && $post->snap_thumb !== '') {
-					$ban['file'] = 'static/banthumbs/' . basename((string)$post->snap_thumb);
+				// Whitelist only the fields needed to render the attached post. The stored
+				// post JSON also holds the poster's IP, email and password hash — never emit
+				// those. The ban list renders this as a proper post under "Display all
+				// attached posts".
+				$post = json_decode($ban['post'], true);
+				if (is_array($post)) {
+					$snap = [
+						'name'     => isset($post['name'])    ? $post['name']    : '',
+						'trip'     => isset($post['trip'])    ? $post['trip']    : '',
+						'capcode'  => isset($post['capcode']) ? $post['capcode'] : '',
+						'subject'  => isset($post['subject']) ? $post['subject'] : '',
+						'body'     => isset($post['body'])    ? $post['body']    : '',
+						'time'     => isset($post['time'])    ? (int)$post['time'] : 0,
+						'no'       => isset($post['id'])      ? (int)$post['id']   : 0,
+						'board'    => isset($post['board']) && $post['board'] !== '' ? $post['board'] : ($ban['board'] ?: ''),
+						'had_file' => !empty($post['had_file']),
+					];
+					// The kept thumbnail is staff-only; the public feed never re-serves the
+					// offending image (it shows "File Deleted" instead).
+					if (!$filter_ips && isset($post['snap_thumb']) && $post['snap_thumb'] !== '') {
+						$snap['thumb'] = 'static/banthumbs/' . basename((string)$post['snap_thumb']);
+					}
+					$ban['snap'] = $snap;
 				}
 			}
 			unset($ban['ipstart'], $ban['ipend'], $ban['post'], $ban['creator']);
@@ -339,8 +359,13 @@ class Bans {
 				$ban['masked'] = true;
 			}
 
-			$ban['type'] = $type_map[(int)$ban['id']] ?? 'normal';
-			$ban['fp_links'] = $fp_counts[(int)$ban['id']] ?? 0;
+			// Ban-type and fingerprint-reach are staff detail. The cloaked feed (janitors,
+			// who lack show_ip, and the public list) does not carry them, so no FP / Screamer
+			// / Blacklist badge is revealed there.
+			if (!$filter_ips) {
+				$ban['type'] = $type_map[(int)$ban['id']] ?? 'normal';
+				$ban['fp_links'] = $fp_counts[(int)$ban['id']] ?? 0;
+			}
 
 			$json = json_encode($ban);
 			$out ? fputs($out, $json) : print($json);

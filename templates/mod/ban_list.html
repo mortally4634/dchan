@@ -13,20 +13,24 @@
 		{% endif %}
 		<div class='banlist-opts'>
 			<div class='checkboxes'>
-				{% if mod and mod.boards[0] != '*' %}
-				<label><input type="checkbox" id="only_mine"> {% trans %}Show only bans from boards I moderate{% endtrans %}</label>
-				{% endif %}
-				<label><input type="checkbox" id="only_not_expired"> {% trans %}Show only active bans{% endtrans %}</label>
-			</div>
-			<div class='buttons'>
-				<input type="text" id="search" placeholder="{% trans %}Search{% endtrans %}">
+				<a href="#" id="toggle-attached" class="attached-toggle">{% trans %}Display all attached posts{% endtrans %}</a>
 				{% if mod %}
-				<input type="submit" name="unban" id="unban" value="{% trans 'Unban selected' %}">
+					{% if mod.boards[0] != '*' %}
+					<label><input type="checkbox" id="only_mine"> {% trans %}Show only bans from boards I moderate{% endtrans %}</label>
+					{% endif %}
+					<label><input type="checkbox" id="only_not_expired"> {% trans %}Show only active bans{% endtrans %}</label>
 				{% endif %}
 			</div>
+			{% if mod %}
+			<div class='buttons'>
+				<input type="submit" name="unban" id="unban" value="{% trans 'Unban selected' %}">
+			</div>
+			{% endif %}
 
 			<br class='clear'>
 		</div>
+
+		<div id="attached-posts" style="display:none"></div>
 
 		<table class="mod" style="width:100%" id="banlist">
 		</table>

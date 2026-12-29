@@ -1858,12 +1858,18 @@
 	$config['mod']['show_ip'] = MOD;
 	// Delete a post
 	$config['mod']['delete'] = JANITOR;
-	// Ban a user for a post
-	$config['mod']['ban'] = MOD;
+	// Ban a user for a post. Janitors ban up to B&D++; their ban form hides the
+	// "special" options (see $config['mod']['ban_special'] below).
+	$config['mod']['ban'] = JANITOR;
 	// Ban and delete (one click; instant)
-	$config['mod']['bandelete'] = MOD;
-	// Remove bans
+	$config['mod']['bandelete'] = JANITOR;
+	// Remove bans (unbanning stays a Mod+ power — janitors ban, they do not unban)
 	$config['mod']['unban'] = MOD;
+	// The "special" ban-form options: Screamer / Blacklist ban type, the public
+	// attached message, and the fingerprint .txt download. Below this rank the ban
+	// form offers only IP/subnet, reason, length, boards, "Also block" and
+	// "Show this post in the ban list" — the janitor ban form.
+	$config['mod']['ban_special'] = MOD;
 	// Spoiler image
 	$config['mod']['spoilerimage'] = JANITOR;
 	// Edit bans
@@ -1872,8 +1878,9 @@
 	$config['mod']['deletefile'] = JANITOR;
 	// See original filenames when $config['strip_filenames'] is on
 	$config['mod']['view_filename'] = JANITOR;
-	// Delete all posts by IP
-	$config['mod']['deletebyip'] = MOD;
+	// Delete all posts by IP (the "++" in a janitor's B&D++: delete every post by
+	// the banned IP on this board; the cross-board version stays Admin+ below)
+	$config['mod']['deletebyip'] = JANITOR;
 	// Delete all posts by IP across all boards
 	$config['mod']['deletebyip_global'] = ADMIN;
 	// Sticky a thread
@@ -1915,8 +1922,9 @@
 	$config['mod']['report_dismiss_post'] = JANITOR;
 	// View the archive of deleted / banned-from posts (text only; files are shredded)
 	$config['mod']['view_deleted'] = MOD;
-	// View list of bans
-	$config['mod']['view_banlist'] = MOD;
+	// View list of bans. Janitors see it "cloaked": IPs masked to a.b.x.x, staff
+	// shown as "?", and no fingerprint / ban-type badges (they lack show_ip).
+	$config['mod']['view_banlist'] = JANITOR;
 	// View the username of the mod who made a ban
 	$config['mod']['view_banstaff'] = MOD;
 	// If the moderator doesn't fit the $config['mod']['view_banstaff''] (previous) permission, show him just

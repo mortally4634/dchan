@@ -30,21 +30,16 @@ var banlist_init = function(token, my_boards, inMod) {
 
     var selall = "<input type='checkbox' id='select-all' style='float: left;'>";
 
-    // Reason cell is shared by both views.
+    // Reason cell is shared by both views. Kept deliberately spare: just the reason,
+    // a "seen" tick, and (staff only) the fingerprint-reach / ban-type badges. The
+    // banned post itself lives behind "Display all attached posts", not inline here.
     var fmt_reason = function(f) {
-	var add = "", suf = '';
+	var add = "";
         if (f.seen == 1) add += "<i class='fa fa-check' title='"+_("Seen")+"'></i>";
-	if (f.message) {
-	  add += "<i class='fa fa-comment' title='"+_("Message for which user was banned is included")+"'></i>";
-	  suf = "<br /><br /><strong>"+_("Message:")+"</strong><br />"+f.message;
-	}
-	// Snapshot of the banned post's file (in-mod view only; server omits it from the public feed).
-	if (inMod && f.file) {
-	  suf += "<br /><a href='"+esc(f.file)+"' target='_blank'><img src='"+esc(f.file)+"' alt='' style='max-width:120px;max-height:120px;margin-top:4px;border:1px solid #888'></a>";
-	}
 
 	// Imgboard: fold the fingerprint bans into this list - show how many fingerprint
-	// identifiers a ban also covers, plus a tag for screamer / blacklist bans (staff only).
+	// identifiers a ban also covers, plus a tag for screamer / blacklist bans. The
+	// cloaked feed (janitors, public) omits these fields, so no badge shows there.
 	if (inMod) {
 	  if (f.fp_links && (f.fp_links|0) > 0)
 	    add += "<span title='"+_("This ban also covers")+" "+(f.fp_links|0)+" "+_("fingerprint identifier(s)")+"' style='display:inline-block;margin-left:4px;padding:0 4px;border-radius:3px;background:#555;color:#fff;font-size:10px;line-height:15px'>FP&times;"+(f.fp_links|0)+"</span>";
@@ -56,8 +51,39 @@ var banlist_init = function(token, my_boards, inMod) {
 
 	if (add) { add = "<div style='float: right;'>"+add+"</div>"; }
 
-        if (f.reason) return add + f.reason + suf;
-        else return add + "-" + suf;
+        return add + (f.reason ? f.reason : "-");
+    };
+
+    // Render one ban's attached post as a faithful imageboard post, headed by the ban
+    // reason. The public feed never carries the real file, so a post that had one shows
+    // "File Deleted"; staff who kept a copy see the thumbnail.
+    var fmt_attached_post = function(f) {
+      var s = f.snap;
+      var name = (s.name && s.name !== '') ? esc(s.name) : _("Anonymous");
+      var intro = "<input type='checkbox' disabled> ";
+      if (s.subject && s.subject !== '') intro += "<span class='subject'>"+esc(s.subject)+"</span> ";
+      intro += "<span class='name'>"+name+"</span>";
+      if (s.trip && s.trip !== '') intro += "<span class='trip'>"+esc(s.trip)+"</span>";
+      if (s.capcode && s.capcode !== '') intro += " <span class='capcode'>## "+esc(s.capcode)+"</span>";
+      if (s.time) intro += " <time>"+strftime("%m/%d/%y (%a) %H:%M:%S", new Date((s.time|0)*1000), datelocale)+"</time>";
+      intro += " <span class='post_no'>No.</span><span class='post_no'>"+(s.no|0)+"</span>";
+
+      var fileblock = "";
+      if (s.thumb) {
+        fileblock = "<div class='files'><div class='file'><a href='"+esc(s.thumb)+"' target='_blank'><img class='post-image' src='"+esc(s.thumb)+"' alt='' style='max-width:120px;max-height:120px'></a></div></div>";
+      } else if (s.had_file) {
+        fileblock = "<div class='files'><div class='file'><span class='ban-file-deleted'>"+_("File")+"<br>"+_("Deleted")+"</span></div></div>";
+      }
+
+      var board = s.board ? ("/"+esc(s.board)+"/ ") : "";
+      return "<div class='ban-attached'>"
+           + "<p class='ban-attached-reason'><strong>"+(f.reason ? f.reason : "-")+"</strong></p>"
+           + "<div class='post reply' id='ban_attached_"+(f.id|0)+"'>"
+           + fileblock
+           + "<p class='intro'>"+board+intro+"</p>"
+           + "<div class='body'>"+(s.body || "")+"</div>"
+           + "<br class='clear'>"
+           + "</div></div>";
     };
     var fmt_board = function(f) {
         if (f.board) return "/"+esc(f.board)+"/";
@@ -149,40 +175,27 @@ var banlist_init = function(token, my_boards, inMod) {
     var filter = function(e) {
       if ($("#only_mine").prop("checked") && ($.inArray(e.board, my_boards) === -1)) return false;
       if ($("#only_not_expired").prop("checked") && e.expires && e.expires != 0 && e.expires < time()) return false;
-      if ($("#search").val()) {
-        var terms = $("#search").val().split(" ");
-
-        var fields = ["mask", "reason", "board", "staff", "message"];
-
-        var ret_false = false;
-	terms.forEach(function(t) {
-          var fs = fields;
-
-	  var re = /^(mask|reason|board|staff|message):/, ma;
-          if (ma = t.match(re)) {
-            fs = [ma[1]];
-	    t = t.replace(re, "");
-	  }
-
-	  var found = false
-	  fs.forEach(function(f) {
-	    if (e[f] && e[f].indexOf(t) !== -1) {
-	      found = true;
-	    }
-	  });
-	  if (!found) ret_false = true;
-        });
-
-        if (ret_false) return false;
-      }
-
       return true;
     };
 
-    $("#only_mine, #only_not_expired, #search").on("click input", function() {
+    $("#only_mine, #only_not_expired").on("click input", function() {
       lt.set_filter(filter);
     });
     lt.set_filter(filter);
+
+    // "Display all attached posts": build the rendered posts on first open, then toggle.
+    var attached_built = false;
+    $("#toggle-attached").on("click", function(e) {
+      e.preventDefault();
+      var $c = $("#attached-posts");
+      if (!attached_built) {
+        var html = "";
+        t.forEach(function(f) { if (f.snap) html += fmt_attached_post(f); });
+        $c.html(html !== "" ? html : "<p class='unimportant'>"+_("No bans have an attached post.")+"</p>");
+        attached_built = true;
+      }
+      $c.toggle();
+    });
 
     $(".banform").on("submit", function() { return false; });
 

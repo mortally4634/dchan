@@ -45,12 +45,40 @@
   font-size: 12px;
   vertical-align: middle;
 }
-.banlist-opts .buttons #search {
-  width: 55%;
-  padding: 2px 4px;
-}
 .banlist-opts .buttons #unban {
   padding: 2px 8px;
+}
+.banlist-opts .checkboxes .attached-toggle {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-weight: bold;
+}
+
+/* "Display all attached posts" section */
+#attached-posts {
+  clear: left;
+  margin: 6px 0 10px;
+}
+.ban-attached {
+  margin-bottom: 14px;
+}
+.ban-attached-reason {
+  margin: 0 0 3px;
+}
+.ban-attached .post.reply {
+  display: block;
+}
+.ban-attached .ban-file-deleted {
+  display: inline-block;
+  float: left;
+  margin: 2px 20px 5px 0;
+  padding: 14px 10px;
+  text-align: center;
+  font-weight: bold;
+  color: #a00;
+  background: #f3c9c9;
+  border: 1px solid #d99;
+  line-height: 1.2;
 }
 
 tr.tblhead {

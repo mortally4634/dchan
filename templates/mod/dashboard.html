@@ -274,18 +274,9 @@
 	</fieldset>
 {% endif %}
 
-{% if mod|hasPermission(config.mod.search) %}
-	<fieldset>
-		<legend>{% trans 'Search' %}</legend>
-
-
-		<ul>
-			<li>
-				{% include 'mod/search_form.html' %}
-			</li>
-		</ul>
-	</fieldset>
-{%  endif %}
+{# The general keyword Search box was removed from the dashboard as clutter. The
+   ?/search backend stays live only for the fingerprint page's targeted
+   "Search posts" links. #}
 
 {% if config.mod.dashboard_links and config.mod.dashboard_links|length %}
 	<fieldset>
