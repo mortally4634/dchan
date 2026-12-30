@@ -445,8 +445,15 @@ function imgboard_approve($config, $board, $post, string $column, string $logmsg
 	$q->bindValue(':id', $post, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 
-	buildThread($row['thread'] ? $row['thread'] : $post);
+	$is_op = empty($row['thread']);
+	buildThread($is_op ? $post : $row['thread']);
 	buildIndex();
+	// Rebuild the catalog (and other themes) too: buildThread/buildIndex only touch the
+	// thread page + board index, so without this the catalog kept showing the file-pending
+	// ("mpa") placeholder for an OP whose media had just been approved - visible in the
+	// thread but stale in the catalog. post-thread always rebuilds the catalog; post honours
+	// its update_on_posts setting (mirrors post.php's publish path).
+	\Vichan\Functions\Theme\rebuild_themes($is_op ? 'post-thread' : 'post', $board);
 	modLog($logmsg, $board);
 	header('Location: ' . $redirect, true, $config['redirect_http']);
 }
@@ -1075,6 +1082,9 @@ function imgboard_reject(string $board, $post, bool $hashban, bool $banlinks, bo
 		'banned' => $hashban || $banlinks,
 	)); // rebuilds the thread/index
 
+	// deletePost only rebuilds the thread + index; rebuild the catalog/themes too so a
+	// rejected OP file drops out of the catalog instead of lingering as a stale thumbnail.
+	\Vichan\Functions\Theme\rebuild_themes('post-delete', $board);
 	modLog($label, $board);
 	header('Location: ' . $redirect, true, $config['redirect_http']);
 }
