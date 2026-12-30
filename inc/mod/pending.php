@@ -3124,6 +3124,20 @@ function mod_apis(Context $ctx) {
 		if ($ts_secret !== '')  // blank leaves the stored secret intact
 			imgboard_setting_set('turnstile_secret', mb_substr($ts_secret, 0, 128));
 
+		// Third-party captcha provider (reCAPTCHA / hCaptcha). Site keys are public; secrets
+		// are write-only (blank leaves the stored one intact).
+		$cap = (string)($_POST['captcha_provider'] ?? 'none');
+		if (!in_array($cap, ['none', 'recaptcha', 'hcaptcha'], true)) $cap = 'none';
+		imgboard_setting_set('captcha_provider', $cap);
+		imgboard_setting_set('recaptcha_sitekey', mb_substr(trim((string)($_POST['recaptcha_sitekey'] ?? '')), 0, 128));
+		$rc_secret = trim((string)($_POST['recaptcha_secret'] ?? ''));
+		if ($rc_secret !== '')
+			imgboard_setting_set('recaptcha_secret', mb_substr($rc_secret, 0, 128));
+		imgboard_setting_set('hcaptcha_sitekey', mb_substr(trim((string)($_POST['hcaptcha_sitekey'] ?? '')), 0, 128));
+		$hc_secret = trim((string)($_POST['hcaptcha_secret'] ?? ''));
+		if ($hc_secret !== '')
+			imgboard_setting_set('hcaptcha_secret', mb_substr($hc_secret, 0, 128));
+
 		// StopForumSpam.
 		imgboard_setting_set('sfs_enabled', !empty($_POST['sfs_enabled']) ? '1' : '0');
 		imgboard_setting_set('sfs_reject',  !empty($_POST['sfs_reject'])  ? '1' : '0');
@@ -3149,6 +3163,11 @@ function mod_apis(Context $ctx) {
 		'ts_enabled'    => $toggle('turnstile_enabled', false),
 		'ts_sitekey'    => imgboard_setting_get('turnstile_sitekey', ''),
 		'ts_has_secret' => imgboard_setting_get('turnstile_secret', '') !== '',
+		'captcha_provider'  => imgboard_setting_get('captcha_provider', 'none') ?: 'none',
+		'recaptcha_sitekey' => imgboard_setting_get('recaptcha_sitekey', ''),
+		'recaptcha_secret'  => imgboard_setting_get('recaptcha_secret', '') !== '',
+		'hcaptcha_sitekey'  => imgboard_setting_get('hcaptcha_sitekey', ''),
+		'hcaptcha_secret'   => imgboard_setting_get('hcaptcha_secret', '') !== '',
 		'sfs_enabled'   => $toggle('sfs_enabled', !empty($config['imgboard_sfs']['enabled'])),
 		'sfs_reject'    => $toggle('sfs_reject',  !empty($config['imgboard_sfs']['reject'])),
 		'vpn_enabled'   => $toggle('vpn_enabled', !empty($config['imgboard_vpn']['enabled'])),

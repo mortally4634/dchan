@@ -987,6 +987,19 @@ if ($step == 0) {
 		'enabled' => getenv('VICHAN_VPN_CHECK') !== '0',
 		'api_key' => getenv('VICHAN_PROXYCHECK_KEY') !== false ? getenv('VICHAN_PROXYCHECK_KEY') : '',
 	);
+	// Third-party captcha (Google reCAPTCHA / hCaptcha). Provider '' = off; the keys are also
+	// settable later from ?/apis. Only the chosen provider's keys are used.
+	$config['captcha'] = array(
+		'provider'  => getenv('VICHAN_CAPTCHA_PROVIDER') ?: '',
+		'recaptcha' => array(
+			'sitekey' => getenv('VICHAN_RECAPTCHA_SITEKEY') !== false ? getenv('VICHAN_RECAPTCHA_SITEKEY') : '',
+			'secret'  => getenv('VICHAN_RECAPTCHA_SECRET')  !== false ? getenv('VICHAN_RECAPTCHA_SECRET')  : '',
+		),
+		'hcaptcha'  => array(
+			'sitekey' => getenv('VICHAN_HCAPTCHA_SITEKEY') !== false ? getenv('VICHAN_HCAPTCHA_SITEKEY') : '',
+			'secret'  => getenv('VICHAN_HCAPTCHA_SECRET')  !== false ? getenv('VICHAN_HCAPTCHA_SECRET')  : '',
+		),
+	);
 
 	// Configuration notice at the top
 	$page['body'] = '<div class="ban"><h2>Configuration Note</h2>' .

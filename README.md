@@ -147,7 +147,9 @@ new fingerprint details to it yourself (`?/edit-privacy`).
 7. Set the optional keys you want (Turnstile site/secret, `VICHAN_PROXYCHECK_KEY`); features
    with no key simply stay off. The installer (`install.php`) also has an **APIs & integrations**
    section for these, and Manager/Root can set them any time from **?/apis** on the mod dashboard
-   (stored in the DB, takes effect live, overrides the env defaults — no code change).
+   (stored in the DB, takes effect live, overrides the env defaults — no code change). Captcha
+   choices there: **Cloudflare Turnstile** (new threads only) or **Google reCAPTCHA / hCaptcha**
+   (every post) — pick one and paste its keys.
 8. Optional extra components (all off by default):
    - **StopForumSpam** IP checks: set `VICHAN_SFS_CHECK=1` (free, no key) or flip it on at
      **?/apis**. Flags listed IPs on the mod IP / fingerprint pages and docks their trust score.
@@ -299,7 +301,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.4.1 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.4.2 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

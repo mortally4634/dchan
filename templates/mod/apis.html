@@ -44,6 +44,45 @@
 		</fieldset>
 
 		<fieldset>
+			<legend>Third-party captcha &mdash; Google reCAPTCHA / hCaptcha</legend>
+			<p class="unimportant">
+				An alternative to Turnstile, using the classic providers. Unlike Turnstile (new threads
+				only), this challenge applies to <em>every</em> post. Pick a provider and paste its keys;
+				choose <em>None</em> to turn it off. A provider with no stored keys stays off (the built-in
+				demo keys are never used). You normally want either this <em>or</em> Turnstile, not both.
+			</p>
+			<p class="hint">Status:
+				{% if captcha_provider == 'recaptcha' %}<span class="status on">reCAPTCHA</span>{% if not recaptcha_sitekey or not recaptcha_secret %} <span class="status off">(keys incomplete &mdash; off)</span>{% endif %}
+				{% elseif captcha_provider == 'hcaptcha' %}<span class="status on">hCaptcha</span>{% if not hcaptcha_sitekey or not hcaptcha_secret %} <span class="status off">(keys incomplete &mdash; off)</span>{% endif %}
+				{% else %}<span class="status off">off</span>{% endif %}</p>
+			<table>
+				<tr><th><label for="cap-provider">Provider</label></th>
+					<td><select id="cap-provider" name="captcha_provider">
+						<option value="none"{% if captcha_provider == 'none' %} selected{% endif %}>None</option>
+						<option value="recaptcha"{% if captcha_provider == 'recaptcha' %} selected{% endif %}>Google reCAPTCHA</option>
+						<option value="hcaptcha"{% if captcha_provider == 'hcaptcha' %} selected{% endif %}>hCaptcha</option>
+					</select></td></tr>
+			</table>
+
+			<p class="unimportant" style="margin:8px 0 2px"><strong>Google reCAPTCHA</strong> &mdash; keys from <a href="https://www.google.com/recaptcha/admin" target="_blank" rel="noopener">google.com/recaptcha/admin</a> (reCAPTCHA v2 "I'm not a robot").</p>
+			<table>
+				<tr><th><label for="rc-sitekey">Site key</label></th>
+					<td><input type="text" id="rc-sitekey" name="recaptcha_sitekey" size="40" maxlength="128" autocomplete="off" value="{{ recaptcha_sitekey|e }}"></td></tr>
+				<tr><th><label for="rc-secret">Secret key</label></th>
+					<td><input type="password" id="rc-secret" name="recaptcha_secret" size="40" maxlength="128" autocomplete="off" placeholder="{% if recaptcha_secret %}(stored &mdash; leave blank to keep){% else %}paste secret key{% endif %}"></td></tr>
+			</table>
+
+			<p class="unimportant" style="margin:8px 0 2px"><strong>hCaptcha</strong> &mdash; keys from <a href="https://dashboard.hcaptcha.com/" target="_blank" rel="noopener">dashboard.hcaptcha.com</a>.</p>
+			<table>
+				<tr><th><label for="hc-sitekey">Site key</label></th>
+					<td><input type="text" id="hc-sitekey" name="hcaptcha_sitekey" size="40" maxlength="128" autocomplete="off" value="{{ hcaptcha_sitekey|e }}"></td></tr>
+				<tr><th><label for="hc-secret">Secret key</label></th>
+					<td><input type="password" id="hc-secret" name="hcaptcha_secret" size="40" maxlength="128" autocomplete="off" placeholder="{% if hcaptcha_secret %}(stored &mdash; leave blank to keep){% else %}paste secret key{% endif %}"></td></tr>
+			</table>
+			<p class="unimportant">Secrets are stored write-only and never shown again. Leave a secret blank to keep the current one.</p>
+		</fieldset>
+
+		<fieldset>
 			<legend>StopForumSpam &mdash; known-spammer check</legend>
 			<p class="unimportant">
 				Checks poster IPs against the free <a href="https://www.stopforumspam.com/" target="_blank" rel="noopener">StopForumSpam</a>

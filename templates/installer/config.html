@@ -129,6 +129,25 @@
 
 		<label for="vpn_key">proxycheck.io &mdash; API key (optional, raises the free quota):</label>
 		<input type="text" id="vpn_key" name="imgboard_vpn[api_key]" value="{{ config.imgboard_vpn.api_key }}" size="40" autocomplete="off">
+
+		<label for="captcha_provider">Third-party captcha provider (applies to every post; alternative to Turnstile):</label>
+		<select id="captcha_provider" name="captcha[provider]">
+			<option value=""{% if not config.captcha.provider %} selected{% endif %}>None</option>
+			<option value="recaptcha"{% if config.captcha.provider == 'recaptcha' %} selected{% endif %}>Google reCAPTCHA</option>
+			<option value="hcaptcha"{% if config.captcha.provider == 'hcaptcha' %} selected{% endif %}>hCaptcha</option>
+		</select>
+
+		<label for="recaptcha_sitekey">reCAPTCHA &mdash; site key:</label>
+		<input type="text" id="recaptcha_sitekey" name="captcha[recaptcha][sitekey]" value="{{ config.captcha.recaptcha.sitekey }}" size="40" autocomplete="off">
+
+		<label for="recaptcha_secret">reCAPTCHA &mdash; secret key:</label>
+		<input type="text" id="recaptcha_secret" name="captcha[recaptcha][secret]" value="{{ config.captcha.recaptcha.secret }}" size="40" autocomplete="off">
+
+		<label for="hcaptcha_sitekey">hCaptcha &mdash; site key:</label>
+		<input type="text" id="hcaptcha_sitekey" name="captcha[hcaptcha][sitekey]" value="{{ config.captcha.hcaptcha.sitekey }}" size="40" autocomplete="off">
+
+		<label for="hcaptcha_secret">hCaptcha &mdash; secret key:</label>
+		<input type="text" id="hcaptcha_secret" name="captcha[hcaptcha][secret]" value="{{ config.captcha.hcaptcha.secret }}" size="40" autocomplete="off">
 	</fieldset>
 
 	<fieldset>

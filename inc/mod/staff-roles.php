@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798603998;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798604863;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -81,7 +81,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Maintenance).' ],
 		35 => [ 'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you, and staff below you only ever see their own inbox.',
 			'Open and export visitor fingerprint data.',
-			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: Cloudflare Turnstile (captcha) keys, StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) and proxycheck.io (flag VPN / proxy IPs, with an optional key). Toggles and keys take effect at once, no code change needed.',
+			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) and proxycheck.io (flag VPN / proxy IPs, with an optional key). Toggles and keys take effect at once, no code change needed.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],
 		40 => [ 'You own the site: JSID, the config editor, themes and raw HTML are yours alone.',
 			'Only you assign the Manager and Root roles.',

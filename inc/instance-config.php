@@ -274,7 +274,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.4.1';
+	$config['imgboard_dchan_version']     = '2.4.2';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -370,6 +370,33 @@
 			elseif ($vpn_state === '0') $config['imgboard_vpn']['enabled'] = false;
 			$vpn_key = imgboard_setting_get('vpn_key', '');
 			if ($vpn_key !== '')        $config['imgboard_vpn']['api_key'] = $vpn_key;
+
+			// Third-party captcha provider (Google reCAPTCHA / hCaptcha), also set from ?/apis.
+			// Only switched on when real keys are stored, so the placeholder test keys in
+			// config.php can never silently accept every post. 'none' forces it off; an unset
+			// setting leaves the config.php default ($config['captcha']['provider'] = false).
+			$cap_provider = imgboard_setting_get('captcha_provider', '');
+			if ($cap_provider === 'none') {
+				$config['captcha']['provider'] = false;
+			} elseif ($cap_provider === 'recaptcha') {
+				$rk = imgboard_setting_get('recaptcha_sitekey', '');
+				$rs = imgboard_setting_get('recaptcha_secret', '');
+				if ($rk !== '' && $rs !== '') {
+					$config['captcha']['provider'] = 'recaptcha';
+					$config['captcha']['recaptcha']['sitekey'] = $rk;
+					$config['captcha']['recaptcha']['secret']  = $rs;
+					$config['imgboard_captcha'] = false; // one challenge only, like Turnstile does
+				}
+			} elseif ($cap_provider === 'hcaptcha') {
+				$hk = imgboard_setting_get('hcaptcha_sitekey', '');
+				$hs = imgboard_setting_get('hcaptcha_secret', '');
+				if ($hk !== '' && $hs !== '') {
+					$config['captcha']['provider'] = 'hcaptcha';
+					$config['captcha']['hcaptcha']['sitekey'] = $hk;
+					$config['captcha']['hcaptcha']['secret']  = $hs;
+					$config['imgboard_captcha'] = false; // one challenge only, like Turnstile does
+				}
+			}
 		} catch (\Throwable $e) { /* settings table not ready yet */ }
 	}
 
