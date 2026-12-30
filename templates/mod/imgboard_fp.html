@@ -159,6 +159,45 @@
 	</details>
 	{% endif %}
 
+	{% if uniqueness is defined and uniqueness %}
+	<h3 id="identity">Device identity</h3>
+	<table class="modlog">
+		<tr>
+			<td class="k">Uniqueness</td>
+			<td>
+				<b>{{ uniqueness.verdict|upper }}</b>
+				<span class="unimportant">(identifiability {{ uniqueness.score }}/100 across {{ uniqueness.population }} indexed device{{ uniqueness.population == 1 ? '' : 's' }})</span>
+				{% if uniqueness.unique_strong %}<span class="capcode" title="strong signals seen on no other device">{{ uniqueness.unique_strong }} one-of-a-kind signal{{ uniqueness.unique_strong == 1 ? '' : 's' }}</span>{% endif %}
+			</td>
+		</tr>
+		{% if cluster %}
+		<tr>
+			<td class="k">Suspected alts</td>
+			<td>
+				{% if cluster.strong %}<b>{{ cluster.strong }}</b> likely{% else %}none confirmed{% endif %}
+				{% if cluster.possible %}<span class="unimportant">+ {{ cluster.possible }} possible</span>{% endif %}
+				{% if cluster.strong or cluster.possible %}<span class="unimportant">(<a href="#near">see below</a>)</span>{% endif %}
+			</td>
+		</tr>
+		{% endif %}
+	</table>
+	{% if rarity %}
+	<details>
+		<summary>Per-signal rarity (k-anonymity)</summary>
+		<table class="modlog">
+			<tr><th>Signal</th><th>Shared with</th><th>Weight</th></tr>
+			{% for r in rarity %}
+			<tr>
+				<td class="k">{{ r.group|e }}</td>
+				<td class="k">{% if r.unique %}<span class="capcode">unique (1 device)</span>{% else %}{{ r.count }} devices{% endif %}</td>
+				<td class="k">{{ r.weight }}</td>
+			</tr>
+			{% endfor %}
+		</table>
+	</details>
+	{% endif %}
+	{% endif %}
+
 	{% if near_matches is defined and near_matches %}
 	<h3 id="near">Near-match devices <span class="unimportant">(same hardware profile &mdash; likely the same user)</span></h3>
 	<p class="unimportant" style="margin-top:0">

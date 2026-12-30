@@ -169,6 +169,14 @@ try {
 		$q->bindValue(':ua2', $ua);
 		$q->bindValue(':now2', $now, PDO::PARAM_INT);
 		$q->execute();
+
+		// Project this device's precise identity vector into the queryable signal index
+		// (rarity / near-match / clustering / precise-ban checks read it instead of
+		// decrypting components). Best-effort; never blocks a report. Not for staff.
+		if (!$is_staff && function_exists('imgboard_fp_sig_index')
+				&& isset($data['components']['precise']['v']) && is_array($data['components']['precise']['v'])) {
+			imgboard_fp_sig_index($stable_hash, $data['components']['precise']['v'], $now);
+		}
 	}
 
 	// Staff identifiers are recorded so they can be left out of the user fingerprint
