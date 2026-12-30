@@ -127,8 +127,8 @@ $config['mod']['custom_pages']['/nameroll']     = 'secure_POST nameroll';  // sa
 // Site killswitch: JSID (permanent, Owner only) and Maintenance (temporary, any
 // admin). GET renders the control screen; POST (CSRF-checked) toggles it.
 $config['mod']['killswitch_temp'] = 30;  // Maintenance: any Admin
-$config['mod']['custom_pages']['/jsid']      = 'secure_POST jsid';
-$config['mod']['custom_pages']['/temp-jsid'] = 'secure_POST temp_jsid';
+$config['mod']['custom_pages']['/jsid']        = 'secure_POST jsid';
+$config['mod']['custom_pages']['/maintenance'] = 'secure_POST temp_jsid';
 
 // Proof-of-work check + Tor/I2P block: Turnstile-style settings pages (Admin+), shown as
 // their own dashboard links next to Cloudflare Turnstile. Both default off.
@@ -2160,10 +2160,10 @@ function mod_temp_jsid(Context $ctx) {
 		$new = imgboard_killswitch_mode() === 'temp' ? 'none' : 'temp';
 		imgboard_killswitch_set($new, $mod['username']);
 		modLog($new === 'temp' ? 'Activated Maintenance (site down)' : 'Deactivated Maintenance (site restored)');
-		header('Location: ?/' . imgboard_mod_ext('temp-jsid'), true, $config['redirect_http']);
+		header('Location: ?/' . imgboard_mod_ext('maintenance'), true, $config['redirect_http']);
 		return;
 	}
-	imgboard_killswitch_page('temp', make_secure_link_token('temp-jsid'));
+	imgboard_killswitch_page('temp', make_secure_link_token('maintenance'));
 }
 
 /* ----------------------------------------------------------------------- *
