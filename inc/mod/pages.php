@@ -1040,6 +1040,7 @@ function mod_ip(Context $ctx, $cip) {
 					'key' => $k,
 					'tag' => function_exists('imgboard_fp_tag') ? imgboard_fp_tag($k) : substr($k, 0, 12),
 					'alt' => function_exists('imgboard_fp_alt') ? !empty(imgboard_fp_alt($k)['alt']) : false,
+					'alts' => function_exists('imgboard_fp_signal_alt_count') ? imgboard_fp_signal_alt_count($k) : 0,
 				];
 			}
 		} catch (\Throwable $e) { /* fp tables may not exist yet */ }

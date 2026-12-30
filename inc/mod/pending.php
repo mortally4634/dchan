@@ -5188,6 +5188,35 @@ function imgboard_fp_uniqueness($vector, array $rarity, int $population): array 
 	];
 }
 
+// Quick "possibly linked" counts for list / IP views: how many OTHER devices share at
+// least one STRONG signal with each given device. An index self-join, one query for the
+// whole batch -- a cheap indicator; the ?/fp near-match panel does the full weighted
+// scoring. Returns [stable_hash => count].
+function imgboard_fp_signal_alt_counts(array $stables): array {
+	global $pdo;
+	$stables = array_values(array_filter(array_map(fn($s) => preg_replace('/[^a-f0-9]/', '', (string)$s), $stables)));
+	if (!$stables) { return []; }
+	imgboard_fp_sig_table();
+	$out = array_fill_keys($stables, 0);
+	try {
+		$in = implode(',', array_map([$pdo, 'quote'], $stables));
+		$groups = "'" . implode("','", IMGBOARD_FP_STRONG_GROUPS) . "'";
+		$q = query("SELECT a.`stable_hash` AS s, COUNT(DISTINCT b.`stable_hash`) AS n
+			FROM ``imgboard_fp_sig`` a
+			JOIN ``imgboard_fp_sig`` b
+				ON a.`grp` = b.`grp` AND a.`subhash` = b.`subhash` AND b.`stable_hash` <> a.`stable_hash`
+			WHERE a.`stable_hash` IN ($in) AND a.`grp` IN ($groups)
+			GROUP BY a.`stable_hash`");
+		foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $r) { $out[$r['s']] = (int)$r['n']; }
+	} catch (\Throwable $e) { /* best-effort indicator */ }
+	return $out;
+}
+
+function imgboard_fp_signal_alt_count(string $stable): int {
+	$k = preg_replace('/[^a-f0-9]/', '', $stable);
+	return imgboard_fp_signal_alt_counts([$k])[$k] ?? 0;
+}
+
 // Score another device's precise vector against the viewed device's. Returns the
 // match row, or null if there is too little overlap / the score is below $min.
 function imgboard_fp_score_vector(array $self, array $other, int $min = 55): ?array {
@@ -5797,7 +5826,7 @@ function imgboard_fp_network(?string $ip): string {
 	return $cache[$ip] = $net;
 }
 
-function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name, bool $live_sfs = true): ?string {
+function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name, bool $live_sfs = true, bool $with_matches = true): ?string {
 	$hash = preg_replace('/[^a-f0-9]/', '', $hash);
 	if ($hash === '') return null;
 
@@ -5899,6 +5928,26 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	$L[] = 'IPs (' . count($ips) . '):';
 	if ($ips) { foreach (array_keys($ips) as $ipv) { $L[] = sprintf('  %-39s  %s', $ipv, imgboard_fp_network($ipv)); } }
 	else { $L[] = '  -'; }
+
+	// Suspected alts / near-match devices (same hardware profile across cookies/IPs).
+	$alt_count = imgboard_fp_signal_alt_count($latest['stable_hash'] ?? $hash);
+	$L[] = '';
+	$L[] = '--- Suspected alts ' . str_repeat('-', 45);
+	$L[] = sprintf('%-17s: %s', 'Signal-linked', $alt_count . ' other device(s) share a strong signal');
+	if ($with_matches && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
+		$matches = imgboard_fp_precise_match($hash, $components, array_keys($ips), array_keys($cookie_ids), 15);
+		if ($matches) {
+			$L[] = sprintf('%-3s %-6s %-16s %-8s %s', '#', 'Match', 'Fingerprint', 'SharesID', 'Differs on');
+			$i = 1;
+			foreach ($matches as $m) {
+				$L[] = sprintf('%-3d %-6s %-16s %-8s %s', $i++, $m['score'] . '%', $m['tag'],
+					(!empty($m['hard']) ? 'yes' : '-'), ($m['diff'] ? implode(',', $m['diff']) : 'nothing'));
+			}
+		} else {
+			$L[] = '  (no close vector matches)';
+		}
+	}
+
 	if ($can_raw) {
 		if ($history = imgboard_fp_history($hash, 1)) {
 			$L[] = ''; $L[] = '--- Request headers (latest) ' . str_repeat('-', 35);
@@ -6032,6 +6081,13 @@ function mod_imgboard_fp_list(Context $ctx) {
 	$q->execute() or error(db_error($q));
 	$visitors = $q->fetchAll(PDO::FETCH_ASSOC);
 
+	// Signal-linked alt count per device (devices sharing a strong signal) -- one batched
+	// index query for the whole page. A quick "possibly linked" indicator; the ?/fp panel
+	// does the full weighted near-match.
+	$alt_counts = imgboard_fp_signal_alt_counts(array_column($visitors, 'stable_hash'));
+	foreach ($visitors as &$v) { $v['alts'] = $alt_counts[$v['stable_hash']] ?? 0; }
+	unset($v);
+
 	echo mod_page('User fingerprint data', 'mod/imgboard_fp_list.html', [
 		'visitors' => $visitors,
 		'total'    => $total,
@@ -6079,7 +6135,7 @@ function imgboard_fp_zip_emit(bool $staff_only): void {
 	}
 	$count = 0;
 	foreach ($hashes as $h) {
-		$txt = imgboard_fp_report_text((string)$h, $can_raw, $role_name, false);
+		$txt = imgboard_fp_report_text((string)$h, $can_raw, $role_name, false, false);
 		if ($txt !== null) {
 			$zip->addFromString('fingerprint-' . preg_replace('/[^a-f0-9]/', '', (string)$h) . '.txt', $txt);
 			$count++;

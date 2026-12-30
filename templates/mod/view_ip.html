@@ -8,7 +8,7 @@
 {% if fp_keys|length %}
 	<p class="unimportant" style="margin:4px 0;">
 		{% trans 'FPs associated with this IP' %}:
-		{% for k in fp_keys %}<a href="?/fp/{{ k.key|e }}">{{ k.tag|e }}</a>{% if k.alt %}<a href="?/fp/{{ k.key|e }}" class="poster-alt" style="margin-left:3px;color:#fff;background:#b00;padding:0 3px;border-radius:3px;font-weight:bold;" title="Likely alt / ban evasion: this fingerprint spans several cookies/IPs">&#9888; ALT</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+		{% for k in fp_keys %}<a href="?/fp/{{ k.key|e }}">{{ k.tag|e }}</a>{% if k.alt %}<a href="?/fp/{{ k.key|e }}" class="poster-alt" style="margin-left:3px;color:#fff;background:#b00;padding:0 3px;border-radius:3px;font-weight:bold;" title="Likely alt / ban evasion: this fingerprint spans several cookies/IPs">&#9888; ALT</a>{% endif %}{% if k.alts %}<a href="?/fp/{{ k.key|e }}#near" style="margin-left:3px;color:#fff;background:#905;padding:0 3px;border-radius:3px;" title="{{ k.alts }} other device(s) share a strong hardware signal with this one">&times;{{ k.alts }}</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
 	</p>
 {% endif %}
 
