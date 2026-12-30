@@ -350,6 +350,10 @@ function mod_search(Context $ctx, $type, $search_query_escaped, $page_no = 1) {
 	// Matching on a hidden column would reveal it one character at a time.
 	if ($type == 'posts' && !hasPermission($config['mod']['show_ip']))
 		$sql_field = array_diff($sql_field, ['ip']);
+	if ($type == 'posts' && !imgboard_fp_can_raw()) {
+		$sql_field = array_diff($sql_field, ['hwid', 'cookie_id', 'fp_hash']);
+		$cloaked = imgboard_fp_uncloak(trim($search_query));
+	}
 	if ($type == 'IP_notes')
 		$sql_field = 'body';
 	if ($type == 'bans')
@@ -376,6 +380,10 @@ function mod_search(Context $ctx, $type, $search_query_escaped, $page_no = 1) {
 			$sql_like .= '`' . $sql_field . '` LIKE ' . $phrase . ' ESCAPE \'!\'';
 		}
 	}
+
+	// A whole cloak finds the posts of the fingerprint or cookie it stands for.
+	if (isset($cloaked) && $cloaked !== trim($search_query))
+		$sql_like = '(`fp_hash` = ' . $pdo->quote($cloaked) . ' OR `cookie_id` = ' . $pdo->quote($cloaked) . ')';
 
 	// Compile SQL query
 
@@ -1063,12 +1071,13 @@ function mod_ip(Context $ctx, $cip) {
 	// page too (the reverse of the IPs already listed on each ?/fp page). Needs the same
 	// rank that lets a mod open a ?/fp page at all; each entry links straight to it.
 	$args['fp_keys'] = [];
-	if (hasPermission($config['mod']['fp_hashed']) && function_exists('imgboard_fp_keys_at')) {
+	if (hasPermission($config['mod']['fp_hashed']) && function_exists('imgboard_fp_seen_at')) {
 		try {
-			foreach (imgboard_fp_keys_at($ip) as $k) {
+			foreach (imgboard_fp_seen_at($ip) as $k => $by_staff) {
+				$k = (string)$k; // an all-digit key comes back as a number
 				$args['fp_keys'][] = [
 					'key' => $k,
-					'tag' => function_exists('imgboard_fp_tag') ? imgboard_fp_tag($k) : substr($k, 0, 12),
+					'staff' => $by_staff && hasPermission($config['mod']['fp_staff']),
 					'alt' => function_exists('imgboard_fp_alt') ? !empty(imgboard_fp_alt($k)['alt']) : false,
 					'alts' => function_exists('imgboard_fp_signal_alt_count') ? imgboard_fp_signal_alt_count($k) : 0,
 				];
@@ -1144,17 +1153,17 @@ function mod_ip(Context $ctx, $cip) {
 			$n['scope_label'] = $ip; $n['scope_url'] = '?/IP/' . $cip;
 			$notes[] = $n;
 		}
-		if (function_exists('imgboard_fp_keys_at') && function_exists('imgboard_fp_cookies')) {
+		if (function_exists('imgboard_fp_seen_at') && function_exists('imgboard_fp_cookies')) {
 			try {
 				$keys = [];
-				foreach (imgboard_fp_keys_at($ip) as $k) { foreach (imgboard_fp_cookies($k) as $c) { $keys[$c] = true; } }
+				foreach (array_keys(imgboard_fp_seen_at($ip)) as $k) { foreach (imgboard_fp_cookies((string)$k) as $c) { $keys[$c] = true; } }
 				if ($keys) {
 					imgboard_fp_notes_table();
 					$in = implode(',', array_map([$pdo, 'quote'], array_keys($keys)));
 					$q = query("SELECT ``imgboard_fp_notes``.*, `username` FROM ``imgboard_fp_notes`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `fp_key` IN ($in) ORDER BY `time` DESC");
 					foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $n) {
 						$n['scope'] = 'fp'; $n['native'] = false;
-						$n['scope_label'] = 'FP ' . imgboard_fp_tag($n['fp_key']); $n['scope_url'] = '?/fp/' . $n['fp_key'];
+						$n['scope_label'] = 'FP ' . imgboard_fp_show($n['fp_key']); $n['scope_url'] = '?/fp/' . imgboard_fp_ref($n['fp_key']);
 						$notes[] = $n;
 					}
 				}
@@ -1254,7 +1263,7 @@ function mod_ban(Context $ctx) {
 		return;
 	}
 
-	$chosen = array_values(array_intersect($keys, array_filter((array)($_POST['fp'] ?? []), 'is_string')));
+	$chosen = array_values(array_intersect($keys, array_map('imgboard_fp_uncloak', array_filter((array)($_POST['fp'] ?? []), 'is_string'))));
 	$identity = fn(string $key) => [ 'fp_hash' => $key, 'ip' => $ip ];
 	$ban_id = Bans::new_ban($_POST['ip'], $_POST['reason'], $_POST['length'], $scope, false, false,
 		$chosen ? $identity($chosen[0]) : false);
@@ -1884,6 +1893,7 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 		}
 
 		header('Location: ?/' . sprintf($config['board_path'], $board) . $config['file_index'], true, $config['redirect_http']);
+		return;
 	}
 
 	$files_json = @json_decode($_post['files'] ?? '', true);
@@ -1897,7 +1907,7 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 			'imgboard_uid' => $_post['cookie_id'] ?? null,
 			'imgboard_fp'  => $_post['fp_hash'] ?? null,
 		]);
-		$fp_txt_hash = $_dev;
+		$fp_txt_hash = imgboard_fp_ref($_dev);
 	}
 
 	$args = array(
@@ -1950,8 +1960,11 @@ function mod_edit_post(Context $ctx, $board, $edit_raw_html, $postID) {
 
 		// Add back modifiers in the original post
 		$modifiers = extract_modifiers($post['body_nomarkup']);
+		// 'raw html' prints the body as it is. Only a raw edit, which needs its own permission, may set it.
+		unset($modifiers['raw html']);
+		$modifiers['edited'] = (string)time();
 		foreach ($modifiers as $key => $value) {
-			$_POST['body'] .= "<tinyboard $key>$value</tinyboard>";
+			$_POST['body'] .= "<tinyboard $key>" . utf8tohtml($value) . '</tinyboard>';
 		}
 
 		// Name is the display name column (stored raw, escaped at display); cap to its width.
@@ -2061,6 +2074,29 @@ function mod_deletefile(Context $ctx, $board, $post, $file) {
 	header('Location: ?/' . sprintf($config['board_path'], $board) . $config['file_index'], true, $config['redirect_http']);
 }
 
+// Swap the thumbnails of a post's files (or of one) for the spoiler image. Returns how many changed.
+function imgboard_spoiler_files(string $uri, array $post, ?int $only = null): int {
+	global $config;
+	$files = json_decode((string)$post['files']) ?: [];
+	$size = @getimagesize($config['spoiler_image']) ?: [ 128, 128 ];
+	$changed = 0;
+	foreach ($files as $i => $file) {
+		if (($only !== null && $i !== $only) || $file->file === 'deleted' || ($file->thumb ?? '') === 'spoiler') continue;
+		if (!empty($file->thumb)) file_unlink($uri . '/' . $config['dir']['thumb'] . $file->thumb);
+		$file->thumb = 'spoiler';
+		$file->thumbwidth = $size[0];
+		$file->thumbheight = $size[1];
+		$changed++;
+	}
+	if ($changed) {
+		$query = prepare(sprintf('UPDATE ``posts_%s`` SET `files` = :files WHERE `id` = :id', $uri));
+		$query->bindValue(':files', json_encode($files));
+		$query->bindValue(':id', $post['id'], PDO::PARAM_INT);
+		$query->execute() or error(db_error($query));
+	}
+	return $changed;
+}
+
 function mod_spoiler_image(Context $ctx, $board, $post, $file) {
 	$config = $ctx->get('config');
 
@@ -2070,25 +2106,12 @@ function mod_spoiler_image(Context $ctx, $board, $post, $file) {
 	if (!hasPermission($config['mod']['spoilerimage'], $board))
 		error($config['error']['noaccess']);
 
-	// Delete file thumbnail
-	$query = prepare(sprintf("SELECT `files`, `thread` FROM ``posts_%s`` WHERE id = :id", $board));
+	$query = prepare(sprintf("SELECT `id`, `files`, `thread` FROM ``posts_%s`` WHERE id = :id", $board));
 	$query->bindValue(':id', $post, PDO::PARAM_INT);
 	$query->execute() or error(db_error($query));
-	$result = $query->fetch(PDO::FETCH_ASSOC);
-	$files = json_decode($result['files']);
-
-
-	$size_spoiler_image = @getimagesize($config['spoiler_image']);
-	file_unlink($board . '/' . $config['dir']['thumb'] . $files[$file]->thumb);
-	$files[$file]->thumb = 'spoiler';
-	$files[$file]->thumbwidth = $size_spoiler_image[0];
-	$files[$file]->thumbheight = $size_spoiler_image[1];
-
-	// Make thumbnail spoiler
-	$query = prepare(sprintf("UPDATE ``posts_%s`` SET `files` = :files WHERE `id` = :id", $board));
-	$query->bindValue(':files', json_encode($files));
-	$query->bindValue(':id', $post, PDO::PARAM_INT);
-	$query->execute() or error(db_error($query));
+	$result = $query->fetch(PDO::FETCH_ASSOC) ?: error($config['error']['invalidpost']);
+	if (!imgboard_spoiler_files($board, $result, (int)$file))
+		error('There is no such file, or it is already hidden.');
 
 	// Record the action
 	modLog("Spoilered file from post #{$post}");
@@ -2143,36 +2166,7 @@ function mod_deletebyip(Context $ctx, $boardName, $post, $global = false) {
 	if ($query->rowCount() < 1)
 		error($config['error']['invalidpost']);
 
-	@set_time_limit($config['mod']['rebuild_timelimit']);
-
-	$threads_to_rebuild = [];
-	$threads_deleted = [];
-	while ($post = $query->fetch(PDO::FETCH_ASSOC)) {
-		openBoard($post['board']);
-
-		deletePost($post['id'], false, false, true, array(
-			'mod' => isset($mod['username']) ? $mod['username'] : null,
-			'reason' => 'Deleted by IP',
-		));
-
-		Vichan\Functions\Theme\rebuild_themes('post-delete', $board['uri']);
-
-		buildIndex();
-
-		if ($post['thread'])
-			$threads_to_rebuild[$post['board']][$post['thread']] = true;
-		else
-			$threads_deleted[$post['board']][$post['id']] = true;
-	}
-
-	foreach ($threads_to_rebuild as $_board => $_threads) {
-		openBoard($_board);
-		foreach ($_threads as $_thread => $_dummy) {
-			if ($_dummy && !isset($threads_deleted[$_board][$_thread]))
-				buildThread($_thread);
-		}
-		buildIndex();
-	}
+	imgboard_remove_posts($query->fetchAll(PDO::FETCH_ASSOC), 'Deleted by IP');
 
 	if ($global) {
 		$board = false;
@@ -2453,6 +2447,7 @@ function mod_users(Context $ctx, $created_id = null) {
 		$user['promote_token'] = make_secure_link_token("users/{$user['id']}/promote");
 		$user['demote_token'] = make_secure_link_token("users/{$user['id']}/demote");
 		$user['twostep'] = imgboard_twostep_on((int)$user['id']);
+		$user['seen'] = (int)imgboard_setting_get('seen_' . $user['id'], '0');
 	}
 
 	mod_page(sprintf('%s (%d)', _('Manage users'), count($users)), $config['file_mod_users'], [
@@ -2898,6 +2893,137 @@ function mod_reports(Context $ctx) {
 	);
 }
 
+// Drop everything one address reported, on the boards this staff member looks after.
+function imgboard_drop_reports_by(string $ip): void {
+	global $mod, $pdo;
+	$boards = in_array('*', $mod['boards']) ? '' : ' AND `board` IN (' . implode(',', array_map([$pdo, 'quote'], $mod['boards'])) . ')';
+	$query = prepare('DELETE FROM ``reports`` WHERE `ip` = :ip' . $boards);
+	$query->bindValue(':ip', $ip);
+	$query->execute() or error(db_error($query));
+}
+
+// Ban whoever sent a report, and drop everything else they reported.
+function mod_report_ban(Context $ctx, $id) {
+	global $mod;
+	$config = $ctx->get('config');
+
+	$query = prepare('SELECT `post`, `board`, `ip` FROM ``reports`` WHERE `id` = :id');
+	$query->bindValue(':id', $id, PDO::PARAM_INT);
+	$query->execute() or error(db_error($query));
+	$report = $query->fetch(PDO::FETCH_ASSOC) ?: error($config['error']['404']);
+	if (!hasPermission($config['mod']['ban'], $report['board']) || !hasPermission($config['mod']['reports'], $report['board']))
+		error($config['error']['noaccess']);
+	$can_special = hasPermission($config['mod']['ban_special'], $report['board']);
+
+	if (!isset($_POST['reason'], $_POST['length'], $_POST['board'])) {
+		mod_page('Ban reporter', $config['file_mod_ban_form'], [
+			'fp_action'   => '?/reports/' . (int)$id . '/ban',
+			'reason'      => 'False reports',
+			'boards'      => listBoards(),
+			'reasons'     => $config['premade_ban_reasons'],
+			'token'       => make_secure_link_token('reports/' . (int)$id . '/ban'),
+			'can_special' => $can_special,
+		], $mod);
+		return;
+	}
+
+	$scope = $_POST['board'] == '*' ? false : $_POST['board'];
+	imgboard_require_ban_scope($scope);
+	$ban_id = Bans::new_ban($report['ip'], $_POST['reason'], $_POST['length'], $scope);
+	imgboard_ban_note_set($ban_id, ($_POST['note'] ?? '') !== '' ? $_POST['note'] : "Reported /{$report['board']}/{$report['post']}");
+	if ($can_special && isset($_POST['ban_type'])) imgboard_ban_set_type((int)$ban_id, (string)$_POST['ban_type']);
+	imgboard_drop_reports_by($report['ip']);
+	header('Location: ?/' . imgboard_mod_ext('reports'), true, $config['redirect_http']);
+}
+
+// The bar for ticked posts on a board or in a thread (js/mod/ticked.js).
+function mod_ticked_posts(Context $ctx, $uri) {
+	global $board, $mod;
+	$config = $ctx->get('config');
+
+	if (!openBoard($uri)) error($config['error']['noboard']);
+	$index = '?/' . sprintf($config['board_path'], $uri) . $config['file_index'];
+	if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+		header('Location: ' . $index, true, $config['redirect_http']);
+		return;
+	}
+
+	$do = (string)($_POST['do'] ?? '');
+	$needs = [
+		'delete' => ['delete'], 'files' => ['deletefile'], 'spoiler' => ['spoilerimage'], 'theirs' => ['deletebyip'],
+		'ban' => ['ban'], 'bandelete' => ['ban', 'bandelete'],
+	][$do] ?? error($config['error']['bot']);
+	foreach ($needs as $permission)
+		if (!hasPermission($config['mod'][$permission], $uri)) error($config['error']['noaccess']);
+
+	$ids = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($_POST['posts'] ?? ''))), fn($id) => $id > 0)));
+	if (!$ids) error('Tick at least one post first.');
+	if (count($ids) > 100) error('That is more than 100 posts. Do them in smaller groups.');
+	$query = query(sprintf('SELECT * FROM ``posts_%s`` WHERE `id` IN (%s) ORDER BY `id`', $uri, implode(',', $ids))) or error(db_error());
+	$posts = $query->fetchAll(PDO::FETCH_ASSOC) ?: error($config['error']['invalidpost']);
+	$list = '#' . implode(', #', array_column($posts, 'id'));
+	$row = fn(array $post) => [ 'board' => $uri, 'id' => $post['id'], 'thread' => $post['thread'] ];
+
+	if ($do === 'ban' || $do === 'bandelete') {
+		$reason = trim((string)($_POST['reason'] ?? ''));
+		if ($reason === '') error('Write a reason for the ban.');
+		$scope = hasPermission($config['mod']['ban'], '*') ? false : $uri;
+		$banned = [];
+		foreach ($posts as $post) {
+			if (isset($banned[$post['ip']])) continue;
+			$banned[$post['ip']] = true;
+			$snap = false;
+			if ($config['ban_show_post']) {
+				$snap = [ 'board' => $uri, 'had_file' => (int)$post['num_files'] > 0 ] + $post;
+				unset($snap['files']);
+			}
+			Bans::new_ban($post['ip'], $reason, trim((string)($_POST['length'] ?? '')), $scope, false, $snap, $post);
+		}
+	}
+
+	if ($do === 'delete' || $do === 'bandelete') {
+		imgboard_remove_posts(array_map($row, $posts), $reason ?? null, $do === 'bandelete');
+		modLog("Deleted posts $list", $uri);
+	} elseif ($do === 'theirs') {
+		$rows = [];
+		foreach ($posts as $post) {
+			$query = prepare(sprintf('SELECT `id`, `thread` FROM ``posts_%s`` WHERE `thread` = :thread AND `ip` = :ip', $uri));
+			$query->bindValue(':thread', $post['thread'] ?: $post['id'], PDO::PARAM_INT);
+			$query->bindValue(':ip', $post['ip']);
+			$query->execute() or error(db_error($query));
+			foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $reply) $rows[$reply['id']] = $row($reply);
+		}
+		if (!$rows) error('They have no replies in that thread.');
+		imgboard_remove_posts($rows, 'All their replies in the thread');
+		modLog('Deleted ' . count($rows) . " replies by the posters of $list in the same thread", $uri);
+	} elseif ($do === 'files' || $do === 'spoiler') {
+		$threads = [];
+		foreach ($posts as $post) {
+			$changed = 0;
+			if ($do === 'spoiler') $changed = imgboard_spoiler_files($uri, $post);
+			else foreach (json_decode((string)$post['files']) ?: [] as $i => $file) {
+				if ($file->file === 'deleted') continue;
+				deleteFile($post['id'], false, $i);
+				$changed++;
+			}
+			if ($changed) $threads[$post['thread'] ?: $post['id']] = true;
+		}
+		if (!$threads) error('None of those posts has a file to change.');
+		foreach (array_keys($threads) as $thread) buildThread($thread);
+		buildIndex();
+		Vichan\Functions\Theme\rebuild_themes('post-delete', $uri);
+		modLog(($do === 'files' ? 'Deleted the files of' : 'Spoilered the files of') . " posts $list", $uri);
+	}
+
+	// Back to the thread they were in, if it is still there.
+	openBoard($uri);
+	$query = prepare(sprintf('SELECT `id`, `thread`, `slug` FROM ``posts_%s`` WHERE `id` = :id AND `thread` IS NULL', $uri));
+	$query->bindValue(':id', (int)($_POST['thread'] ?? 0), PDO::PARAM_INT);
+	$query->execute() or error(db_error($query));
+	$thread = $query->fetch(PDO::FETCH_ASSOC);
+	header('Location: ' . ($thread ? '?/' . $board['dir'] . $config['dir']['res'] . link_for($thread) : $index), true, $config['redirect_http']);
+}
+
 function mod_report_dismiss(Context $ctx, $id, $action) {
 	$config = $ctx->get('config');
 
@@ -2916,16 +3042,17 @@ function mod_report_dismiss(Context $ctx, $id, $action) {
 			if (!hasPermission($config['mod']['report_dismiss_post'], $board))
 				error($config['error']['noaccess']);
 
-			$query = prepare("DELETE FROM ``reports`` WHERE `post` = :post");
+			$query = prepare("DELETE FROM ``reports`` WHERE `post` = :post AND `board` = :board");
 			$query->bindValue(':post', $post);
-			modLog("Dismissed all reports for post #{$id}", $board);
+			$query->bindValue(':board', $board);
+			modLog("Dismissed all reports for post #{$post}", $board);
 			break;
 		case '&all':
 			if (!hasPermission($config['mod']['report_dismiss_ip'], $board))
 				error($config['error']['noaccess']);
 
-			$query = prepare("DELETE FROM ``reports`` WHERE `ip` = :ip");
-			$query->bindValue(':ip', $ip);
+			imgboard_drop_reports_by($ip);
+			$query = null;
 			$cip = cloak_ip($ip);
 			modLog("Dismissed all reports by <a href=\"?/IP/$cip\">$cip</a>");
 			break;
@@ -2936,10 +3063,10 @@ function mod_report_dismiss(Context $ctx, $id, $action) {
 
 			$query = prepare("DELETE FROM ``reports`` WHERE `id` = :id");
 			$query->bindValue(':id', $id);
-			modLog("Dismissed a report for post #{$id}", $board);
+			modLog("Dismissed a report for post #{$post}", $board);
 			break;
 	}
-	$query->execute() or error(db_error($query));
+	if ($query) $query->execute() or error(db_error($query));
 
 	header('Location: ?/' . imgboard_mod_ext('reports'), true, $config['redirect_http']);
 }

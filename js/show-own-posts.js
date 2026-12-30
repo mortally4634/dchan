@@ -46,7 +46,7 @@ var update_own = function() {
       return;
 
     if (posts[board] && posts[board].indexOf(postID) !== -1) {
-      $(this).after(' <small>'+_('(You)')+'</small>');
+      if (!$(this).next().is('small.own_ref')) $(this).after(' <small class="own_ref">'+_('(You)')+'</small>');
     }
   });
 };
@@ -61,6 +61,11 @@ $(function() {
   board = $('input[name="board"]').first().val();
 
   update_all();
+});
+
+// Posted from another tab: mark it here too.
+window.addEventListener('storage', function(e) {
+  if (e.key === 'own_posts') update_all();
 });
 
 $(document).on('ajax_after_post', function(e, r) {

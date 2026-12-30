@@ -13,7 +13,7 @@
 	</style>
 
 {% if not found %}
-	<p>Nothing on record for <code>FP {{ tag|e }}</code>.</p>
+	<p>Nothing on record for <code>FP {{ can_raw ? '' : 'cloak ' }}{{ tag|e }}</code>.</p>
 {% else %}
 	<p>
 		[<a href="?/search/posts/{{ hash|e }}">Search posts</a>]
@@ -73,7 +73,8 @@
 			<details><summary>How we know</summary><ul style="margin:2px 0 4px">{% for w in browser.why %}<li>{{ w|e }}</li>{% endfor %}</ul></details>
 		</td></tr>
 		{% endif %}
-		<tr><td class="k">SHA-256</td><td><code>{{ sha256 }}</code></td></tr>
+		{% if sha256 %}<tr><td class="k">SHA-256</td><td><code>{{ sha256 }}</code></td></tr>{% endif %}
+		<tr><td class="k">Cloak</td><td><code>{{ cloak }}</code> <span class="unimportant">{% if can_raw %}(what staff below Admin see instead of the fingerprint){% else %}(a hash that stands for the fingerprint; your rank does not see the real one){% endif %}</span></td></tr>
 		<tr><td class="k">First seen</td><td>{{ first ? first|date('Y-m-d H:i') : '-' }}</td></tr>
 		<tr><td class="k">Last seen</td><td>{{ last ? last|date('Y-m-d H:i') : '-' }}</td></tr>
 		<tr><td class="k">On record</td><td>
@@ -83,7 +84,7 @@
 		</td></tr>
 		{% if can_ip %}
 			<tr><td class="k">IPs</td><td>{% for ip in ips %}<a href="?/IP/{{ ip|e }}">{{ ip|e }}</a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
-			<tr><td class="k">Cookies</td><td>{% for c in cookie_ids %}<a href="?/search/posts/{{ c|e }}"><code>{{ c[:12]|e }}</code></a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
+			<tr><td class="k">Cookies</td><td>{% for c in cookie_ids %}<a href="?/{{ can_raw ? 'search/posts/' : 'fp/' }}{{ c|fp_ref|e }}"><code>{{ c|fp_id(12) }}</code></a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
 		{% endif %}
 		{% if trust is not null %}
 			<tr><td class="k">Trust</td><td>
@@ -109,7 +110,7 @@
 		<tr>
 			<td class="k">{{ n.time|date('Y-m-d H:i') }}</td>
 			<td class="k">{{ n.username ? n.username|e : 'deleted?' }}</td>
-			<td>{% if n.scope_label %}<a href="{{ n.scope_url|e }}" class="unimportant" title="Where this note is attached">[{{ n.scope_label|e }}]</a> {% endif %}{{ n.body }}</td>
+			<td>{% if n.scope_label %}<a href="{{ n.scope_url|e }}" class="unimportant" title="Where this note is attached">[{{ n.scope == 'fp' ? n.scope_label : n.scope_label|e }}]</a> {% endif %}{{ n.body }}</td>
 			{% if can_unnote %}<td class="k">{% if n.native is not defined or n.native %}<a href="?/fp/{{ hash|e }}/remove_note/{{ n.id }}">[remove]</a>{% else %}<a href="{{ n.scope_url|e }}">[manage]</a>{% endif %}</td>{% endif %}
 		</tr>
 		{% else %}
@@ -280,7 +281,7 @@
 		{% for t in timeline %}
 		<tr>
 			<td class="k">{{ t.time|date('Y-m-d H:i') }}</td>
-			<td>{% if t.first %}<b>First record.</b> {% endif %}{% for c in t.changes %}{{ t.first ? '' : 'New ' }}{{ t.first ? c.what : c.what|lower }}: {% if c.what == 'Address' %}<a href="?/IP/{{ c.value|e }}">{{ c.value|e }}</a>{% else %}{{ c.value|e }}{% endif %}{% if not loop.last %} &middot; {% endif %}{% endfor %}</td>
+			<td>{% if t.first %}<b>First record.</b> {% endif %}{% for c in t.changes %}{{ t.first ? '' : 'New ' }}{{ t.first ? c.what : c.what|lower }}: {% if c.what == 'Address' %}<a href="?/IP/{{ c.html }}">{{ c.html }}</a>{% else %}{{ c.html }}{% endif %}{% if not loop.last %} &middot; {% endif %}{% endfor %}</td>
 		</tr>
 		{% endfor %}
 	</table>
@@ -314,7 +315,7 @@
 				<td>{{ s.hits }}</td>
 				<td>{% if s.ip %}<a href="?/IP/{{ s.ip|e }}">{{ s.ip|e }}</a>{% endif %}</td>
 				<td>{{ s.network|e }}</td>
-				<td><code>{{ s.cookie_id[:12]|e }}</code></td>
+				<td><code>{{ s.cookie_id|fp_id(12) }}</code></td>
 				<td>{{ s.trust is null ? '?' : s.trust }}</td>
 			</tr>
 			{% endfor %}

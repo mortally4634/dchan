@@ -12,6 +12,9 @@
 
 +function(){
 
+// Never exported. An import keeps the ones already here.
+var PRIVATE = ['password', 'own_posts', 'sjtw:own'];
+
 var tab = Options.add_tab("general", "home", _("General"));
 
 $(function(){
@@ -19,17 +22,27 @@ $(function(){
   stor.appendTo(tab.content);
 
   $("<button>"+_("Export")+"</button>").appendTo(stor).on("click", function() {
-    var str = JSON.stringify(localStorage);
+    var data = $.extend({}, localStorage);
+    // Whoever has these can delete your posts, or tell which are yours.
+    PRIVATE.forEach(function(key) { delete data[key]; });
+    var str = JSON.stringify(data);
 
     $(".output").remove();
     $("<input type='text' class='output'>").appendTo(stor).val(str);
   });
   $("<button>"+_("Import")+"</button>").appendTo(stor).on("click", function() {
-    var str = prompt(_("Paste your storage data"));
+    var str = prompt(_("Paste your storage data. Only use data you exported yourself: it can contain scripts."));
     if (!str) return false;
-    var obj = JSON.parse(str);
-    if (!obj) return false;
+    var obj;
+    try { obj = JSON.parse(str); } catch (e) {}
+    if (!obj || typeof obj !== 'object') {
+      alert(_("That is not exported storage data."));
+      return false;
+    }
 
+    PRIVATE.forEach(function(key) {
+      if (!(key in obj) && localStorage[key] !== undefined) obj[key] = localStorage[key];
+    });
     localStorage.clear();
     for (var i in obj) {
       localStorage[i] = obj[i];

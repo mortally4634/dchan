@@ -27,6 +27,7 @@
 		{% if post.modifiers['ban message'] %}
 			{{ config.mod.ban_message|sprintf(post.modifiers['ban message']|e('html')) }}
 		{% endif %}
+		{% include 'post/edited.html' %}
 	</div>
 </div>
 <br/>

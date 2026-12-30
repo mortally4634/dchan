@@ -64,7 +64,8 @@
 
 	// Tiered identifier visibility in the mod post view (templates/post/ip.html)
 	// and the ?/fp/ detail page. Linear permission model (type >= level):
-	//   fp_raw      (Admin, 30)    - full un-hashed fingerprint signal breakdown
+	//   fp_raw      (Admin, 30)    - real fingerprints, cookie and device ids, and the full signal
+	//                                breakdown. Everyone below gets a cloak: a second hash, marked
 	//   show_ip     (Mod, 20)      - real IP + fp tag + ALT flag (set in config.php);
 	//                                ?/fp/ adds addresses, cookies and sightings
 	//   fp_hashed   (Janitor, 10)  - hashed IP + fp tag; ?/fp/ shows posts only
@@ -209,9 +210,9 @@
 	$config['mod']['custom_pages']['/blocked-(words|links)/delete/(\d+)']  = 'secure blocklist_delete';
 
 	// Fingerprint activity page: everything on record for one fp, limited by rank.
-	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})']                 = 'secure_POST imgboard_fp_view';
-	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})/remove_note/(\d+)'] = 'secure imgboard_fp_note_remove';
-	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})/remove_trust/(\d+)'] = 'secure imgboard_fp_trust_remove';
+	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,40})']                 = 'secure_POST imgboard_fp_view';
+	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,40})/remove_note/(\d+)'] = 'secure imgboard_fp_note_remove';
+	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,40})/remove_trust/(\d+)'] = 'secure imgboard_fp_trust_remove';
 
 	// Easy site settings: plain values only, nothing that could run code (that stays Root).
 	$config['mod']['site_settings'] = 35; // MANAGER
@@ -304,7 +305,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.6.2';
+	$config['imgboard_dchan_version']     = '2.6.3';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

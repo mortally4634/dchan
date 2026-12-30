@@ -113,6 +113,7 @@ $pages = [
 
 	'/rebuild'				=> 'secure_POST rebuild',	// rebuild static files
 	'/reports'				=> 'reports',			// report queue
+	'/reports/(\d+)/ban'			=> 'secure_POST report_ban',	// ban whoever sent a report
 	'/reports/(\d+)/dismiss(&all|&post)?'		=> 'secure report_dismiss',	// dismiss a report
 
 	'/IP/([\w.:]+)'				=> 'secure_POST ip',		// view ip address
@@ -134,6 +135,7 @@ $pages = [
 	'/search/(posts|IP_notes|bans|log)/(.+)'	=> 'search',		// search
 
 	'/(\%b)/ban(&delete(?:&board|&global)?)?/(\d+)'		=> 'secure_POST ban_post', 	// ban poster (&delete, &delete&board, &delete&global)
+	'/(\%b)/ticked'			=> 'secure_POST ticked_posts',	// act on several ticked posts
 	'/(\%b)/move/(\d+)'			=> 'secure_POST move',		// move thread
 	'/(\%b)/move_reply/(\d+)'			=> 'secure_POST move_reply',		// move reply
 	'/(\%b)/edit(_raw)?/(\d+)'		=> 'secure_POST edit_post',	// edit post

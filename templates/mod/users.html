@@ -8,6 +8,7 @@
 		<th>{% trans 'Type' %}</th>
 		<th>{% trans 'Two-step' %}</th>
 		<th>{% trans 'Boards' %}</th>
+		<th>{% trans 'Last seen' %}</th>
 		{% if mod|hasPermission(config.mod.modlog) %}
 			<th>{% trans 'Last action' %}</th>
 		{% endif %}
@@ -42,6 +43,7 @@
 					{{ _boards|join(', ') }}
 				{% endif %}
 			</td>
+			<td>{% if user.seen %}{{ user.seen|ago }}{% else %}<em>{% trans 'never' %}</em>{% endif %}</td>
 			{% if mod|hasPermission(config.mod.modlog) %}
 				<td>
 					{% if user.last %}

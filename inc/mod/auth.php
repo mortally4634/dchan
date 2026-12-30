@@ -376,6 +376,9 @@ function check_login(Context $ctx, bool $prompt = false): void {
 			exit;
 		}
 
+		if (time() - (int)imgboard_setting_get('seen_' . $user['id'], '0') > 600)
+			imgboard_setting_set('seen_' . $user['id'], (string)time());
+
 		$mod = array(
 			'id' => (int)$user['id'],
 			'type' => (int)$user['type'],

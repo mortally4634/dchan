@@ -112,6 +112,7 @@ function imgboard_site_settings(): array {
 		'force_body'           => ['Posting', 'Replies need text', 'bool', 'Even when they have a file.'],
 		'always_noko'          => ['Posting', 'Go to the thread after posting', 'bool', 'Off sends people back to the board.'],
 		'allow_delete'         => ['Posting', 'People can delete their own posts', 'bool', ''],
+		'show_edited'          => ['Posting', 'Show that staff edited a post', 'bool', 'Adds "Edited by staff" and the time under the post.'],
 		'delete_time'          => ['Posting', 'Wait before deleting', 'int', 'In seconds.', 0, 86400],
 		'thread_delete_max_replies' => ['Posting', 'Protect threads with more replies than', 'int', 'The poster can then no longer delete the thread. 0 means never protect.', 0, 10000],
 		'thread_delete_max_hours' => ['Posting', 'Protect threads older than', 'int', 'In hours. The poster can then no longer delete the thread. 0 means never protect.', 0, 100000],
@@ -139,6 +140,8 @@ function imgboard_site_settings(): array {
 
 		'imgboard_captcha'     => ['Protection', 'Captcha for new threads', 'bool', 'The built-in one. It turns off by itself while Turnstile, reCAPTCHA or hCaptcha is on.'],
 		'imgboard_block_darknet_links' => ['Protection', 'Refuse .onion and .i2p links', 'bool', 'In posts.'],
+		'busy_max_threads'     => ['Protection', 'Most new threads an hour', 'int', 'On each board. After that only staff can start threads until it calms down. 0 means no limit.', 0, 10000],
+		'busy_hold_posts'      => ['Protection', 'Hold posts when a board is busier than', 'int', 'In posts an hour. New posts then wait for approval until it calms down. 0 means never.', 0, 100000],
 		'ban_appeals'          => ['Protection', 'Banned people can appeal', 'bool', ''],
 		'ban_show_post'        => ['Protection', 'Show the post on the ban page', 'bool', 'So people see what they were banned for.'],
 		'twostep_required'     => ['Protection', 'Staff must use two-step login', 'bool', 'Anyone without it, you included, only sees the page to turn it on until they have.'],

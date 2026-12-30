@@ -329,7 +329,7 @@ function imgboard_fp_timeline(string $hash, bool $raw): array {
 	$seen = []; $events = []; $started = false;
 	foreach (array_reverse(imgboard_fp_history($hash, 200)) as $h) {
 		$headers = json_decode((string)imgboard_fp_decrypt($h['headers'] ?? ''), true) ?: [];
-		$now = ['Address' => (string)$h['ip'], 'Cookie' => substr((string)$h['cookie_id'], 0, 12)];
+		$now = ['Address' => (string)$h['ip'], 'Cookie' => (string)$h['cookie_id']];
 		$ua = is_string($headers['user-agent'] ?? null) ? $headers['user-agent'] : '';
 		if ($ua !== '') {
 			$b = imgboard_fp_ua_brief($ua);
@@ -354,7 +354,7 @@ function imgboard_fp_timeline(string $hash, bool $raw): array {
 			$first = empty($seen[$what]);
 			$seen[$what][$value] = true;
 			if ($started && $first) continue; // only now known, not changed
-			$fresh[] = ['what' => $what, 'value' => mb_strimwidth($value, 0, 160, '...')];
+			$fresh[] = ['what' => $what, 'html' => $what === 'Cookie' ? imgboard_fp_id_show($value, 12) : htmlspecialchars(mb_strimwidth($value, 0, 160, '...'))];
 		}
 		if ($fresh) $events[] = ['time' => (int)$h['time'], 'first' => !$started, 'changes' => $fresh];
 		$started = true;
@@ -429,13 +429,13 @@ function imgboard_fp_after_post(string $board, int $post, ?string $device): void
 			if ($m !== null && !$m['precise']['common'] && (empty($m['board']) || $m['board'] === $board)) {
 				$new = imgboard_fp_alert('ban_alt', [
 					'fp_key' => $device, 'ban_id' => (int)$m['id'], 'board' => $board, 'post' => $post,
-					'detail' => 'Matches banned device FP ' . $m['precise']['tag'] . ' by ' . $m['precise']['score'] . '%.',
+					'detail' => 'Matches banned device [fp:' . $m['precise']['device'] . '] by ' . $m['precise']['score'] . '%.',
 				], 86400);
 				if ($new) imgboard_push_send('Possible ban evasion', 'A poster closely matches a banned device.', '/mod.php?/fp-alerts');
 			} elseif ($m === null && ($m = imgboard_fp_machine_ban($device, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $board))) {
 				$new = imgboard_fp_alert('ban_alt', [
 					'fp_key' => $device, 'ban_id' => $m['ban_id'], 'board' => $board, 'post' => $post,
-					'detail' => 'Looks like the same computer as banned device FP ' . $m['tag'] . ', on the same network with another browser (' . $m['browser'] . ' was banned). This can also be someone in the same home.',
+					'detail' => 'Looks like the same computer as banned device [fp:' . $m['hash'] . '], on the same network with another browser (' . $m['browser'] . ' was banned). This can also be someone in the same home.',
 				], 86400);
 				if ($new) imgboard_push_send('Possible ban evasion', 'A poster looks like a banned visitor using another browser.', '/mod.php?/fp-alerts');
 			}
@@ -512,7 +512,9 @@ function mod_fp_alerts($ctx) {
 	$alerts = $q->fetchAll(PDO::FETCH_ASSOC);
 	foreach ($alerts as &$a) {
 		list($text, $devices) = array_pad(explode("\n", (string)$a['detail'], 2), 2, '');
-		$a['text'] = $text;
+		// Alerts from before 2.6.3 hold the plain hash of the other device.
+		if (!imgboard_fp_can_raw()) $text = preg_replace('/ FP [a-f0-9]{16}\b/', '', $text);
+		$a['html'] = preg_replace_callback('/\[fp:([a-f0-9]{8,32})\]/', fn($m) => '<a href="?/fp/' . imgboard_fp_ref($m[1]) . '">FP ' . imgboard_fp_show($m[1]) . '</a>', htmlspecialchars($text));
 		$a['devices'] = array_values(array_filter(explode(',', $devices), fn($d) => preg_match('/\A[a-f0-9]{8,32}\z/', $d)));
 		$a['link'] = $a['post'] && $a['board'] !== '' ? '?/' . sprintf($config['board_path'], $a['board']) : '';
 	}

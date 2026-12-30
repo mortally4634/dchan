@@ -573,6 +573,12 @@
 	// How many popular threads the homepage lists. 0 to hide the box.
 	$config['home_popular'] = 5;
 	// Every staff member must turn on two-step login before using the mod panel.
+	// Say on the post itself that staff edited it.
+	$config['show_edited'] = false;
+	// Busy hours, counted for each board. 0 is off. Past the first limit nobody but staff can start a
+	// thread; past the second, posts wait for approval. Both end by themselves when it calms down.
+	$config['busy_max_threads'] = 0;
+	$config['busy_hold_posts'] = 0;
 	$config['twostep_required'] = false;
 
 	// Image hard limit (stops allowing new image replies when this is reached if not zero).
@@ -1229,6 +1235,7 @@
 	$config['additional_javascript'][] = 'js/strip-filenames.js';   // General: Strip filenames
 	$config['additional_javascript'][] = 'js/scale-expand.js';      // General: Scale expanded images
 	$config['additional_javascript'][] = 'js/options/overboard.js'; // Overboard tab
+	$config['additional_javascript'][] = 'js/catalog-search.js';    // Catalog: search box
 
 	// Imgboard: toast notifications (Toastify + helper exposing window.toast).
 	$config['additional_javascript'][] = 'js/toastify.js';

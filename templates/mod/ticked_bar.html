@@ -1,0 +1,20 @@
+<form id="ticked" method="post" action="?/{{ board.dir }}ticked" style="display:none">
+	<input type="hidden" name="token" value="{{ secure_link(board.dir ~ 'ticked')|split('/')|last }}">
+	<input type="hidden" name="posts" value="">
+	<input type="hidden" name="thread" value="{{ id|default('') }}">
+	<strong id="ticked-count"></strong>
+	{% if mod|hasPermission(config.mod.delete, board.uri) %}<button name="do" value="delete" data-ask="Delete the ticked posts?">Delete</button>{% endif %}
+	{% if mod|hasPermission(config.mod.deletebyip, board.uri) %}<button name="do" value="theirs" data-ask="Delete every reply these people made in this thread?" title="Every reply the ticked posters made in the same thread">Delete all their replies here</button>{% endif %}
+	{% if mod|hasPermission(config.mod.deletefile, board.uri) %}<button name="do" value="files" data-ask="Delete the files of the ticked posts?">Delete files</button>{% endif %}
+	{% if mod|hasPermission(config.mod.spoilerimage, board.uri) %}<button name="do" value="spoiler">Spoiler files</button>{% endif %}
+	{% if mod|hasPermission(config.mod.ban, board.uri) %}
+	<span class="ticked-ban">
+		<input type="text" name="reason" placeholder="Ban reason" size="18" maxlength="500">
+		<input type="text" name="length" placeholder="2d, empty = forever" size="15" maxlength="40">
+		<button name="do" value="ban" data-ask="Ban everyone who made the ticked posts?">Ban</button>
+		{% if mod|hasPermission(config.mod.bandelete, board.uri) %}<button name="do" value="bandelete" data-ask="Ban everyone who made the ticked posts, and delete those posts?">Ban &amp; delete</button>{% endif %}
+	</span>
+	{% endif %}
+	<a href="#" id="ticked-none">[Untick all]</a>
+</form>
+<script src="{{ config.additional_javascript_url }}js/mod/ticked.js?v={{ config.resource_version }}"></script>

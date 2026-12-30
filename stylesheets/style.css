@@ -2090,3 +2090,23 @@ table.modlog tr:hover > td {
 
 /* News / Rules / content-page header bar; themes may recolour it. */
 .imgboard-box-head { background: #98E; color: #000; }
+
+/* Staff: actions for ticked posts. */
+#ticked {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  width: fit-content;
+  max-width: 100%;
+  margin: 8px auto;
+  padding: 6px 10px;
+  border: 1px solid;
+}
+#ticked button, #ticked input, #ticked strong { margin: 2px 5px 2px 0; }
+.ticked-ban { white-space: nowrap; }
+@media (max-width: 600px) { .ticked-ban { white-space: normal; } }
+
+.search-miss { display: none !important; }
+
+/* In front of a hash that stands in for a value this rank may not see. */
+small.cloak { font-size: 65%; opacity: .7; margin-right: 2px; cursor: help; }

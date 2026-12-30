@@ -100,6 +100,7 @@
 	{% include 'report_delete.html' %}
 	</form>
 
+	{% if mod and board.dir %}{% include 'mod/ticked_bar.html' %}{% endif %}
 	<div class="pages">
 		{{ btn.prev }} {% for page in pages %}
 		 [<a {% if page.selected %}class="selected"{% endif %}{% if not page.selected %}href="{{ page.link }}"{% endif %}>{{ page.num }}</a>]{% if loop.last %} {% endif %}

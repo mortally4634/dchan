@@ -10,6 +10,9 @@
 		{% trans 'Reported by' %}: <a href="?/IP/{{ report.ip|cloak_ip }}">{{ report.ip|cloak_ip }}</a>
 		<br>
 	{% endif %}
+	{% if mod|hasPermission(config.mod.ban, report.board) %}
+		<a title="{% trans 'Ban whoever sent this report' %}" href="?/reports/{{ report.id }}/ban">Ban reporter</a>
+	{% endif %}
 	{% if mod|hasPermission(config.mod.report_dismiss, report.board) or mod|hasPermission(config.mod.report_dismiss_ip, report.board) %}
 		<hr>
 		{% if mod|hasPermission(config.mod.report_dismiss, report.board) %}

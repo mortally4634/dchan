@@ -557,12 +557,12 @@ if (isset($_POST['delete'])) {
 		}
 	}
 
-	$reason = escape_markup_modifiers($_POST['reason']);
-	markup($reason);
-
 	if (mb_strlen(trim($_POST['reason'])) > $config['report_max_length']) {
 		error($config['error']['toolongreport']);
 	}
+
+	$reason = escape_markup_modifiers($_POST['reason']);
+	markup($reason);
 
 	foreach ($report as &$id) {
 		$query = prepare(sprintf("SELECT `id`, `thread` FROM ``posts_%s`` WHERE `id` = :id", $board['uri']));
@@ -574,6 +574,15 @@ if (isset($_POST['delete'])) {
 			$context->get(LogDriver::class)->log(LogDriver::INFO, "Failed to report non-existing post #{$id} in {$board['dir']}");
 			error($config['error']['nopost']);
 		}
+
+		// The same visitor reporting the same post again adds nothing for staff.
+		$query = prepare('SELECT 1 FROM ``reports`` WHERE `board` = :board AND `post` = :post AND INET6_ATON(`ip`) BETWEEN :lo AND :hi LIMIT 1');
+		$query->bindValue(':board', $board['uri']);
+		$query->bindValue(':post', $id, PDO::PARAM_INT);
+		$query->bindValue(':lo', $lo);
+		$query->bindValue(':hi', $hi);
+		$query->execute() or error(db_error($query));
+		if ($query->fetchColumn()) continue;
 
 		$error = event('report', array('ip' => $_SERVER['REMOTE_ADDR'], 'board' => $board['uri'], 'post' => $post, 'reason' => $reason, 'link' => link_for($post)));
 		if ($error) {
@@ -865,6 +874,8 @@ if (isset($_POST['delete'])) {
 	}
 	else {
 		$thread = false;
+		if ($config['busy_max_threads'] > 0 && !$post['mod'] && !$dropped_post && posts_last_hour($board['uri'], true) >= $config['busy_max_threads'])
+			error('This board has had a lot of new threads in the last hour. Reply to one of them, or try again later.');
 	}
 
 	// Options the OP turned on for this thread.
@@ -1625,7 +1636,8 @@ if (isset($_POST['delete'])) {
 	// Hidden-service (Tor/I2P) posts are ALWAYS held: the source is unbannable, so
 	// pre-moderation is the only way to keep illegal content from going public.
 	if (empty($post['mod']) && function_exists('imgboard_ppa_enabled')
-			&& ((imgboard_ppa_enabled($board['uri']) && !($pass_user && !empty($config['pass']['skip_ppa'])))
+			&& (((imgboard_ppa_enabled($board['uri']) || ($config['busy_hold_posts'] > 0 && posts_last_hour($board['uri']) >= $config['busy_hold_posts']))
+					&& !($pass_user && !empty($config['pass']['skip_ppa'])))
 				|| imgboard_is_hs())) {
 		imgboard_fp_after_post($board['uri'], 0, $post['fp_hash']);
 		imgboard_ppa_hold($board['uri'], $post);

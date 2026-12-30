@@ -2,13 +2,13 @@
 {% if post.mod %}
 	{% if post.mod|hasPermission(config.mod.show_ip, board.uri) %}
 		 [<a class="ip-link" style="margin:0;" href="?/IP/{{ post.ip }}">{{ post.ip }}</a>]
-		{% set fpk = post.fp_hash|fp_key(post.cookie_id) %}{% if fpk %} <span class="poster-fp" title="Fingerprint (SHA-256) - click for everything it has done" style="margin:0px;">[<a class="ip-link" style="margin:0;" href="?/fp/{{ fpk }}">{{ fpk|fp_tag }}</a>]</span>{% endif %}
+		{% set fpk = post.fp_hash|fp_key(post.cookie_id) %}{% if fpk %} <span class="poster-fp" title="Fingerprint - click for everything it has done" style="margin:0px;">[<a class="ip-link" style="margin:0;" href="?/fp/{{ fpk|fp_ref }}">{{ fpk|fp_show }}</a>]</span>{% endif %}
 	{% elseif post.mod|hasPermission(config.mod.fp_hashed, board.uri) %}
-		{# Janitor: hashed IP, never a link, so the real address can't leak. #}
-		{% if post.ip %} [<span class="ip-link" style="margin:0;" title="Hashed IP (not the real address)">{{ post.ip|fp_superip }}</span>]{% endif %}
-		{% set fpk = post.fp_hash|fp_key(post.cookie_id) %}{% if fpk %} <span class="poster-fp" title="Fingerprint (SHA-256) - click for everything it has done" style="margin:0px;">[<a class="ip-link" style="margin:0;" href="?/fp/{{ fpk }}">{{ fpk|fp_tag }}</a>]</span>{% endif %}
+		{# Janitor: cloaked IP, never a link, so the real address can't leak. #}
+		{% if post.ip %} [<span class="ip-link" style="margin:0;" title="Hashed IP (not the real address)">{{ post.ip|cloaked_ip }}</span>]{% endif %}
+		{% set fpk = post.fp_hash|fp_key(post.cookie_id) %}{% if fpk %} <span class="poster-fp" title="Fingerprint - click for everything it has done" style="margin:0px;">[<a class="ip-link" style="margin:0;" href="?/fp/{{ fpk|fp_ref }}">{{ fpk|fp_show }}</a>]</span>{% endif %}
 	{% elseif post.mod|hasPermission(config.mod.fp_ip_token, board.uri) %}
-		{# Mediator: only a hashed IP token - no fingerprint or other identifier. #}
-		 <span class="poster-fp unimportant" title="Source IP (hashed - not the real address)" style="margin-left:4px;">[IP:{{ post.ip|fp_superip }}]</span>
+		{# Mediator: only a cloaked IP - no fingerprint or other identifier. #}
+		 <span class="poster-fp unimportant" title="Source IP (hashed - not the real address)" style="margin-left:4px;">[IP:{{ post.ip|cloaked_ip }}]</span>
 	{% endif %}
 {% endif %}

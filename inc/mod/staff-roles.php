@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798652883;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798654620;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -69,7 +69,9 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Keep notes on posters, run the file steganography check and read the noticeboard.' ],
 		10 => [ 'Delete posts and files, spoiler images, and ban &mdash; up to <b>Ban &amp; Delete all posts by this IP on the board</b> (B&amp;D++). The cross-board version stays with Mods and up.',
 			'Next to a post you only see the address and the FP hash, each as far as your role allows. Everything else is on the IP and device pages.',
-			'You see posters <b>cloaked</b>: a masked IP (<code>1.2.x.x</code>) and the hashed fingerprint tag, never the raw IP or the full fingerprint breakdown. Mods and up see more, the raw data being Root\'s alone. Ban from a post and the real address is used for you without being shown.',
+			'You see posters <b>cloaked</b>. A tiny <b>cloak</b> in front of an address or fingerprint means it is a hash that stands for the real value. The same visitor always gets the same cloak, so you can still compare posts, open their page and ban them. Mods see real addresses and cloaked fingerprints; Admins and up see everything.',
+			'<b>New: tick several posts</b> in a thread or on a board page and a bar appears. It deletes them, deletes or spoilers their files, bans everyone who made them, or deletes every reply those people made in the thread.',
+			'<b>New: Ban reporter</b> in the report queue, for people who send false reports. It also removes everything else they reported.',
 			'Your ban form is the short one: IP/subnet, reason, length, boards, <b>Also block</b> and <b>Show this post in the ban list</b>. The Screamer / Blacklist ban types, the public attached message and the fingerprint .txt are Mod-and-up options.',
 			'The ban list is cloaked for you too: masked IPs, staff shown as "?", and no fingerprint or ban-type badges.',
 			'Banning one IPv6 address covers the whole /64 network it belongs to, because one home connection owns all of it and can change address at will.',
@@ -90,11 +92,13 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'An alert of the type <b>Flood</b> means the site noticed far more requests than usual and is checking new visitors by itself. Search is closed until it is over. You do not have to do anything.',
 			'An alert can also say that a poster looks like <b>the same computer as a banned device</b> with another browser. That is a hint, not proof: two people in one home can look the same. Nobody is blocked because of it, so compare the posts before you act.',
 			'What happens to a near match is set on the <b>Blocks</b> page: <b>Warn</b> (the default) or <b>Enforce</b>, which also bans the match. Devices that many people share are never matched this way.',
+			'An IP page lists every fingerprint seen there again, including visitors known only by a cookie. A browser that staff have used is marked (staff).',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards. Creating, changing or deleting an account asks for your own password. If someone loses their phone and their backup codes, tick <b>Turn off</b> beside Two-step login on their account page, once you are sure it is really them.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
+			'When a Mod or Janitor reads you a cloak, open <b>?/fp/</b> followed by it: you land on the real fingerprint. Every fingerprint page shows its cloak too.',
 			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard. Each has its own settings page.',
 			'<b>Automatic flood protection</b> is new: when far too many requests arrive, the site checks every new visitor with the proof-of-work check, closes search and puts everything back when it is over. It is on by default; the switch is on the Proof-of-work page.',
 			'If that is not enough during a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. A Manager has to add the Cloudflare keys once.',
@@ -104,6 +108,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Open and export visitor fingerprint data.',
 			'Change how the site works from <b>Site settings</b>: its name, announcement, posting rules, file limits and flood limits. Every change asks for your password and is written to the log, and each setting can be put back to its default.',
 			'<b>New in Site settings:</b> popular threads on the homepage, an age after which threads are no longer bumped, protection of busy or old threads from deletion by their poster, and <b>Staff must use two-step login</b>.',
+			'<b>Also in Site settings:</b> how many new threads a board may get in an hour, when a busy board starts holding posts for approval, and whether posts say that staff edited them. All off by default.',
 			'If a staff login may have been stolen, use <b>Log out all other staff</b> on the Manage users page.',
 			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (the built-in no-JS dchan captcha, in Puzzle or Classic-text style, plus Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) proxycheck.io (flag VPN / proxy IPs, with an optional key), AbuseIPDB (how often an address was reported), Cloudflare attack mode and a check for leaked staff passwords. Saving asks for your password and takes effect at once.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],

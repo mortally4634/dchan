@@ -85,6 +85,7 @@
 		<div class="clearfix"></div>
 	</form>
 	
+	{% if mod and board.dir %}{% include 'mod/ticked_bar.html' %}{% endif %}
 	<a name="bottom"></a>
 	{{ boardlist.bottom }}
 

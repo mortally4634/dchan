@@ -609,6 +609,26 @@ function mod_overboard(Context $ctx) {
  *  Mirrors mod_deletebyip's deletion loop, minus the permission check and
  *  redirect (the caller owns those). $boardName is the current board uri.
  * ----------------------------------------------------------------------- */
+// Delete posts given as rows of board, id and thread, then rebuild each page they were on once.
+function imgboard_remove_posts(array $rows, ?string $reason, bool $banned = false): void {
+	global $config, $mod;
+	@set_time_limit($config['mod']['rebuild_timelimit']);
+	$touched = $gone = [];
+	foreach ($rows as $row) {
+		openBoard($row['board']);
+		deletePost($row['id'], false, false, true, [ 'mod' => $mod['username'] ?? null, 'reason' => $reason, 'banned' => $banned ]);
+		$touched[$row['board']] ??= [];
+		if ($row['thread']) $touched[$row['board']][$row['thread']] = true;
+		else $gone[$row['board']][$row['id']] = true;
+	}
+	foreach ($touched as $uri => $threads) {
+		openBoard($uri);
+		foreach (array_keys(array_diff_key($threads, $gone[$uri] ?? [])) as $thread) buildThread($thread);
+		buildIndex();
+		\Vichan\Functions\Theme\rebuild_themes('post-delete', $uri);
+	}
+}
+
 function imgboard_delete_posts_by_ip(string $ip, bool $global, string $boardName, $reason = null): void {
 	global $config, $board, $mod;
 
@@ -624,34 +644,8 @@ function imgboard_delete_posts_by_ip(string $ip, bool $global, string $boardName
 	$q->bindValue(':ip', $ip);
 	$q->execute() or error(db_error($q));
 
-	@set_time_limit($config['mod']['rebuild_timelimit']);
+	imgboard_remove_posts($q->fetchAll(PDO::FETCH_ASSOC), $reason, true);
 
-	$threads_to_rebuild = [];
-	$threads_deleted    = [];
-	while ($row = $q->fetch(PDO::FETCH_ASSOC)) {
-		openBoard($row['board']);
-		deletePost($row['id'], false, false, true, array(
-			'mod' => isset($mod['username']) ? $mod['username'] : null,
-			'reason' => $reason,
-			'banned' => true,
-		));
-		\Vichan\Functions\Theme\rebuild_themes('post-delete', $board['uri']);
-		buildIndex();
-		if ($row['thread']) {
-			$threads_to_rebuild[$row['board']][$row['thread']] = true;
-		} else {
-			$threads_deleted[$row['board']][$row['id']] = true;
-		}
-	}
-	foreach ($threads_to_rebuild as $_b => $_threads) {
-		openBoard($_b);
-		foreach ($_threads as $_thread => $_dummy) {
-			if (!isset($threads_deleted[$_b][$_thread])) {
-				buildThread($_thread);
-			}
-		}
-		buildIndex();
-	}
 	if ($global) {
 		$board = false;
 	}
@@ -4325,6 +4319,19 @@ function imgboard_fp_keys_at(string $ip): array {
 	return array_slice(array_map('strval', array_keys($keys)), 0, IMGBOARD_FP_IDENTITY_MAX);
 }
 
+// The same for reading, not banning: key => whether staff used it. Unlike the list above this also has
+// visitors known only by their cookie (no script ran), and staff.
+function imgboard_fp_seen_at(string $ip): array {
+	global $pdo;
+	$staff = imgboard_fp_staff_ids();
+	$keys = [];
+	foreach (imgboard_fp_rows('`ip` = ' . $pdo->quote($ip)) as $r) {
+		$key = imgboard_fp_key($r['stable_hash'], $r['cookie_id']);
+		if ($key !== '') $keys[$key] = ($keys[$key] ?? false) || isset($staff['cookies'][$r['cookie_id']]);
+	}
+	return array_slice($keys, 0, IMGBOARD_FP_IDENTITY_MAX, true);
+}
+
 // Attach the offender's identifiers to a ban. $who has the shape of a post row:
 // cookie_id, fp_hash, ip. $wide (staff bans) takes everything on record for them.
 function imgboard_fp_ban_capture(int $ban_id, array $who, bool $wide = false): void {
@@ -4892,9 +4899,84 @@ function imgboard_fp_sha256($key): string {
 	return hash('sha256', ($config['cookies']['salt'] ?? '') . '|fp|' . $key);
 }
 
-// Its first 16 characters, for posts and lists.
+// Its first 16 characters, for posts and lists. Staff without fp_raw get the cloak instead.
 function imgboard_fp_tag($key): string {
-	return substr(imgboard_fp_sha256($key), 0, 16);
+	return substr(imgboard_fp_can_raw() ? imgboard_fp_sha256($key) : imgboard_fp_cloak($key), 0, 16);
+}
+
+function imgboard_fp_can_raw(): bool {
+	global $config;
+	return hasPermission($config['mod']['fp_raw']);
+}
+
+// The cloak: a hash of the hash, for staff who may not have the real fingerprint, cookie or device id.
+// 40 characters, so it can never be mistaken for a real one (those have 32 at most).
+function imgboard_fp_cloak($key): string {
+	global $config;
+	return substr(hash('sha256', ($config['cookies']['salt'] ?? '') . '|fpcloak|' . imgboard_fp_sha256($key)), 0, 40);
+}
+
+// What goes in a link: the key, or its cloak. Cloaks handed out are remembered, so that ?/fp/ can find the key.
+function imgboard_fp_ref($key): string {
+	static $handed = null;
+	$key = (string)$key;
+	if ($key === '' || imgboard_fp_can_raw()) return $key;
+	if ($handed === null) {
+		$handed = [];
+		register_shutdown_function(function () use (&$handed) {
+			global $pdo;
+			try {
+				imgboard_fp_cloak_table();
+				$rows = [];
+				foreach ($handed as $cloak => $k) $rows[] = "('$cloak', " . $pdo->quote($k) . ')';
+				query('INSERT IGNORE INTO ``imgboard_fp_cloak`` (`cloak`, `fp_key`) VALUES ' . implode(',', $rows));
+			} catch (\Throwable $e) {
+				error_log('fingerprint cloaks not saved: ' . $e->getMessage());
+			}
+		});
+	}
+	$cloak = imgboard_fp_cloak($key);
+	$handed[$cloak] = $key;
+	return $cloak;
+}
+
+function imgboard_fp_cloak_table(): void {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_fp_cloak`` (
+		`cloak` char(40) CHARACTER SET ascii NOT NULL,
+		`fp_key` varchar(64) CHARACTER SET ascii NOT NULL,
+		PRIMARY KEY (`cloak`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+// The key behind a cloak, or behind the first 16 characters of one. Anything else is returned as it is.
+function imgboard_fp_uncloak(string $ref): string {
+	if (!preg_match('/\A(?:[a-f0-9]{16}|[a-f0-9]{40})\z/', $ref)) return $ref;
+	imgboard_fp_cloak_table();
+	$q = prepare('SELECT `fp_key` FROM ``imgboard_fp_cloak`` WHERE `cloak` LIKE :c LIMIT 1');
+	$q->bindValue(':c', $ref . '%');
+	$q->execute() or error(db_error($q));
+	return (string)($q->fetchColumn() ?: $ref);
+}
+
+const IMGBOARD_CLOAK_MARK = '<small class="cloak" title="Hidden for your rank: a second hash, not the real value">cloak</small>';
+
+// The same as HTML, marked when it is a cloak.
+function imgboard_fp_show($key): string {
+	return (imgboard_fp_can_raw() ? '' : IMGBOARD_CLOAK_MARK) . imgboard_fp_tag($key);
+}
+
+// A cookie or device id as HTML: whole for fp_raw, else its cloak.
+function imgboard_fp_id_show($id, int $length = 64): string {
+	return imgboard_fp_can_raw() ? htmlspecialchars(substr((string)$id, 0, $length)) : imgboard_fp_show($id);
+}
+
+function imgboard_cloaked_ip($ip): string {
+	return IMGBOARD_CLOAK_MARK . imgboard_fp_superip($ip);
+}
+
+// For the staff log, which only Admins and up can read.
+function imgboard_fp_log_link(string $key): string {
+	return '<a href="?/fp/' . $key . '">' . substr(imgboard_fp_sha256($key), 0, 16) . '</a>';
 }
 
 // Cookie ids that belong to a key (the key itself covers visitors with no fingerprint).
@@ -5551,14 +5633,15 @@ function imgboard_fp_notes_table(): void {
 
 function mod_imgboard_fp_note_remove(Context $ctx, $hash, $id) {
 	global $config;
+	$hash = imgboard_fp_uncloak((string)$hash);
 	if (!hasPermission($config['mod']['fp_hashed']) || !hasPermission($config['mod']['remove_notes']))
 		error($config['error']['noaccess']);
 	imgboard_fp_notes_table();
 	$q = prepare('DELETE FROM ``imgboard_fp_notes`` WHERE `id` = :id');
 	$q->bindValue(':id', (int)$id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
-	modLog('Removed a note on fingerprint <a href="?/fp/' . $hash . '">' . imgboard_fp_tag($hash) . '</a>');
-	header('Location: ?/fp/' . $hash . '#notes', true, $config['redirect_http']);
+	modLog('Removed a note on fingerprint ' . imgboard_fp_log_link($hash));
+	header('Location: ?/fp/' . imgboard_fp_ref($hash) . '#notes', true, $config['redirect_http']);
 }
 
 /* ----------------------------------------------------------------------- *
@@ -5607,14 +5690,15 @@ function imgboard_fp_trust_sum(string $key): int {
 
 function mod_imgboard_fp_trust_remove(Context $ctx, $hash, $id) {
 	global $config;
+	$hash = imgboard_fp_uncloak((string)$hash);
 	if (!hasPermission($config['mod']['fp_trust']))
 		error($config['error']['noaccess']);
 	imgboard_fp_trust_table();
 	$q = prepare('DELETE FROM ``imgboard_fp_trust`` WHERE `id` = :id');
 	$q->bindValue(':id', (int)$id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
-	modLog('Removed a trust adjustment on fingerprint <a href="?/fp/' . $hash . '">' . imgboard_fp_tag($hash) . '</a>');
-	header('Location: ?/fp/' . $hash . '#trust', true, $config['redirect_http']);
+	modLog('Removed a trust adjustment on fingerprint ' . imgboard_fp_log_link($hash));
+	header('Location: ?/fp/' . imgboard_fp_ref($hash) . '#trust', true, $config['redirect_http']);
 }
 
 function mod_imgboard_fp_view(Context $ctx, $hash) {
@@ -5623,9 +5707,17 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	if (!hasPermission($config['mod']['fp_hashed']))
 		error($config['error']['noaccess']);
 
-	$hash = preg_replace('/[^a-f0-9]/', '', (string)$hash);
-	if ($hash === '') error('Invalid fingerprint.');
-	$link = '<a href="?/fp/' . $hash . '">' . imgboard_fp_tag($hash) . '</a>';
+	$asked = preg_replace('/[^a-f0-9]/', '', (string)$hash);
+	if ($asked === '') error('Invalid fingerprint.');
+	$hash = imgboard_fp_uncloak($asked);
+	if (strlen($hash) > 32) error($config['error']['404']); // a cloak nobody was given
+	$ref = imgboard_fp_ref($hash);
+	if ($ref !== $asked && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+		$format = in_array($_GET['format'] ?? '', ['txt', 'json'], true) ? '&format=' . $_GET['format'] : '';
+		header('Location: ?/fp/' . $ref . $format, true, $config['redirect_http']);
+		return;
+	}
+	$link = imgboard_fp_log_link($hash);
 
 	if (isset($_POST['note'])) {
 		if (!hasPermission($config['mod']['create_notes']))
@@ -5640,7 +5732,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		$q->bindValue(':b', $note);
 		$q->execute() or error(db_error($q));
 		modLog('Added a note on fingerprint ' . $link);
-		header('Location: ?/fp/' . $hash . '#notes', true, $config['redirect_http']);
+		header('Location: ?/fp/' . imgboard_fp_ref($hash) . '#notes', true, $config['redirect_http']);
 		return;
 	}
 
@@ -5660,7 +5752,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		$q->bindValue(':r', $reason);
 		$q->execute() or error(db_error($q));
 		modLog('Adjusted trust (' . ($delta > 0 ? '+' : '') . $delta . ') on fingerprint ' . $link);
-		header('Location: ?/fp/' . $hash . '#trust', true, $config['redirect_http']);
+		header('Location: ?/fp/' . imgboard_fp_ref($hash) . '#trust', true, $config['redirect_http']);
 		return;
 	}
 
@@ -5678,7 +5770,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
 			imgboard_ban_set_type((int)$ban_id, (string)$_POST['ban_type']);
 		modLog('Banned fingerprint ' . $link);
-		header('Location: ?/fp/' . $hash, true, $config['redirect_http']);
+		header('Location: ?/fp/' . imgboard_fp_ref($hash), true, $config['redirect_http']);
 		return;
 	}
 
@@ -5701,7 +5793,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		unset($h);
 		modLog('Downloaded raw fingerprint history');
 		header('Content-Type: application/json; charset=utf-8');
-		header('Content-Disposition: attachment; filename="fingerprint-' . $hash . '.json"');
+		header('Content-Disposition: attachment; filename="fingerprint-' . $ref . '.json"');
 		header('X-Content-Type-Options: nosniff');
 		echo json_encode($history, JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE);
 		return;
@@ -5723,7 +5815,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		if ($report_text === null)
 			error($config['error']['noaccess']);
 		header('Content-Type: text/plain; charset=utf-8');
-		header('Content-Disposition: attachment; filename="fingerprint-' . $hash . '.txt"');
+		header('Content-Disposition: attachment; filename="fingerprint-' . $ref . '.txt"');
 		header('X-Content-Type-Options: nosniff');
 		echo $report_text;
 		return;
@@ -5852,7 +5944,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		$q = query("SELECT ``imgboard_fp_notes``.*, `username` FROM ``imgboard_fp_notes`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `fp_key` IN ($keys) ORDER BY `time` DESC") or error(db_error());
 		foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $n) {
 			$n['scope'] = 'fp'; $n['native'] = true;
-			$n['scope_label'] = 'FP ' . $tag; $n['scope_url'] = '?/fp/' . $hash;
+			$n['scope_label'] = 'FP ' . imgboard_fp_show($hash); $n['scope_url'] = '?/fp/' . $ref;
 			$notes[] = $n;
 		}
 		// Merge in the notes on every address tied to this fingerprint.
@@ -5976,14 +6068,15 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'first'       => $first,
 	]);
 
-	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
+	echo mod_page(($can_raw ? 'FP ' : 'FP cloak ') . $tag, 'mod/imgboard_fp.html', [
 		'verdict'     => $verdict,
 		'browser'     => $browser,
 		'same_machine' => $same_machine,
 		'timeline'    => $can_ip ? imgboard_fp_timeline($hash, $can_raw) : [],
 		'privacy'     => $can_ip ? $privacy : '',
 		'privacy_notes' => $can_raw && is_array($components['privacy']['notes'] ?? null) ? array_filter($components['privacy']['notes'], 'is_string') : [],
-		'sha256'      => imgboard_fp_sha256($hash),
+		'sha256'      => $can_raw ? imgboard_fp_sha256($hash) : '',
+		'cloak'       => imgboard_fp_cloak($hash),
 		'found'       => $rows || $activity['total'] || $activity['visits'],
 		'notes'       => $notes,
 		'bans'        => $fp_bans,
@@ -5991,11 +6084,11 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'can_note'    => hasPermission($config['mod']['create_notes']),
 		'can_unnote'  => hasPermission($config['mod']['remove_notes']),
 		'can_ban'     => hasPermission($config['mod']['ban']),
-		'fp_action'   => '?/fp/' . $hash,
+		'fp_action'   => '?/fp/' . $ref,
 		'boards'      => listBoards(),
 		'reasons'     => $config['premade_ban_reasons'],
-		'token'       => make_secure_link_token('fp/' . $hash),
-		'hash'        => $hash,
+		'token'       => make_secure_link_token('fp/' . $ref),
+		'hash'        => $ref,
 		'tag'         => $tag,
 		'can_ip'      => $can_ip,
 		'can_raw'     => $can_raw,
@@ -6148,14 +6241,19 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 		}
 	}
 
+	// Staff without fp_raw get hashes of the ids, marked as such.
+	$id = fn($v) => $can_raw ? (string)$v : 'cloak:' . substr(imgboard_fp_cloak($v), 0, 16);
+	$ids = fn(array $set) => $set ? implode(', ', array_map($id, array_keys($set))) : '-';
+
 	$L = []; $sep = str_repeat('=', 64);
 	$L[] = $sep;
 	$L[] = ' ' . imgboard_setting_get('fp_label', 'DTEG') . ' - browser fingerprint report';
 	$L[] = $sep;
-	$L[] = sprintf('%-15s: %s', 'Fingerprint', $hash);
+	$L[] = sprintf('%-15s: %s', 'Fingerprint', $can_raw ? $hash : 'cloak:' . imgboard_fp_cloak($hash));
 	$L[] = sprintf('%-15s: %s', 'Generated', gmdate('Y-m-d H:i') . ' UTC');
 	$L[] = sprintf('%-15s: %s', 'Viewer role', $role_name);
 	$L[] = sprintf('%-15s: %s', 'Scope', $can_raw ? 'full (raw device signals included)' : 'bare-bones (moderation data only)');
+	if (!$can_raw) $L[] = sprintf('%-15s: %s', 'Cloak', 'values marked cloak: are hashes, not the real fingerprint, cookie or HWID');
 	$L[] = '';
 	$L[] = 'Legend  Trust: 0-100, higher = fewer spoofing tells.  Network: Tor / I2P / VPN/Proxy / clear / unknown.';
 	$L[] = '';
@@ -6167,23 +6265,23 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	foreach ($browser['why'] as $w) { $L[] = '- ' . $w; }
 	$L[] = '';
 	$L[] = '--- Sightings ' . str_repeat('-', 50);
-	$L[] = sprintf('%-3s %-16s %-16s %-5s %-5s %-39s %-10s %-13s %s', '#', 'Last seen', 'First seen', 'Hits', 'Trust', 'IP', 'Network', 'Cookie', 'HWID');
+	$L[] = sprintf('%-3s %-16s %-16s %-5s %-5s %-39s %-10s %-23s %s', '#', 'Last seen', 'First seen', 'Hits', 'Trust', 'IP', 'Network', 'Cookie', 'HWID');
 	$n = 1;
 	foreach ($rows as $r) {
-		$L[] = sprintf('%-3d %-16s %-16s %-5s %-5s %-39s %-10s %-13s %s',
+		$L[] = sprintf('%-3d %-16s %-16s %-5s %-5s %-39s %-10s %-23s %s',
 			$n++, date('Y-m-d H:i', (int)$r['last_seen']), date('Y-m-d H:i', (int)$r['first_seen']),
 			$r['hits'], ($r['trust'] === null ? '?' : $r['trust']),
-			($r['ip'] ?: '-'), imgboard_fp_network($r['ip']), substr(($r['cookie_id'] ?: '-'), 0, 12), ($r['hwid'] ?: '-'));
+			($r['ip'] ?: '-'), imgboard_fp_network($r['ip']), $r['cookie_id'] ? substr($id($r['cookie_id']), 0, $can_raw ? 12 : 22) : '-', $r['hwid'] ? $id($r['hwid']) : '-');
 	}
 	// Full identifier dump: every distinct hash / cookie / hwid / IP tied to this device.
 	$fp_hashes = [];
 	foreach ($rows as $r) { if (!empty($r['fp_hash'])) { $fp_hashes[$r['fp_hash']] = true; } }
 	$L[] = '';
 	$L[] = '--- Identifiers ' . str_repeat('-', 48);
-	$L[] = sprintf('%-15s: %s', 'Stable hash', $latest['stable_hash'] ?: '-');
-	$L[] = sprintf('%-15s: %s', 'FP hash(es)', $fp_hashes ? implode(', ', array_keys($fp_hashes)) : '-');
-	$L[] = sprintf('%-15s: %s', 'Cookies', $cookie_ids ? implode(', ', array_keys($cookie_ids)) : '-');
-	$L[] = sprintf('%-15s: %s', 'HWIDs', $hwids ? implode(', ', array_keys($hwids)) : '-');
+	$L[] = sprintf('%-15s: %s', 'Stable hash', $latest['stable_hash'] ? $id($latest['stable_hash']) : '-');
+	$L[] = sprintf('%-15s: %s', 'FP hash(es)', $ids($fp_hashes));
+	$L[] = sprintf('%-15s: %s', 'Cookies', $ids($cookie_ids));
+	$L[] = sprintf('%-15s: %s', 'HWIDs', $ids($hwids));
 	$L[] = sprintf('%-15s: %s', 'Last user agent', $latest['user_agent'] ?: '-');
 	$L[] = 'IPs (' . count($ips) . '):';
 	if ($ips) { foreach (array_keys($ips) as $ipv) { $L[] = sprintf('  %-39s  %s', $ipv, imgboard_fp_network($ipv)); } }
@@ -6197,11 +6295,11 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	if ($with_matches && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
 		$matches = imgboard_fp_precise_match($hash, $components, array_keys($ips), array_keys($cookie_ids), 15);
 		if ($matches) {
-			$L[] = sprintf('%-3s %-6s %-8s %-16s %-8s %s', '#', 'Conf', 'Overlap', 'Fingerprint', 'SharesID', 'Differs on');
+			$L[] = sprintf('%-3s %-6s %-8s %-22s %-8s %s', '#', 'Conf', 'Overlap', 'Fingerprint', 'SharesID', 'Differs on');
 			$i = 1;
 			foreach ($matches as $m) {
-				$L[] = sprintf('%-3d %-6s %-8s %-16s %-8s %s', $i++,
-					(($m['confidence'] ?? $m['score']) . '%'), ($m['score'] . '%'), $m['tag'],
+				$L[] = sprintf('%-3d %-6s %-8s %-22s %-8s %s', $i++,
+					(($m['confidence'] ?? $m['score']) . '%'), ($m['score'] . '%'), $can_raw ? $m['tag'] : $id($m['hash']),
 					(!empty($m['hard']) ? 'yes' : '-'), ($m['diff'] ? implode(',', $m['diff']) : 'nothing'));
 			}
 		} else {
@@ -6212,7 +6310,7 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	if ($with_matches && isset($components['nav'])) {
 		foreach (imgboard_fp_same_machine((string)($latest['stable_hash'] ?? $hash), imgboard_fp_machine_key($components),
 			array_map(fn($a) => imgboard_net_key((string)$a), array_keys($ips))) as $m) {
-			$L[] = sprintf('%-17s: %s  %s%s', 'Same computer', $m['tag'], $m['browser'], $m['common'] ? '  (a common kind of computer)' : '');
+			$L[] = sprintf('%-17s: %s  %s%s', 'Same computer', $can_raw ? $m['tag'] : $id($m['hash']), $m['browser'], $m['common'] ? '  (a common kind of computer)' : '');
 		}
 	}
 

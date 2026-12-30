@@ -1076,6 +1076,12 @@ function post(array $post) {
 	return $pdo->lastInsertId();
 }
 
+// Posts made on a board in the last hour, or only the threads started.
+function posts_last_hour(string $uri, bool $threads = false): int {
+	$query = query(sprintf('SELECT COUNT(*) FROM ``posts_%s`` WHERE `time` > %d%s', $uri, time() - 3600, $threads ? ' AND `thread` IS NULL' : '')) or error(db_error());
+	return (int)$query->fetchColumn();
+}
+
 function thread_too_old_to_bump(int $time): bool {
 	global $config;
 	return $config['bump_max_days'] > 0 && $time < time() - $config['bump_max_days'] * 86400;
@@ -2409,6 +2415,10 @@ function markup(&$body, $track_cites = false, $op = false) {
 			}
 		}
 	}
+
+	// >>>#/word/ searches this board's catalog.
+	$body = preg_replace_callback('~(^|[\s(])&gt;&gt;&gt;#/([\w-]{1,30})/(?=[\s,.)?!]|$)~um', fn($m) =>
+		$m[1] . '<a href="' . $config['root'] . ($board['dir'] ?? '') . $config['catalog_link'] . '#search=' . rawurlencode($m[2]) . '">&gt;&gt;&gt;#/' . $m[2] . '/</a>', $body) ?? $body;
 
 	$tracked_cites = array_unique($tracked_cites, SORT_REGULAR);
 
