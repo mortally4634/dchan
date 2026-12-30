@@ -211,15 +211,17 @@
 	{% if near_matches is defined and near_matches %}
 	<h3 id="near">Near-match devices <span class="unimportant">(same hardware profile &mdash; likely the same user)</span></h3>
 	<p class="unimportant" style="margin-top:0">
-		Scored on the DTEG precise identity vector (per-signal sub-hashes). A high score with a
-		different cookie/IP is a strong ban-evasion / alt tell; <b>shares ID</b> means it also
-		shares an IP or cookie with this device (confirmed), not just the signal profile.
+		Scored on the DTEG precise identity vector (per-signal sub-hashes). <b>Conf</b> is the
+		rarity-weighted confidence (agreement on <em>rare</em> signals counts far more than on common
+		ones); <b>overlap</b> is the plain weighted match. A high score with a different cookie/IP is a
+		strong ban-evasion / alt tell; <b>shares ID</b> means it also shares an IP or cookie (confirmed).
 	</p>
 	<table class="modlog">
-		<tr><th>Match</th><th>Fingerprint</th><th>Shares ID</th><th>Differs on</th>{% if can_ip %}<th>Last IP</th>{% endif %}<th>Last seen</th><th>Trust</th></tr>
+		<tr><th>Conf</th><th>Overlap</th><th>Fingerprint</th><th>Shares ID</th><th>Differs on</th>{% if can_ip %}<th>Last IP</th>{% endif %}<th>Last seen</th><th>Trust</th></tr>
 		{% for m in near_matches %}
 		<tr>
-			<td class="k"><b>{{ m.score }}%</b>{% if m.exact %} <span class="capcode">[exact]</span>{% endif %} <span class="unimportant">({{ m.shared }} grp)</span></td>
+			<td class="k"><b>{{ m.confidence is defined ? m.confidence : m.score }}%</b>{% if m.rare_hit %} <span class="capcode" title="matched {{ m.rare_hit }} signal(s) that almost no other device shares">★{{ m.rare_hit }}</span>{% endif %}</td>
+			<td class="k">{{ m.score }}%{% if m.exact %} <span class="capcode">[exact]</span>{% endif %} <span class="unimportant">({{ m.shared }} grp)</span></td>
 			<td class="k"><a href="?/fp/{{ m.hash|e }}">{{ m.tag|e }}</a></td>
 			<td class="k">{% if m.hard %}<span class="capcode">yes</span>{% else %}<span class="unimportant">signal only</span>{% endif %}</td>
 			<td>{% for d in m.diff %}<span class="quote">{{ d|e }}</span>{% if not loop.last %} {% endif %}{% else %}<span class="unimportant">nothing</span>{% endfor %}</td>

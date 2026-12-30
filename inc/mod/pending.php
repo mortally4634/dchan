@@ -5324,26 +5324,49 @@ function imgboard_fp_precise_ban_match(string $device, ?array $vector = null, ?i
 	return $ban;
 }
 
+// How much to amplify a signal's weight by how RARE it is (device-count from the
+// index). Matching a one-of-a-kind canvas is near-proof of identity; matching a
+// signal half the population shares means little. 0/unknown -> neutral 1x.
+function imgboard_fp_rarity_boost(int $count): float {
+	if ($count <= 1) { return 3.0; }
+	if ($count === 2) { return 2.2; }
+	if ($count <= 5) { return 1.6; }
+	if ($count <= 20) { return 1.2; }
+	return 1.0;
+}
+
 // Score another device's precise vector against the viewed device's. Returns the
 // match row, or null if there is too little overlap / the score is below $min.
-function imgboard_fp_score_vector(array $self, array $other, int $min = 55): ?array {
+// `score` is the plain weighted overlap %. When $self_rarity (group => device-count)
+// is supplied, `confidence` re-weights each shared group by rarity, so a match that
+// agrees on the RARE signals reads as high-confidence even if a common one differs.
+function imgboard_fp_score_vector(array $self, array $other, int $min = 55, array $self_rarity = []): ?array {
 	$W = IMGBOARD_FP_PRECISE_WEIGHTS;
 	$matchedW = 0; $sharedW = 0; $shared = 0; $diff = []; $same = [];
+	$matchedC = 0.0; $sharedC = 0.0; $rareHit = 0;
 	foreach ($W as $g => $w) {
 		$a = $self[$g] ?? ''; $b = $other[$g] ?? '';
 		if ($a === '' || $b === '') { continue; }
-		$sharedW += $w; $shared++;
-		if ($a === $b) { $matchedW += $w; $same[] = $g; } else { $diff[] = $g; }
+		$boost = $self_rarity ? imgboard_fp_rarity_boost((int)($self_rarity[$g] ?? 0)) : 1.0;
+		$cw = $w * $boost;
+		$sharedW += $w; $sharedC += $cw; $shared++;
+		if ($a === $b) {
+			$matchedW += $w; $matchedC += $cw; $same[] = $g;
+			if ($boost >= 2.2) { $rareHit++; } // matched a signal <=2 devices share
+		} else { $diff[] = $g; }
 	}
 	if ($sharedW < 24 || $shared < 3) { return null; }
 	$score = (int)round(100 * $matchedW / $sharedW);
 	if ($score < $min) { return null; }
+	$confidence = $sharedC > 0 ? (int)round(100 * $matchedC / $sharedC) : $score;
 	return [
-		'score'  => $score,
-		'shared' => $shared,
-		'diff'   => $diff,
-		'same'   => $same,
-		'exact'  => $matchedW === $sharedW,
+		'score'      => $score,
+		'confidence' => $confidence,
+		'shared'     => $shared,
+		'diff'       => $diff,
+		'same'       => $same,
+		'rare_hit'   => $rareHit,
+		'exact'      => $matchedW === $sharedW,
 	];
 }
 
@@ -5358,6 +5381,10 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 
 	$self_ips     = array_fill_keys($self_ips, true);
 	$self_cookies = array_fill_keys(array_filter($self_cookies), true);
+
+	// Rarity of this device's own signals (one pass), so matches can be ranked by how
+	// IDENTIFYING the agreement is, not just how much overlaps.
+	$self_rarity = imgboard_fp_sig_rarity($self);
 
 	// Staff devices are left out of the user-linkage view, as elsewhere.
 	$staff_stable = [];
@@ -5407,7 +5434,7 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 		} catch (\Throwable $e) { /* metadata is best-effort */ }
 
 		foreach ($vectors as $st => $other) {
-			$sc = imgboard_fp_score_vector($self, $other, $min);
+			$sc = imgboard_fp_score_vector($self, $other, $min, $self_rarity);
 			if ($sc === null) { continue; }
 			$r = $meta[$st] ?? [];
 			$hard = (!empty($r['ip']) && isset($self_ips[$r['ip']]))
@@ -5450,7 +5477,9 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 		} catch (\Throwable $e) { return []; }
 	}
 
-	usort($out, fn($x, $y) => [$y['score'], $y['shared']] <=> [$x['score'], $x['shared']]);
+	// Rank by confidence (rarity-weighted) first, then raw overlap, then breadth.
+	usort($out, fn($x, $y) => [$y['confidence'] ?? $y['score'], $y['score'], $y['shared']]
+		<=> [$x['confidence'] ?? $x['score'], $x['score'], $x['shared']]);
 	return array_slice($out, 0, $limit);
 }
 
@@ -5832,7 +5861,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		// Alt cluster: the group of devices that hang together with this one. A strong
 		// match (>=75%) or a hard-linked (shared IP/cookie) match is treated as the same
 		// person; weaker matches are "possible". Gives staff a headline "suspected alts".
-		$strong = array_filter($near_matches, fn($m) => $m['score'] >= 75 || !empty($m['hard']));
+		$strong = array_filter($near_matches, fn($m) => ($m['confidence'] ?? $m['score']) >= 75 || $m['score'] >= 75 || !empty($m['hard']));
 		$cluster = [
 			'size'     => count($strong) + 1, // + this device
 			'strong'   => count($strong),
@@ -6066,10 +6095,11 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	if ($with_matches && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
 		$matches = imgboard_fp_precise_match($hash, $components, array_keys($ips), array_keys($cookie_ids), 15);
 		if ($matches) {
-			$L[] = sprintf('%-3s %-6s %-16s %-8s %s', '#', 'Match', 'Fingerprint', 'SharesID', 'Differs on');
+			$L[] = sprintf('%-3s %-6s %-8s %-16s %-8s %s', '#', 'Conf', 'Overlap', 'Fingerprint', 'SharesID', 'Differs on');
 			$i = 1;
 			foreach ($matches as $m) {
-				$L[] = sprintf('%-3d %-6s %-16s %-8s %s', $i++, $m['score'] . '%', $m['tag'],
+				$L[] = sprintf('%-3d %-6s %-8s %-16s %-8s %s', $i++,
+					(($m['confidence'] ?? $m['score']) . '%'), ($m['score'] . '%'), $m['tag'],
 					(!empty($m['hard']) ? 'yes' : '-'), ($m['diff'] ? implode(',', $m['diff']) : 'nothing'));
 			}
 		} else {
