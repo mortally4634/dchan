@@ -383,7 +383,7 @@ function mod_search(Context $ctx, $type, $search_query_escaped, $page_no = 1) {
 
 	// A whole cloak finds the posts of the fingerprint or cookie it stands for.
 	if (isset($cloaked) && $cloaked !== trim($search_query))
-		$sql_like = '(`fp_hash` = ' . $pdo->quote($cloaked) . ' OR `cookie_id` = ' . $pdo->quote($cloaked) . ')';
+		$sql_like = '(`fp_hash` = ' . $pdo->quote($cloaked) . ' OR `cookie_id` IN (' . implode(',', array_map([$pdo, 'quote'], imgboard_fp_cookies($cloaked))) . '))';
 
 	// Compile SQL query
 
