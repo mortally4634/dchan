@@ -67,7 +67,12 @@
 			<tr><td class="k">Cookies</td><td>{% for c in cookie_ids %}<a href="?/search/posts/{{ c|e }}"><code>{{ c[:12]|e }}</code></a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
 		{% endif %}
 		{% if trust is not null %}
-			<tr><td class="k">Trust</td><td>{{ trust }}/100 <span class="unimportant">(higher = fewer spoof tells)</span>{% if sfs_penalty %} <span class="quote" title="StopForumSpam listing docked {{ sfs_penalty }} from a reported {{ trust_raw }}/100">&minus;{{ sfs_penalty }} StopForumSpam</span>{% endif %}</td></tr>
+			<tr><td class="k">Trust</td><td>
+				<b>{{ trust }}/100</b> <span class="unimportant">(higher = fewer spoof tells)</span>
+				{# verbose composite: client base, minus SFS, plus/minus staff contributions #}
+				<span class="unimportant">[ base {{ trust_raw is null ? '50*' : trust_raw }}{% if sfs_penalty %} &minus; {{ sfs_penalty }} SFS{% endif %}{% if staff_delta %} {{ staff_delta > 0 ? '+' : '&minus;' }} {{ staff_delta|abs }} staff{% endif %} ]</span>
+				{% if trust_raw is null %}<span class="unimportant">(*no client report &mdash; from neutral 50)</span>{% endif %}
+			</td></tr>
 			<tr><td class="k">Spoof tells</td><td>{% for l in lies %}<span class="quote">{{ l|e }}</span>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</td></tr>
 		{% endif %}
 		{% for label, value in device %}
@@ -98,6 +103,35 @@
 		<textarea name="note" rows="3" cols="48" required></textarea><br>
 		<input type="submit" value="New note">
 	</form>
+	{% endif %}
+
+	{% if can_trust or trust_adjustments %}
+	<h3 id="trust">Staff trust contributions
+		<span class="unimportant">(net {{ staff_delta > 0 ? '+' ~ staff_delta : staff_delta }} to the shown score)</span></h3>
+	<table class="modlog">
+		{% for a in trust_adjustments %}
+		<tr>
+			<td class="k">{{ a.time|date('Y-m-d H:i') }}</td>
+			<td class="k">{{ a.username ? a.username|e : 'deleted?' }}</td>
+			<td class="k"><b>{{ a.delta > 0 ? '+' ~ a.delta : a.delta }}</b></td>
+			<td>{{ a.reason|e }}</td>
+			{% if can_trust %}<td class="k"><a href="?/fp/{{ hash|e }}/remove_trust/{{ a.id }}">[remove]</a></td>{% endif %}
+		</tr>
+		{% else %}
+		<tr><td class="unimportant">No staff adjustments.</td></tr>
+		{% endfor %}
+	</table>
+	{% if can_trust %}
+	<form action="{{ fp_action|e }}" method="post">
+		<input type="hidden" name="token" value="{{ token }}">
+		<label>Adjust trust by
+			<input type="number" name="trust_delta" min="-100" max="100" step="1" value="-10" style="width:5em" required>
+		</label>
+		<input type="text" name="trust_reason" maxlength="255" size="40" placeholder="reason (shown to staff)">
+		<input type="submit" value="Apply adjustment">
+		<br><span class="unimportant">Negative docks trust (suspected abuser the signals missed); positive vouches (false positive). Summed into the shown score; the client-reported trust is never rewritten.</span>
+	</form>
+	{% endif %}
 	{% endif %}
 
 	{% if can_bans %}

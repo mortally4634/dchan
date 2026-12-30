@@ -59,6 +59,7 @@
 	$config['mod']['fp_staff']    = 20; // Mod: staff accounts seen on a fingerprint
 	$config['mod']['fp_hashed']   = 10; // Janitor
 	$config['mod']['fp_ip_token'] = 5;  // Mediator
+	$config['mod']['fp_trust']    = 10; // Janitor: add/remove a staff trust adjustment on a fingerprint
 	// Fingerprint bans: besides the per-browser cookie, also match the device fingerprint
 	// (anywhere for staff bans, same network for automatic ones). Identical devices share a
 	// fingerprint. false = never match by device.
@@ -195,6 +196,7 @@
 	// Fingerprint activity page: everything on record for one fp, limited by rank.
 	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})']                 = 'secure_POST imgboard_fp_view';
 	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})/remove_note/(\d+)'] = 'secure imgboard_fp_note_remove';
+	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,32})/remove_trust/(\d+)'] = 'secure imgboard_fp_trust_remove';
 
 	// User fingerprint data: every visitor (posters + lurkers) with their
 	// fingerprint/hwid/cookie/IP, plus a .zip of per-visitor .txt files. The
@@ -275,7 +277,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.4.5';
+	$config['imgboard_dchan_version']     = '2.4.6';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

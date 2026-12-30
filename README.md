@@ -219,6 +219,11 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   per signal group) is scored against every other recorded device, so staff can near-pinpoint the
   same user across different cookies/IPs — even when a single signal is spoofed — for alt and
   ban-evasion hunting. "Shares ID" marks a match that also shares an IP or cookie (confirmed).
+- **Trust score** is a verbose composite — the client's spoof-tell base (weighted per tell, so it
+  lands on specific values like 54/100, not just multiples of 20), minus any StopForumSpam penalty,
+  plus **staff trust contributions**: Janitors and up can add a signed adjustment with a reason on a
+  fingerprint page (dock a known abuser the signals missed, or vouch for a false positive). Staff
+  adjustments are summed into the shown score and never rewrite the client-reported value.
 - **Fingerprint bans** (`?/fp-bans`, Mod+): a staff ban on a post or a fingerprint page holds every
   identifier on record for that fingerprint (browser cookies, device fingerprints, public
   addresses) anywhere, until the ban ends. A ban typed for one address asks which fingerprints
@@ -306,7 +311,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.4.5 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.4.6 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

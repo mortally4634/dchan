@@ -70,6 +70,24 @@
 	var LIES = [];
 	function lie(msg) { if (LIES.indexOf(msg) === -1) { LIES.push(msg); } }
 
+	// Per-tell penalty, so the trust score is specific (e.g. 54/100) instead of only
+	// ever landing on multiples of 20. The tells are free-text, so weight by keyword:
+	// outright automation + spoof contradictions hurt most, randomisation/noise less,
+	// anything unclassified gets a middling default. trust = clamp(0,100, 100 - Σ).
+	function lieWeight(msg) {
+		var m = String(msg).toLowerCase();
+		if (/webdriver|automation|headless|phantom|selenium|puppeteer|\.toString (patched|throws)|getter patched/.test(m)) { return 26; }
+		if (/contradict|implausible|zero screen|zero viewport|but platform=|but no touch/.test(m)) { return 22; }
+		if (/noise|randomi[sz]ed|per-canvas/.test(m)) { return 15; }
+		if (/spoof|lie|mismatch|inconsistent/.test(m)) { return 18; }
+		return 11;
+	}
+	function trustScore() {
+		var sum = 0;
+		for (var i = 0; i < LIES.length; i++) { sum += lieWeight(LIES[i]); }
+		return Math.max(0, Math.min(100, 100 - sum));
+	}
+
 	/* ---- native-integrity (lie) checks ----------------------------- */
 
 	function isNative(fn) {
@@ -713,7 +731,7 @@
 		}
 
 		var fp = hash(JSON.stringify(components));
-		var trust = Math.max(0, 100 - LIES.length * 20);
+		var trust = trustScore();
 		return { fp: fp, stable: stable, trust: trust, lies: LIES.slice(), components: components };
 	}
 

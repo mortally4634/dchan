@@ -5168,6 +5168,62 @@ function mod_imgboard_fp_note_remove(Context $ctx, $hash, $id) {
 	header('Location: ?/fp/' . $hash . '#notes', true, $config['redirect_http']);
 }
 
+/* ----------------------------------------------------------------------- *
+ *  Staff trust contributions
+ *
+ *  The DTEG trust score is client-reported ("fewer spoof tells = higher"). Staff
+ *  (Janitor+) can nudge it with a signed delta + a reason - e.g. dock a device
+ *  that is clearly a known spammer the signals didn't catch, or vouch for a
+ *  false-positive. Adjustments are stored separately and SUMMED into the trust
+ *  SHOWN on the FP + IP pages; the client-reported `trust` column and the stable
+ *  hash are never touched (same display-only discipline as the SFS penalty).
+ * ----------------------------------------------------------------------- */
+
+function imgboard_fp_trust_table(): void {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_fp_trust`` (
+		`id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+		`fp_key` varchar(32) CHARACTER SET ascii NOT NULL,
+		`mod` int(11) NOT NULL,
+		`time` int(11) NOT NULL,
+		`delta` smallint(6) NOT NULL,
+		`reason` varchar(255) NOT NULL DEFAULT '',
+		PRIMARY KEY (`id`),
+		KEY `k_key` (`fp_key`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+// All staff adjustments tied to a fingerprint (across its cookies, like notes),
+// newest first, with the staffer's name joined.
+function imgboard_fp_trust_adjustments(string $key): array {
+	global $pdo;
+	imgboard_fp_trust_table();
+	try {
+		$keys = implode(',', array_map([$pdo, 'quote'], imgboard_fp_cookies($key)));
+		$q = query("SELECT ``imgboard_fp_trust``.*, `username` FROM ``imgboard_fp_trust``
+			LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `fp_key` IN ($keys) ORDER BY `time` DESC");
+		return $q ? $q->fetchAll(PDO::FETCH_ASSOC) : [];
+	} catch (\Throwable $e) { return []; }
+}
+
+// Net staff delta for a fingerprint (sum of every adjustment on its cookies).
+function imgboard_fp_trust_sum(string $key): int {
+	$sum = 0;
+	foreach (imgboard_fp_trust_adjustments($key) as $a) { $sum += (int)$a['delta']; }
+	return $sum;
+}
+
+function mod_imgboard_fp_trust_remove(Context $ctx, $hash, $id) {
+	global $config;
+	if (!hasPermission($config['mod']['fp_trust']))
+		error($config['error']['noaccess']);
+	imgboard_fp_trust_table();
+	$q = prepare('DELETE FROM ``imgboard_fp_trust`` WHERE `id` = :id');
+	$q->bindValue(':id', (int)$id, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	modLog('Removed a trust adjustment on fingerprint <a href="?/fp/' . $hash . '">' . imgboard_fp_tag($hash) . '</a>');
+	header('Location: ?/fp/' . $hash . '#trust', true, $config['redirect_http']);
+}
+
 function mod_imgboard_fp_view(Context $ctx, $hash) {
 	global $mod, $pdo;
 	$config = $ctx->get('config');
@@ -5192,6 +5248,26 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		$q->execute() or error(db_error($q));
 		modLog('Added a note on fingerprint ' . $link);
 		header('Location: ?/fp/' . $hash . '#notes', true, $config['redirect_http']);
+		return;
+	}
+
+	if (isset($_POST['trust_delta'])) {
+		if (!hasPermission($config['mod']['fp_trust']))
+			error($config['error']['noaccess']);
+		$delta = (int)$_POST['trust_delta'];
+		if ($delta < -100 || $delta > 100) error('Adjustment out of range.');
+		if ($delta === 0) error('Adjustment must be non-zero.');
+		$reason = mb_substr(trim((string)($_POST['trust_reason'] ?? '')), 0, 255);
+		imgboard_fp_trust_table();
+		$q = prepare('INSERT INTO ``imgboard_fp_trust`` (`fp_key`, `mod`, `time`, `delta`, `reason`) VALUES (:k, :m, :t, :d, :r)');
+		$q->bindValue(':k', $hash);
+		$q->bindValue(':m', $mod['id'], PDO::PARAM_INT);
+		$q->bindValue(':t', time(), PDO::PARAM_INT);
+		$q->bindValue(':d', $delta, PDO::PARAM_INT);
+		$q->bindValue(':r', $reason);
+		$q->execute() or error(db_error($q));
+		modLog('Adjusted trust (' . ($delta > 0 ? '+' : '') . $delta . ') on fingerprint ' . $link);
+		header('Location: ?/fp/' . $hash . '#trust', true, $config['redirect_http']);
 		return;
 	}
 
@@ -5287,7 +5363,22 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		? imgboard_sfs_for_ips(array_keys($ips)) : null;
 	$sfs_penalty = ($sfs && $sfs['listed']) ? imgboard_sfs_trust_penalty($sfs) : 0;
 	$trust_raw   = $latest['trust'] ?? null;
-	$trust_shown = ($trust_raw === null) ? null : max(0, (int)$trust_raw - $sfs_penalty);
+
+	// Staff trust contributions (Janitor+): a net signed delta, summed into the
+	// score shown. The client-reported `trust` column itself is never rewritten.
+	$trust_adjustments = imgboard_fp_trust_adjustments($hash);
+	$staff_delta = 0;
+	foreach ($trust_adjustments as $a) { $staff_delta += (int)$a['delta']; }
+
+	// Shown trust is a verbose composite: client base - SFS penalty + staff delta.
+	// When there is no client report but staff have weighed in, show their standing
+	// from a neutral 50 so the contribution is still visible.
+	if ($trust_raw === null && !$trust_adjustments) {
+		$trust_shown = null;
+	} else {
+		$base = ($trust_raw === null) ? 50 : (int)$trust_raw;
+		$trust_shown = max(0, min(100, $base - $sfs_penalty + $staff_delta));
+	}
 
 	$groups = []; $device = [];
 	if ($can_raw) {
@@ -5441,6 +5532,9 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'trust_raw'   => $trust_raw,
 		'sfs'         => $sfs,
 		'sfs_penalty' => $sfs_penalty,
+		'staff_delta'       => $staff_delta,
+		'trust_adjustments' => $trust_adjustments,
+		'can_trust'         => hasPermission($config['mod']['fp_trust']),
 		'user_agent'  => $can_ip ? ($latest['user_agent'] ?? '') : '',
 		'lies'        => $lies,
 		'device'      => $device,
@@ -5530,8 +5624,18 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	$sfs = $sfs_on ? imgboard_sfs_for_ips(array_keys($ips), $live_sfs) : ['listed' => false, 'confidence' => null, 'frequency' => 0, 'ip' => null];
 	$sfs_penalty = $sfs['listed'] ? imgboard_sfs_trust_penalty($sfs) : 0;
 	$trust_raw = $latest['trust'];
-	$trust_shown = ($trust_raw === null ? '?' : max(0, (int)$trust_raw - $sfs_penalty) . '/100'
-		. ($sfs_penalty ? ' (' . $trust_raw . ' -' . $sfs_penalty . ' StopForumSpam)' : ''));
+	$staff_delta = imgboard_fp_trust_sum($hash);
+	if ($trust_raw === null && $staff_delta === 0) {
+		$trust_shown = '?';
+	} else {
+		$base = ($trust_raw === null) ? 50 : (int)$trust_raw;
+		$final = max(0, min(100, $base - $sfs_penalty + $staff_delta));
+		$parts = [];
+		if ($sfs_penalty)       $parts[] = '-' . $sfs_penalty . ' StopForumSpam';
+		if ($staff_delta !== 0) $parts[] = ($staff_delta > 0 ? '+' : '') . $staff_delta . ' staff';
+		if ($trust_raw === null) $parts[] = 'no client report, from 50';
+		$trust_shown = $final . '/100' . ($parts ? ' (' . implode(', ', $parts) . ')' : '');
+	}
 
 	$highlights = array_values(array_filter([
 		['label' => 'Trust',         'value' => $trust_shown],

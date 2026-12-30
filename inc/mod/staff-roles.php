@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798605451;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798619940;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -66,6 +66,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Your ban form is the short one: IP/subnet, reason, length, boards, <b>Also block</b> and <b>Show this post in the ban list</b>. The Screamer / Blacklist ban types, the public attached message and the fingerprint .txt are Mod-and-up options.',
 			'The ban list is cloaked for you too: masked IPs, staff shown as "?", and no fingerprint or ban-type badges.',
 			'Work the report queue, and approve or deny Mediator proposals.',
+			'On a fingerprint page (?/fp) you can add a <b>trust contribution</b>: a signed adjustment with a reason, summed into the trust score shown there and on the IP page &mdash; dock a device you know is a spammer the signals missed, or vouch for a false positive. It never rewrites the client-reported trust, and any adjustment can be removed.',
 			'Suggest word and link blocklist entries (on the Blocks page), and send private messages.' ],
 		20 => [ 'Manage the Blocks page &mdash; word, link and file-hash blockers and the IP &amp; fingerprint ban registry, all in one place &mdash; plus the ban list, unbans and ban appeals.',
 			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
