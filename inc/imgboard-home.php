@@ -152,6 +152,35 @@ function imgboard_render_home($mod = false): string {
 		}
 	}
 
+	// Popular threads: replies in the last week, counting less the older the thread is.
+	$popular = [];
+	if ($config['home_popular'] > 0) {
+		$month = 30 * 86400;
+		foreach ($board_table as $b) {
+			$q = prepare(sprintf("SELECT t.`id`, t.`thread`, t.`slug`, t.`subject`, t.`body_nomarkup`, t.`time`, COUNT(*) AS `replies`, SUM(r.`time` >= :week) AS `recent`
+				FROM ``posts_%s`` t JOIN ``posts_%s`` r ON r.`thread` = t.`id`
+				WHERE t.`thread` IS NULL AND t.`approved_link` = 1 AND t.`time` >= :month
+				GROUP BY t.`id` HAVING `replies` >= 10 AND `recent` > 0", $b['uri'], $b['uri']));
+			$q->bindValue(':week', time() - 7 * 86400, PDO::PARAM_INT);
+			$q->bindValue(':month', time() - $month, PDO::PARAM_INT);
+			if (!$q->execute()) continue;
+			while ($p = $q->fetch(PDO::FETCH_ASSOC)) {
+				$p['board'] = $b['uri'];
+				$p['score'] = $p['recent'] * (1 - (time() - $p['time']) / $month);
+				$popular[] = $p;
+			}
+		}
+		usort($popular, fn($a, $b) => $b['score'] <=> $a['score']);
+		$popular = array_slice($popular, 0, (int)$config['home_popular']);
+		foreach ($popular as &$p) {
+			openBoard($p['board']);
+			$p['link'] = $config['root'] . $board['dir'] . $config['dir']['res'] . link_for($p);
+			$text = trim((string)$p['subject']) !== '' ? $p['subject'] : trim(strip_tags(remove_modifiers((string)$p['body_nomarkup'])));
+			$p['title'] = $text === '' ? 'No. ' . $p['id'] : (mb_strlen($text) > 70 ? mb_substr($text, 0, 70) . '…' : $text);
+		}
+		unset($p);
+	}
+
 	return Element('imgboard_home.html', [
 		'config'         => $config,
 		'boards'         => $boards,
@@ -160,6 +189,7 @@ function imgboard_render_home($mod = false): string {
 		'stats'          => $stats,
 		'recent_images'  => $recent_images,
 		'recent_posts'   => $recent_posts,
+		'popular'        => $popular,
 		'mirrors'        => imgboard_hidden_mirrors(),
 		// Mod gets the mod bar (staff boards + dashboard + pending); everyone
 		// else gets the plain public bar.

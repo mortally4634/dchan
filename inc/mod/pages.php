@@ -1207,7 +1207,7 @@ function mod_edit_ban(Context $ctx, $ban_id) {
 		$to = $_POST['board'] ?? ($args['current_board'] ?: '*');
 		$to = $to === '*' ? false : $to;
 		imgboard_require_ban_scope($to);
-		Bans::edit_ban((int)$ban_id, (string)($_POST['reason'] ?? ''), (string)($_POST['length'] ?? ''), $to);
+		Bans::edit_ban((int)$ban_id, (string)($_POST['reason'] ?? ''), (string)($_POST['length'] ?? ''), $to, (string)($_POST['range'] ?? ''), (string)($_POST['note'] ?? ''));
 
 		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
 		return;
@@ -1258,6 +1258,7 @@ function mod_ban(Context $ctx) {
 	$identity = fn(string $key) => [ 'fp_hash' => $key, 'ip' => $ip ];
 	$ban_id = Bans::new_ban($_POST['ip'], $_POST['reason'], $_POST['length'], $scope, false, false,
 		$chosen ? $identity($chosen[0]) : false);
+	imgboard_ban_note_set($ban_id, $_POST['note'] ?? '');
 	foreach (array_slice($chosen, 1) as $key) {
 		imgboard_fp_ban_capture($ban_id, $identity($key), true);
 	}
@@ -1823,6 +1824,7 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 		// fingerprint, not just their IP (Bans::new_ban -> imgboard_fp_ban_capture).
 		$new_ban_id = Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $_POST['board'] == '*' ? false : $_POST['board'],
 			false, $snap, $_post);
+		imgboard_ban_note_set($new_ban_id, $_POST['note'] ?? '');
 		if (isset($_POST['ban_type']) && hasPermission($config['mod']['ban_special'], $board) && function_exists('imgboard_ban_set_type'))
 			imgboard_ban_set_type((int)$new_ban_id, (string)$_POST['ban_type']);
 
@@ -2450,9 +2452,29 @@ function mod_users(Context $ctx, $created_id = null) {
 	foreach ($users as &$user) {
 		$user['promote_token'] = make_secure_link_token("users/{$user['id']}/promote");
 		$user['demote_token'] = make_secure_link_token("users/{$user['id']}/demote");
+		$user['twostep'] = imgboard_twostep_on((int)$user['id']);
 	}
 
-	mod_page(sprintf('%s (%d)', _('Manage users'), count($users)), $config['file_mod_users'], [ 'users' => $users, 'created_id' => $created_id ], $mod);
+	mod_page(sprintf('%s (%d)', _('Manage users'), count($users)), $config['file_mod_users'], [
+		'users' => $users,
+		'created_id' => $created_id,
+		'end_token' => make_secure_link_token('users/end-sessions'),
+	], $mod);
+}
+
+// Log out every staff member except the one asking.
+function mod_end_sessions(Context $ctx) {
+	global $mod;
+	$config = $ctx->get('config');
+	if (!hasPermission($config['mod']['site_settings']))
+		error($config['error']['noaccess']);
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		imgboard_confirm_password();
+		$query = query('SELECT `id` FROM ``mods`` WHERE `id` != ' . (int)$mod['id']) or error(db_error());
+		foreach ($query->fetchAll(PDO::FETCH_COLUMN) as $id) imgboard_setting_set('logout_' . $id, (string)time());
+		modLog('Logged out all other staff');
+	}
+	header('Location: ?/' . imgboard_mod_ext('users'), true, $config['redirect_http']);
 }
 
 function mod_user_promote(Context $ctx, $uid, $action) {

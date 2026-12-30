@@ -461,6 +461,7 @@ if (isset($_POST['delete'])) {
 				modLog("User at $ip deleted file from their own post #$id");
 			} else {
 				// Delete entire post
+				if (!$post['thread']) refuse_protected_thread((int)$id, (int)$post['time']);
 				deletePost($id);
 				modLog("User at $ip deleted their own post #$id");
 			}
@@ -853,7 +854,7 @@ if (isset($_POST['delete'])) {
 
 	//Check if thread exists
 	if (!$post['op']) {
-		$query = prepare(sprintf("SELECT `sticky`,`locked`,`cycle`,`sage`,`slug`,`body_nomarkup` FROM ``posts_%s`` WHERE `id` = :id AND `thread` IS NULL LIMIT 1", $board['uri']));
+		$query = prepare(sprintf("SELECT `sticky`,`locked`,`cycle`,`sage`,`slug`,`time`,`body_nomarkup` FROM ``posts_%s`` WHERE `id` = :id AND `thread` IS NULL LIMIT 1", $board['uri']));
 		$query->bindValue(':id', $post['thread'], PDO::PARAM_INT);
 		$query->execute() or error(db_error());
 
@@ -1699,7 +1700,7 @@ if (isset($_POST['delete'])) {
 		query('INSERT INTO ``cites`` VALUES ' . implode(', ', $insert_rows)) or error(db_error());
 	}
 
-	if (!$post['op'] && strtolower($post['email']) != 'sage' && !$thread['sage'] && ($config['reply_limit'] == 0 || $numposts['replies']+1 < $config['reply_limit'])) {
+	if (!$post['op'] && strtolower($post['email']) != 'sage' && !$thread['sage'] && !thread_too_old_to_bump((int)$thread['time']) && ($config['reply_limit'] == 0 || $numposts['replies']+1 < $config['reply_limit'])) {
 		bumpThread($post['thread']);
 	}
 

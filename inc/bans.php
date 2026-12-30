@@ -365,6 +365,7 @@ class Bans {
 			if (!$filter_ips) {
 				$ban['type'] = $type_map[(int)$ban['id']] ?? 'normal';
 				$ban['fp_links'] = $fp_counts[(int)$ban['id']] ?? 0;
+				$ban['note'] = imgboard_ban_note($ban['id']);
 			}
 
 			$json = json_encode($ban);
@@ -441,9 +442,23 @@ class Bans {
 		return $end === false || $end > 4294967295 ? false : $end; // all the column can hold
 	}
 
+	// The network around a ban's address: 'narrow' or 'wide'. Never smaller than what it covers now.
+	static private function wider_range(int $ban_id, string $size): array {
+		$bits = [ 'narrow' => [ 4 => 24, 16 => 48 ], 'wide' => [ 4 => 16, 16 => 32 ] ][$size] ?? error('Unknown range.');
+		$query = query('SELECT `ipstart`, `ipend` FROM ``bans`` WHERE `id` = ' . $ban_id) or error(db_error());
+		list($start, $end) = $query->fetch(PDO::FETCH_NUM) ?: error('That ban no longer exists.');
+		$ip = inet_ntop($start);
+		if (function_exists('imgboard_hs_label') && imgboard_hs_label($ip) !== '')
+			error('Tor and I2P visitors have no real address, so a range would hit unrelated people.');
+		$range = self::parse_range($ip . '/' . $bits[strlen($start)]);
+		if (strcmp($range[1], $end ?? $start) <= 0 && strcmp($range[0], $start) >= 0)
+			error('This ban already covers that much.');
+		return $range;
+	}
+
 	// Change a ban in place, so its appeals, linked devices, type and saved picture stay with it.
 	// An empty reason or length leaves that part as it was.
-	static public function edit_ban(int $ban_id, string $reason, string $length, $ban_board): void {
+	static public function edit_ban(int $ban_id, string $reason, string $length, $ban_board, string $range = '', string $note = ''): void {
 		if ($ban_board && !getBoardInfo($ban_board))
 			error('There is no board with that name.');
 
@@ -464,6 +479,12 @@ class Bans {
 			$log[] = 'reason: ' . utf8tohtml($reason);
 		}
 
+		if ($range !== '') {
+			list($start, $end_ip) = self::wider_range($ban_id, $range);
+			$set[] = '`ipstart` = :ipstart, `ipend` = :ipend';
+			$log[] = 'now covers ' . cloak_mask(self::range_to_string([ $start, $end_ip ]));
+		}
+
 		$query = prepare('UPDATE ``bans`` SET ' . implode(', ', $set) . ' WHERE `id` = :id');
 		$query->bindValue(':id', $ban_id, PDO::PARAM_INT);
 		$query->bindValue(':board', $ban_board ?: null, $ban_board ? PDO::PARAM_STR : PDO::PARAM_NULL);
@@ -471,7 +492,12 @@ class Bans {
 			$query->bindValue(':expires', $end, $end === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
 		if (trim($reason) !== '')
 			$query->bindValue(':reason', $reason);
+		if ($range !== '') {
+			$query->bindValue(':ipstart', $start);
+			$query->bindValue(':ipend', $end_ip);
+		}
 		$query->execute() or error(db_error($query));
+		imgboard_ban_note_set($ban_id, $note);
 
 		modLog("Edited ban <small># $ban_id</small>: " . implode(', ', $log));
 		Vichan\Functions\Theme\rebuild_themes('bans');

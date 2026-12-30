@@ -564,6 +564,17 @@
 	// Reply limit (stops bumping thread when this is reached).
 	$config['reply_limit'] = 250;
 
+	// Threads older than this many days are no longer bumped by replies. 0 to disable.
+	$config['bump_max_days'] = 0;
+	// People cannot delete their own thread once it has more replies than this, or is older than
+	// this many hours. 0 to disable. Staff always can.
+	$config['thread_delete_max_replies'] = 0;
+	$config['thread_delete_max_hours'] = 0;
+	// How many popular threads the homepage lists. 0 to hide the box.
+	$config['home_popular'] = 5;
+	// Every staff member must turn on two-step login before using the mod panel.
+	$config['twostep_required'] = false;
+
 	// Image hard limit (stops allowing new image replies when this is reached if not zero).
 	$config['image_hard_limit'] = 0;
 	// Reply hard limit (stops allowing new replies when this is reached if not zero).

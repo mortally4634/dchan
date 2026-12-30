@@ -4430,6 +4430,48 @@ function imgboard_fp_ban_delete(int $ban_id): void {
 	$q->execute() or error(db_error($q));
 }
 
+/* ---- Staff notes on bans ------------------------------------------------ *
+ *  Never shown to the banned person or in the public ban list.
+ * ----------------------------------------------------------------------- */
+function imgboard_ban_notes_table(): string {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_ban_notes`` (
+		`ban_id` INT NOT NULL,
+		`note` VARCHAR(500) NOT NULL,
+		PRIMARY KEY (`ban_id`)
+	) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci") or error(db_error());
+	return 'imgboard_ban_notes';
+}
+
+function imgboard_ban_note_set(int $ban_id, $note): void {
+	$note = is_string($note) ? mb_substr(trim($note), 0, 500) : '';
+	if ($note === '') return;
+	imgboard_ban_notes_table();
+	query("DELETE n FROM ``imgboard_ban_notes`` n LEFT JOIN ``bans`` b ON b.`id` = n.`ban_id` WHERE b.`id` IS NULL") or error(db_error());
+	if ($note === '-') {
+		query('DELETE FROM ``imgboard_ban_notes`` WHERE `ban_id` = ' . $ban_id) or error(db_error());
+		return;
+	}
+	$q = prepare("REPLACE INTO ``imgboard_ban_notes`` (`ban_id`, `note`) VALUES (:b, :n)");
+	$q->bindValue(':b', $ban_id, PDO::PARAM_INT);
+	$q->bindValue(':n', $note);
+	$q->execute() or error(db_error($q));
+}
+
+// ban_id => note, plain text: escape it when printing.
+function imgboard_ban_notes(): array {
+	static $all = null;
+	if ($all === null) {
+		imgboard_ban_notes_table();
+		$q = query("SELECT `ban_id`, `note` FROM ``imgboard_ban_notes``") or error(db_error());
+		$all = $q->fetchAll(PDO::FETCH_KEY_PAIR);
+	}
+	return $all;
+}
+
+function imgboard_ban_note($ban_id): string {
+	return (string)(imgboard_ban_notes()[(int)$ban_id] ?? '');
+}
+
 /* ----------------------------------------------------------------------- *
  *  Ban "type" (normal / screamer / blacklist)
  *
@@ -5632,6 +5674,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		$ip = $identity['ips'][0] ?? '0.0.0.0';
 		$ban_id = Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $scope, false, false,
 			[ strlen($hash) === 32 ? 'cookie_id' : 'fp_hash' => $hash, 'ip' => $ip ]);
+		imgboard_ban_note_set($ban_id, $_POST['note'] ?? '');
 		if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
 			imgboard_ban_set_type((int)$ban_id, (string)$_POST['ban_type']);
 		modLog('Banned fingerprint ' . $link);
@@ -6577,7 +6620,7 @@ function imgboard_pending_commit(string $board_uri, array $post): int {
 		if ($rows) { query('INSERT INTO ``cites`` VALUES ' . implode(', ', $rows)); }
 	}
 
-	if (empty($post['op']) && strtolower((string)($post['email'] ?? '')) !== 'sage') {
+	if (empty($post['op']) && strtolower((string)($post['email'] ?? '')) !== 'sage' && thread_can_bump($post['thread'])) {
 		bumpThread($post['thread']);
 	}
 

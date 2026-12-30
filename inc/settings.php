@@ -101,6 +101,7 @@ function imgboard_site_settings(): array {
 		'sitetitle'            => ['Site', 'Site name', 'text', 'Shown in the browser tab, on the homepage and in link previews.', 1, 60],
 		'global_message'       => ['Site', 'Announcement', 'text', 'One line shown on every board. Leave empty for none.', 0, 300],
 		'default_style'        => ['Site', 'Default style', 'style', 'What new visitors see. They can still pick their own.'],
+		'home_popular'         => ['Site', 'Popular threads on the homepage', 'int', 'How many to list. 0 hides the box. A thread needs 10 replies and must be under a month old.', 0, 15],
 		'display_flags'        => ['Site', 'Show flags', 'bool', 'Show country flags on boards that use them.'],
 
 		'max_body'             => ['Posting', 'Longest post', 'int', 'In characters.', 100, 20000],
@@ -112,6 +113,8 @@ function imgboard_site_settings(): array {
 		'always_noko'          => ['Posting', 'Go to the thread after posting', 'bool', 'Off sends people back to the board.'],
 		'allow_delete'         => ['Posting', 'People can delete their own posts', 'bool', ''],
 		'delete_time'          => ['Posting', 'Wait before deleting', 'int', 'In seconds.', 0, 86400],
+		'thread_delete_max_replies' => ['Posting', 'Protect threads with more replies than', 'int', 'The poster can then no longer delete the thread. 0 means never protect.', 0, 10000],
+		'thread_delete_max_hours' => ['Posting', 'Protect threads older than', 'int', 'In hours. The poster can then no longer delete the thread. 0 means never protect.', 0, 100000],
 
 		'max_images'           => ['Files', 'Files per post', 'int', '', 1, 5],
 		'max_filesize'         => ['Files', 'Largest file', 'mb', 'In MB. The server refuses anything over 10.', 1, 10],
@@ -130,6 +133,7 @@ function imgboard_site_settings(): array {
 		'max_pages'            => ['Threads', 'Pages per board', 'int', 'Older threads are deleted when a board has more.', 1, 100],
 		'threads_preview'      => ['Threads', 'Replies shown on the board page', 'int', '', 0, 20],
 		'reply_limit'          => ['Threads', 'Bump limit', 'int', 'After this many replies a thread stops moving up.', 0, 10000],
+		'bump_max_days'        => ['Threads', 'Stop bumping old threads', 'int', 'In days. Replies to an older thread no longer move it up. 0 means never.', 0, 3650],
 		'reply_hard_limit'     => ['Threads', 'Most replies in a thread', 'int', '0 means no limit.', 0, 10000],
 		'image_hard_limit'     => ['Threads', 'Most files in a thread', 'int', '0 means no limit.', 0, 10000],
 
@@ -137,6 +141,7 @@ function imgboard_site_settings(): array {
 		'imgboard_block_darknet_links' => ['Protection', 'Refuse .onion and .i2p links', 'bool', 'In posts.'],
 		'ban_appeals'          => ['Protection', 'Banned people can appeal', 'bool', ''],
 		'ban_show_post'        => ['Protection', 'Show the post on the ban page', 'bool', 'So people see what they were banned for.'],
+		'twostep_required'     => ['Protection', 'Staff must use two-step login', 'bool', 'Anyone without it, you included, only sees the page to turn it on until they have.'],
 		'mod>lock_ip'          => ['Protection', 'Tie staff logins to an address', 'bool', 'A stolen login stops working elsewhere, but staff are logged out when their address changes. Everyone has to log in again after you change this.'],
 	];
 }

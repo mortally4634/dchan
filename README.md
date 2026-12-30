@@ -266,7 +266,10 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 
 - **Two-step login** (`?/two-step`, every rank): a code from an authenticator app on top of the password, with eight backup
   codes. Each code works once. An Admin can turn it off for someone who lost their phone, on that person's account page.
-- **Editing a ban** changes only what is filled in. The ban keeps its appeals, linked devices and saved picture.
+  `?/settings` can require it for all staff, and Manage users shows who has it.
+- **Editing a ban** changes only what is filled in. The ban keeps its appeals, linked devices and saved picture. It can be
+  widened to the network around the address, and a **staff note** on a ban is never shown to the public.
+- **Log out all other staff** (Manage users, Manager and up) for when a login may have been stolen.
 - **Word blocklist**: accents, styled letters and look-alike Cyrillic or Greek letters count as the plain letter.
 - **Verdict and timeline** on each device page: a plain-English summary of who this probably is, and
   when each address, browser or setting first turned up. Privacy browsers are labelled, not penalised.
@@ -347,6 +350,8 @@ an Atom feed (`feed.xml`) of recent threads. Staff boards are never listed.
   [Soyjak Party Enhancer](https://greasyfork.org/en/scripts/612049-soyjak-party-enhancer),
   Apache-2.0, vendored unmodified in `js/enhancer/`. A daily GitHub Action in
   `mortally4634/dchan` opens a pull request when a newer release is published.
+- **Popular threads** on the homepage: most replies this week, newer threads first. Number set at `?/settings`, 0 hides it.
+- Optional, at `?/settings`: old threads stop being bumped, and posters cannot delete a thread that is old or has many replies.
 
 ### Hosting
 - Docker stack with nginx, php-fpm, MySQL, Redis, plus optional Tor and I2P mirrors.
@@ -389,7 +394,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.6.1 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.6.2 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

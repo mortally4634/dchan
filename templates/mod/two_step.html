@@ -26,6 +26,7 @@
 	<input type="hidden" name="token" value="{{ token }}">
 	<fieldset>
 		<legend>Two-step login</legend>
+		{% if config.twostep_required %}<p><strong>This site requires two-step login for staff. Set it up here to go on.</strong></p>{% endif %}
 		<p>Your account will need your password and a code from your phone. A stolen password is then not enough to log in.</p>
 		<ol>
 			<li>Install an authenticator app on your phone, such as Aegis, 2FAS or Google Authenticator.</li>

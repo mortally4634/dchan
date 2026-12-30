@@ -162,6 +162,16 @@
 		</div>
 
 		<div class="wrapper">
+			{% if popular %}
+			<div class="box right">
+				<h2>Popular Threads</h2>
+				<ul>
+					{% for p in popular %}
+						<li><strong>/{{ p.board }}/</strong>: <a href="{{ p.link }}">{{ p.title|e }}</a> <span class="unimportant">({{ p.replies }} replies)</span></li>
+					{% endfor %}
+				</ul>
+			</div>
+			{% endif %}
 			<div class="box right">
 				<h2>Latest Posts</h2>
 				<ul>

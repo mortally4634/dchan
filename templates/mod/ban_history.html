@@ -23,6 +23,12 @@
 			{% endif %}
 		</td>
 	</tr>
+	{% if imgboard_ban_note(ban.id) %}
+	<tr>
+		<th>{% trans 'Staff note' %}</th>
+		<td>{{ imgboard_ban_note(ban.id)|e }}</td>
+	</tr>
+	{% endif %}
 	<tr>
 		<th>{% trans 'Board' %}</th>
 		<td>

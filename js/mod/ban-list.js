@@ -51,7 +51,8 @@ var banlist_init = function(token, my_boards, inMod) {
 
 	if (add) { add = "<div style='float: right;'>"+add+"</div>"; }
 
-        return add + (f.reason ? f.reason : "-");
+        var note = f.note ? " <span class='unimportant' style='cursor:help' title='" + esc(f.note) + "'>[" + _("note") + "]</span>" : "";
+        return add + (f.reason ? f.reason : "-") + note;
     };
 
     // Render one ban's attached post as a faithful imageboard post, headed by the ban

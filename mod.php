@@ -79,6 +79,7 @@ $pages = [
 	'/users/(\d+)/(promote|demote)'		=> 'secure user_promote',	// prmote/demote user
 	'/users/(\d+)'				=> 'secure_POST user',		// edit user
 	'/users/created/(\d+)'			=> 'users',
+	'/users/end-sessions'			=> 'secure_POST end_sessions',	// log out all other staff
 	'/users/new'				=> 'secure_POST user_new',	// create a new user
 
 	'/new_PM/([^/]+)'			=> 'secure_POST new_pm',	// create a new pm
@@ -174,6 +175,11 @@ $pages = [
 			str_replace([ '%d','%s' ], [ '(\d+)', '[a-z0-9-]+' ], preg_quote($config['file_page_slug'], '!'))	=> 'view_thread',
 ];
 
+
+if ($mod && $config['twostep_required'] && !preg_match('!^/(two-step|logout)(/|$)!', $query) && !imgboard_twostep_on((int)$mod['id'])) {
+	header('Location: ?/' . imgboard_mod_ext('two-step'), true, $config['redirect_http']);
+	exit;
+}
 
 if (!$mod) {
 	// /s: a newline in the query must not slip past the login catch-all.

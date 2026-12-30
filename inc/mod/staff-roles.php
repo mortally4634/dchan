@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798652248;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798652883;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -81,6 +81,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'A post caught by the word or link blocklist is now quietly refused: the poster only sees the ordinary "Flood detected" message, is never banned and is never told a filter fired. A copy is kept in the deleted-posts archive (?/deleted) so you can see what was posted, with a moderation-log entry linking to it &mdash; a blocked link is stripped from that copy first (it may point at illegal content), while blocked words are kept as written. Repeats of the same blocked post are deduped so they cannot flood the archive.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role. A single reply can be moved into another thread as well. Files and links still waiting for approval keep waiting after a move.',
 			'<b>Editing a ban</b> now changes only what you fill in. Leave the reason or length empty to keep it as it is, and write <b>permanent</b> for a ban without an end. Before, an empty length made the ban permanent.',
+			'Every ban can carry a <b>staff note</b>, which the banned person and the public never see. When someone keeps changing address, edit the ban and choose <b>Covers</b> to widen it to the network around the address. That also bans everyone else in that network, so give it an end date.',
 			'The word blocklist now also catches accents, fancy letters and look-alike Cyrillic or Greek letters, so one plain entry is enough.',
 			'<b>Device alerts</b> (?/fp-alerts): staff are warned when a poster closely matches a banned device, even after a change of address or cookies, and when many new visitors arrive at once. The post goes up as normal. Open the device page, compare the evidence, then decide.',
 			'A device page starts with a <b>verdict</b> in plain words, followed by a timeline of when each detail first turned up. A privacy browser (Tor Browser, LibreWolf, Brave) is only labelled and is never a reason to act. Trust drops only when a browser contradicts itself or sends faked data.',
@@ -102,6 +103,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		35 => [ 'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you, and staff below you only ever see their own inbox.',
 			'Open and export visitor fingerprint data.',
 			'Change how the site works from <b>Site settings</b>: its name, announcement, posting rules, file limits and flood limits. Every change asks for your password and is written to the log, and each setting can be put back to its default.',
+			'<b>New in Site settings:</b> popular threads on the homepage, an age after which threads are no longer bumped, protection of busy or old threads from deletion by their poster, and <b>Staff must use two-step login</b>.',
+			'If a staff login may have been stolen, use <b>Log out all other staff</b> on the Manage users page.',
 			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (the built-in no-JS dchan captcha, in Puzzle or Classic-text style, plus Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) proxycheck.io (flag VPN / proxy IPs, with an optional key), AbuseIPDB (how often an address was reported), Cloudflare attack mode and a check for leaked staff passwords. Saving asks for your password and takes effect at once.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],
 		40 => [ 'You own the site: JSID, the config editor, themes and raw HTML are yours alone.',

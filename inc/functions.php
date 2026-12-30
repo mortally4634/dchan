@@ -1076,6 +1076,38 @@ function post(array $post) {
 	return $pdo->lastInsertId();
 }
 
+function thread_too_old_to_bump(int $time): bool {
+	global $config;
+	return $config['bump_max_days'] > 0 && $time < time() - $config['bump_max_days'] * 86400;
+}
+
+// May a reply move this thread up? Not when it is bumplocked, full or too old.
+function thread_can_bump($id): bool {
+	global $config, $board;
+	$query = prepare(sprintf("SELECT `sage`, `time`, (SELECT COUNT(*) FROM ``posts_%s`` WHERE `thread` = :id) AS `replies` FROM ``posts_%s`` WHERE `id` = :id2 AND `thread` IS NULL", $board['uri'], $board['uri']));
+	$query->bindValue(':id', $id, PDO::PARAM_INT);
+	$query->bindValue(':id2', $id, PDO::PARAM_INT);
+	$query->execute() or error(db_error($query));
+	$thread = $query->fetch(PDO::FETCH_ASSOC);
+	return $thread && !$thread['sage'] && !thread_too_old_to_bump((int)$thread['time'])
+		&& ($config['reply_limit'] == 0 || $thread['replies'] < $config['reply_limit']);
+}
+
+// Stops a poster from taking a whole discussion down with their thread.
+function refuse_protected_thread(int $id, int $time): void {
+	global $config, $board;
+	$replies = 0;
+	if ($config['thread_delete_max_replies'] > 0) {
+		$query = prepare(sprintf("SELECT COUNT(*) FROM ``posts_%s`` WHERE `thread` = :id", $board['uri']));
+		$query->bindValue(':id', $id, PDO::PARAM_INT);
+		$query->execute() or error(db_error($query));
+		$replies = (int)$query->fetchColumn();
+	}
+	if ($replies > $config['thread_delete_max_replies']
+			|| ($config['thread_delete_max_hours'] > 0 && $time < time() - $config['thread_delete_max_hours'] * 3600))
+		error(_('This thread is too old or has too many replies for you to delete it. Report it if it breaks the rules.'));
+}
+
 function bumpThread($id) {
 	global $config, $board, $build_pages;
 

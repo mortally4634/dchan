@@ -118,6 +118,26 @@ $(document).ready(function(){
 				<input type="text" name="length" id="length" size="20" maxlength="40">
 					<span class="unimportant">(eg. "2d1h30m" or "2 days"){% if edit_ban %}<br>Counts from now. Leave empty to keep the present end date, or write "permanent".{% endif %}</span></td>
 			</tr>
+		<tr>
+			<th><label for="ban-note">{% trans 'Staff note' %}</label></th>
+			<td>
+				<input type="text" name="note" id="ban-note" size="35" maxlength="500"{% if edit_ban %} placeholder="Empty keeps the present note, - removes it"{% endif %}>
+				<div class="unimportant">Only staff see this.</div>
+			</td>
+		</tr>
+		{% if edit_ban %}
+		<tr>
+			<th><label for="ban-range">{% trans 'Covers' %}</label></th>
+			<td>
+				<select name="range" id="ban-range">
+					<option value="">as it is now</option>
+					<option value="narrow">the small network around it (/24, IPv6 /48)</option>
+					<option value="wide">the large network around it (/16, IPv6 /32)</option>
+				</select>
+				<div class="unimportant">For someone who keeps changing address. Everyone else in that network is banned too.</div>
+			</td>
+		</tr>
+		{% endif %}
 		{% if not edit_ban and can_special %}
 		<tr>
 			<th>{% trans 'Ban type' %}</th>
