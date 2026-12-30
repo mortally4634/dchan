@@ -928,7 +928,7 @@ if (isset($_POST['delete'])) {
 		}
 	}
 
-	$post['name'] = $config['anonymous'];
+	$post['name'] = htmlspecialchars($config['anonymous'], ENT_QUOTES);
 	$post['subject'] = $_POST['subject'];
 	$post['email'] = str_replace(' ', '%20', htmlspecialchars($_POST['email']));
 	$post['body'] = $_POST['body'];
@@ -1126,6 +1126,9 @@ if (isset($_POST['delete'])) {
 			error($config['error']['toomanyimages']);
 	}
 
+	foreach (['name', 'email', 'subject'] as $field) $post[$field] = imgboard_strip_deceptive((string)$post[$field]);
+	$post['body'] = imgboard_strip_deceptive((string)$post['body'], false);
+
 	if ($config['strip_combining_chars']) {
 		$post['name'] = strip_combining_chars($post['name']);
 		$post['email'] = strip_combining_chars($post['email']);
@@ -1246,7 +1249,7 @@ if (isset($_POST['delete'])) {
 			$file['is_an_image'] = !in_array($file['extension'], $config['allowed_ext_files']);
 
 			// Truncate filename if it is too long
-			$file['filename'] = mb_substr($file['filename'], 0, $config['max_filename_len']);
+			$file['filename'] = mb_substr(imgboard_strip_deceptive($file['filename']), 0, $config['max_filename_len']);
 
 			$upload = $file['tmp_name'];
 
@@ -1382,7 +1385,7 @@ if (isset($_POST['delete'])) {
 						$file['size'] = strip_image_metadata($file['tmp_name']);
 					} catch (RuntimeException $e) {
 						$context->get(LogDriver::class)->log(LogDriver::ERROR, "Could not strip image metadata: {$e->getMessage()}");
-						// Since EXIF metadata can countain sensible info, fail the request.
+						// Since EXIF metadata can contain sensitive info, fail the request.
 						error(_('Could not strip EXIF metadata!'));
 					}
 				} else {
@@ -1522,6 +1525,11 @@ if (isset($_POST['delete'])) {
 		}
 	}
 
+	if (empty($post['mod']) && imgboard_abuse_rejects($_SERVER['REMOTE_ADDR'] ?? '')) {
+		undoImage($post);
+		error('Your IP address has been reported for abuse too often to post here.');
+	}
+
 	// Imgboard: VPN/proxy posting block (?/Blocks -> VPN/proxy, Admin+). Off by default;
 	// refuses posts from known VPN/proxy IPs when the "block posting" switch is on. Staff
 	// posts (empty check) are exempt.
@@ -1607,11 +1615,13 @@ if (isset($_POST['delete'])) {
 	if (empty($post['mod']) && function_exists('imgboard_ppa_enabled')
 			&& ((imgboard_ppa_enabled($board['uri']) && !($pass_user && !empty($config['pass']['skip_ppa'])))
 				|| imgboard_is_hs())) {
+		imgboard_fp_after_post($board['uri'], 0, $post['fp_hash']);
 		imgboard_ppa_hold($board['uri'], $post);
 	}
 
 	$post['id'] = $id = post($post);
 	$post['slug'] = slugify($post);
+	if (empty($post['mod'])) imgboard_fp_after_post($board['uri'], (int)$id, $post['fp_hash']);
 
 	// Imgboard: if this non-staff post entered the approval queue (a file -> MPA, or an
 	// external link -> LPA), notify staff (offline push; open tabs poll it themselves).

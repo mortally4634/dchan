@@ -2,6 +2,7 @@
 
 // Installation/upgrade file
 define('VERSION', '5.2.3');
+define('IMGBOARD_INSTALLER', true); // lets the settings load before there is a database
 require 'inc/bootstrap.php';
 loadConfig();
 
@@ -675,15 +676,13 @@ function create_config_from_array(&$instance_config, &$array, $prefix = '') {
 	foreach ($array as $name => $value) {
 		if (is_array($value)) {
 			$instance_config .= "\n";
-			create_config_from_array($instance_config, $value, $prefix . '[\'' . addslashes($name) . '\']');
+			create_config_from_array($instance_config, $value, $prefix . '[' . var_export((string)$name, true) . ']');
 			$instance_config .= "\n";
 		} else {
-			$instance_config .= '	$config' . $prefix . '[\'' . addslashes($name) . '\'] = ';
+			$instance_config .= '	$config' . $prefix . '[' . var_export((string)$name, true) . '] = ';
 
-			if (is_numeric($value))
-				$instance_config .= $value;
-			else
-				$instance_config .= "'" . addslashes($value) . "'";
+			// a whole number stays a number, but not one that would change: 0123 is octal in PHP
+			$instance_config .= preg_match('/\A(0|[1-9]\d{0,17})\z/', (string)$value) ? $value : var_export((string)$value, true);
 
 			$instance_config .= ";\n";
 		}
@@ -1001,6 +1000,12 @@ if ($step == 0) {
 		),
 	);
 
+	$config['imgboard_first_settings'] = array(
+		'abuseipdb_key' => getenv('VICHAN_ABUSEIPDB_KEY') ?: '',
+		'cf_zone' => getenv('VICHAN_CLOUDFLARE_ZONE') ?: '',
+		'cf_token' => getenv('VICHAN_CLOUDFLARE_TOKEN') ?: '',
+	);
+
 	// Configuration notice at the top
 	$page['body'] = '<div class="ban"><h2>Configuration Note</h2>' .
 					'<p style="text-align:center;">The following settings can still be configured later. For more customization options, <a href="https://github.com/vichan-devel/vichan/wiki/config" target="_blank" rel="noopener noreferrer">check the Vichan configuration wiki.</a></p></div>';
@@ -1066,7 +1071,7 @@ if ($step == 0) {
 	$mysql_version = mysql_version();
 
 	// This code is probably horrible, but what I'm trying
-	// to do is find all of the SQL queires and put them
+	// to do is find all of the SQL queries and put them
 	// in an array.
 	preg_match_all("/(^|\n)((SET|CREATE|INSERT).+)\n\n/msU", $sql, $queries);
 	$queries = $queries[2];
@@ -1084,6 +1089,13 @@ if ($step == 0) {
 			$error = db_error();
 			$sql_errors .= "<li>$sql_err_count<ul><li>$query</li><li>$error</li></ul></li>";
 		}
+	}
+
+	// Optional services from step 2. They live in the database, where ?/apis can change them.
+	$first = is_array($config['imgboard_first_settings'] ?? null) ? $config['imgboard_first_settings'] : array();
+	if (!empty($first['abuseipdb_key'])) $first['abuseipdb_enabled'] = '1';
+	foreach (array('abuseipdb_enabled', 'abuseipdb_key', 'cf_zone', 'cf_token', 'cf_auto', 'pwned_enabled') as $name) {
+		if (!empty($first[$name]) && imgboard_setting_get($name, '') === '') imgboard_setting_set($name, (string)$first[$name]);
 	}
 
 	$page['title'] = 'Installation complete';

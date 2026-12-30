@@ -49,14 +49,14 @@ docker compose up -d --build
 ```
 
 `install.sql` seeds the schema on first boot. No account is seeded. Run this to create
-the `admin` owner account, build the static pages and create the two staff-only boards
+the `root` owner account, build the static pages and create the two staff-only boards
 (`/j/` and `/test/`):
 
 ```bash
 docker compose exec -T -u www-data -w /var/www php php tools/imgboard-rebuild.php
 ```
 
-**The first run prints the `admin` password once.** Save it, log in at
+**The first run prints the `root` password once.** Save it, log in at
 `http://127.0.0.1:9080/mod.php`, then change it.
 
 This is idempotent, so re-run it after any code change. It creates `/j/` (staff board,
@@ -80,6 +80,20 @@ Notes:
 - Reset the database by stopping the stack and deleting `./local-instances/<INSTANCE>/db`;
   `install.sql` re-seeds on the next boot.
 
+## Upgrading to 2.5.3
+
+Run `docker compose up -d --build`, `docker compose restart web`, then `tools/imgboard-rebuild.php`.
+
+- Staff are logged out once. Passwords are upgraded to Argon2id when each person next logs in.
+- Fingerprint tags beside posts look different: they are now the start of a SHA-256 hash.
+  Existing links to device pages still work.
+- A poster who closely matches a banned device now raises a staff alert (`?/fp-alerts`).
+  Their post is not blocked unless you choose Enforce on the Blocks page.
+- Everyday options are at `?/settings` (Manager and up). What is saved there wins over
+  `inc/instance-config.php` and `inc/secrets.php`.
+- The `cache_config` option is gone. With it on, blocks and login limits did not load.
+- Optional: add AbuseIPDB, Cloudflare attack mode or the leaked-password check at `?/apis`.
+
 ## Upgrading to 1.6.0
 
 Run `docker compose up -d --build` (new nginx, PHP, Redis and library versions, plus the
@@ -102,7 +116,7 @@ Run `docker compose up -d --build` (the new image adds `exiftool`), `docker comp
 then `tools/imgboard-rebuild.php`. Expect:
 
 - Staff are logged out once. Sessions now last 30 days, and logging out ends them all.
-- If `admin` still used the stock password, the rebuild replaces it and prints the new one.
+- If `root` still used the stock password, the rebuild replaces it and prints the new one.
 - Sites that never set their own salts get new ones: poster IDs, secure tripcodes and
   device IDs change, and older posts can no longer be deleted with their password.
 - The config editor, themes and raw HTML are now Root only.
@@ -132,7 +146,7 @@ new fingerprint details to it yourself (`?/edit-privacy`).
    (in Docker, under `local-instances/<INSTANCE>/www/inc/`). Back that file up with the
    database. To manage salts yourself, set them in `inc/secrets.php` (never commit it).
 3. `docker compose up -d --build` (see `compose.yml`, `docker/`), then run
-   `tools/imgboard-rebuild.php` as shown above and save the printed `admin` password.
+   `tools/imgboard-rebuild.php` as shown above and save the printed `root` password.
    Put your domain in `$config['domain']` (`inc/instance-config.php`): canonical links, link
    previews, the sitemap and the Atom feed are built from it. Also set
    `VICHAN_ANUBIS_DOMAINS` in `.env`.
@@ -245,7 +259,21 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   checked; Tor/I2P logins are limited per username. At most 100 mirror posts wait for approval
   at once.
 
+- **Verdict and timeline** on each device page: a plain-English summary of who this probably is, and
+  when each address, browser or setting first turned up. Privacy browsers are labelled, not penalised.
+- **Device alerts** (`?/fp-alerts`, Mod+): warns staff about posters who closely match a banned device
+  and about raids (many new visitors at once; the limit is set on the page).
+- Next to a post, staff see only the address and the FP hash.
+
+### Site settings
+`?/settings` (Manager+) covers everyday options: site name, announcement, posting rules, files, flood
+limits, threads and protection. Each has a safe range and can be put back to its default. Saving there
+and at `?/apis` needs the account's password again. Anything that could run code stays Root only. The
+list of settings is `imgboard_site_settings()` in `inc/settings.php`; add plain values only.
+
 ### Emergency controls
+- **Attack mode** (`?/attack-mode`, Admin+): turns Cloudflare's attack mode on and off, or on by itself
+  during a raid. Needs a zone ID and an API token at `?/apis`.
 - **JSID** (permanent, Root only) and **Maintenance** (temporary, any admin) killswitch with
   a down-since timer.
 - **Schizo**: nuclear reset that deletes every board except `meta`, wipes it down to its
@@ -287,6 +315,17 @@ an Atom feed (`feed.xml`) of recent threads. Staff boards are never listed.
 - Built to sit behind Cloudflare (Tunnel or proxy); real IP and country come from its headers.
 - nginx denies PHP execution under `src/` and `thumb/`, so uploads never execute.
 
+## Built-in protection
+
+- nginx limits requests, form posts, searches and open connections per address, and drops stalled ones.
+- Staff passwords use Argon2id; sessions and form tokens use HMAC-SHA-256 and end at logout. Logins are
+  limited per address and per name.
+- Database queries cannot carry a second statement.
+- Links in posts open without access to the tab they came from, and other sites cannot change this
+  site's tab or title. Characters that hide or reorder text are removed from names, subjects and file names.
+- HTML written by staff goes through an allow-list (`inc/sanitize.php`).
+- Crash details go to the server log; visitors get a short code to quote.
+
 ## Security rules for changes
 
 1. Never commit secrets (`.env`, `inc/secrets.php`, `inc/instance-salts.php`).
@@ -298,6 +337,7 @@ an Atom feed (`feed.xml`) of recent threads. Staff boards are never listed.
    including file contents and URLs. Use `|raw` only deliberately.
 6. Every automatic defence (filter, ban, rate limit, hash ban) needs a staff screen and an undo.
 7. Bulk-data access (fingerprints, IPs) is Manager+.
+8. Run the checks in `tools/selfcheck-*` before a release. `selfcheck-text.php` finds typos.
 
 ## Not included
 
@@ -311,7 +351,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.5.2 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.5.3 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

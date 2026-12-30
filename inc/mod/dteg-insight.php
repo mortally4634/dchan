@@ -1,0 +1,341 @@
+<?php
+/*
+ *  Detegrity (DTEG), server side: checks what a browser reports against what it sent, and
+ *  turns the evidence into something staff can read (verdict, timeline, alerts).
+ */
+defined('TINYBOARD') or exit;
+
+/* ---- Forgery checks ----------------------------------------------------- */
+
+function imgboard_fp_imul(int $a, int $b): int {
+	return ((($a & 0xffff) * $b) + ((((($a >> 16) & 0xffff) * $b) & 0xffff) << 16)) & 0xffffffff;
+}
+
+// cyrb53 exactly as js/dteg/dteg-collect.js computes it (over UTF-16 code units).
+function imgboard_fp_cyrb53(string $s): string {
+	$h1 = 0xdeadbeef; $h2 = 0x41c6ce57;
+	foreach (unpack('n*', mb_convert_encoding($s, 'UTF-16BE', 'UTF-8')) ?: [] as $ch) {
+		$h1 = imgboard_fp_imul($h1 ^ $ch, 2654435761);
+		$h2 = imgboard_fp_imul($h2 ^ $ch, 1597334677);
+	}
+	$h1 = imgboard_fp_imul($h1 ^ ($h1 >> 16), 2246822507) ^ imgboard_fp_imul($h2 ^ ($h2 >> 13), 3266489909);
+	$h2 = imgboard_fp_imul($h2 ^ ($h2 >> 16), 2246822507) ^ imgboard_fp_imul($h1 ^ ($h1 >> 13), 3266489909);
+	return sprintf('%08x%08x', $h2, $h1);
+}
+
+// The stable id these components should produce. Must mirror assemble() in dteg-collect.js.
+function imgboard_fp_expected_stable(array $c): string {
+	$json = fn($v) => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS);
+	$group = fn(string $g) => is_array($c[$g] ?? null) ? $c[$g] : [];
+	$one = fn(string $g, string $k) => array_key_exists($k, $group($g)) ? $json($group($g)[$k]) : '';
+	$list = function (string $g, array $keys) use ($group, $json) {
+		return $json(array_map(fn($k) => $group($g)[$k] ?? null, $keys));
+	};
+	$renderer = !empty($group('webgl')['unmaskedRenderer']) ? 'unmaskedRenderer' : 'renderer';
+	return imgboard_fp_cyrb53(implode('~', [
+		$one('webgl', $renderer),
+		$one('canvas', 'hash'),
+		$one('audio', 'hash'),
+		$one('fonts', 'installed'),
+		$list('screen', ['width', 'height', 'colorDepth', 'devicePixelRatio']),
+		$one('locale', 'timezone'),
+		$list('nav', ['platform', 'hardwareConcurrency', 'deviceMemory', 'maxTouchPoints']),
+		$one('voices', 'hash'),
+	]));
+}
+
+// Browser family, major version and system named by a User-Agent.
+function imgboard_fp_ua_brief(string $ua): array {
+	$browser = 'Unknown browser'; $version = '';
+	foreach (['Edge' => 'Edg(?:e|A|iOS)?', 'Opera' => 'OPR', 'Samsung Internet' => 'SamsungBrowser', 'Vivaldi' => 'Vivaldi',
+		'Firefox' => '(?:Firefox|FxiOS)', 'Chrome' => '(?:CriOS|Chrome|Chromium)', 'Safari' => 'Version'] as $name => $token) {
+		if (preg_match('~\b' . $token . '/(\d+)~', $ua, $m)) { $browser = $name; $version = $m[1]; break; }
+	}
+	$os = 'Unknown system';
+	foreach (['Windows' => 'Windows', 'Android' => 'Android', 'iPhone' => 'iPhone|iPod', 'iPad' => 'iPad',
+		'ChromeOS' => 'CrOS', 'macOS' => 'Mac OS X|Macintosh', 'Linux' => 'Linux|X11'] as $name => $token) {
+		if (preg_match('~' . $token . '~', $ua)) { $os = $name; break; }
+	}
+	return ['browser' => $browser, 'version' => $version, 'os' => $os];
+}
+
+// Contradictions between a report and the request that carried it.
+function imgboard_fp_server_tells(string $stable, $components, array $server): array {
+	if (!is_array($components) || empty($components['nav']) || !is_array($components['nav'])) {
+		return ['forged report: no device data in it'];
+	}
+	$tells = [];
+	if (!hash_equals(imgboard_fp_expected_stable($components), $stable)) {
+		$tells[] = 'forged report: the fingerprint does not match its own data';
+	}
+	$sent = (string)($server['HTTP_USER_AGENT'] ?? '');
+	$told = is_string($components['nav']['userAgent'] ?? null) ? $components['nav']['userAgent'] : '';
+	if ($sent !== '' && $told !== '' && $sent !== $told) {
+		$a = imgboard_fp_ua_brief($sent); $b = imgboard_fp_ua_brief($told);
+		if ($a['browser'] !== $b['browser'] || $a['version'] !== $b['version']) {
+			$tells[] = "browser contradiction: sent {$a['browser']} {$a['version']}, reported {$b['browser']} {$b['version']}";
+		} elseif ($a['os'] !== $b['os'] && $a['browser'] !== 'Firefox') { // Tor Browser sends a fixed system on purpose
+			$tells[] = "system contradiction: sent {$a['os']}, reported {$b['os']}";
+		}
+	}
+	$hint = trim((string)($server['HTTP_SEC_CH_UA_PLATFORM'] ?? ''), '" ');
+	if ($hint !== '' && imgboard_fp_ua_brief($sent)['browser'] === 'Firefox') {
+		$tells[] = 'browser contradiction: says Firefox but sends Chrome-only headers';
+	}
+	return $tells;
+}
+
+// Tells from a report, bounded, without the ones that only mean "privacy browser". Pages
+// cached from before 2.5.3 still send those.
+function imgboard_fp_clean_tells($lies): array {
+	$out = [];
+	foreach (is_array($lies) ? array_slice(array_values($lies), 0, 40) : [] as $l) {
+		if (!is_string($l) || $l === '') continue;
+		if (preg_match('/^canvas 2d noise|^coarse timer|^patched: |contradicts Intl locale/i', $l)) continue;
+		$out[] = mb_substr($l, 0, 200);
+	}
+	return array_values(array_unique($out));
+}
+
+// 100 minus a penalty per tell. Same weights as lieWeight() in dteg-collect.js, plus forgery.
+function imgboard_fp_trust_from(array $tells): int {
+	$sum = 0;
+	foreach ($tells as $t) {
+		$t = strtolower($t);
+		if (strpos($t, 'forged') !== false) $sum += 40;
+		elseif (preg_match('/webdriver|automation|headless|phantom|selenium|puppeteer|\.tostring (patched|throws)|getter patched/', $t)) $sum += 26;
+		elseif (preg_match('/contradict|implausible|zero screen|zero viewport|but platform=|but no touch/', $t)) $sum += 22;
+		elseif (preg_match('/spoof|lie|mismatch|inconsistent/', $t)) $sum += 18;
+		else $sum += 11;
+	}
+	return max(0, 100 - $sum);
+}
+
+/* ---- Verdict ------------------------------------------------------------ */
+
+// One headline and a few sentences from facts already on the page. Callers leave out what
+// the viewer's rank may not see.
+function imgboard_fp_verdict(array $f): array {
+	$n = fn(int $c, string $one, string $many) => $c . ' ' . ($c === 1 ? $one : $many);
+	$act = []; $watch = []; $info = [];
+
+	if (!empty($f['active_bans'])) $act[] = 'Has ' . $n($f['active_bans'], 'active ban', 'active bans') . '.';
+	if (!empty($f['ban_near'])) {
+		$line = 'Matches a banned device by ' . $f['ban_near']['score'] . '% (FP ' . $f['ban_near']['tag'] . ', ban #' . $f['ban_near']['ban_id'] . ').';
+		if (!empty($f['ban_near']['common'])) $watch[] = $line . ' That kind of device is common here, so this may be a different person.';
+		else $act[] = $line;
+	}
+	if (!empty($f['tells'])) $watch[] = 'The browser contradicts itself in ' . $n(count($f['tells']), 'way', 'ways') . ', which points to faked details.';
+	if (!empty($f['sfs'])) $watch[] = 'One of its addresses is on the StopForumSpam list.';
+	if (!empty($f['alts'])) $watch[] = 'Probably the same person as ' . $n($f['alts'], 'other device', 'other devices') . ' on record.';
+	if (($f['cookies'] ?? 0) > 2) $watch[] = 'Used ' . $f['cookies'] . ' separate cookies, so it clears them or uses private windows.';
+	if (!empty($f['removed']) && $f['removed'] >= 3 && $f['removed'] > ($f['posts'] ?? 0)) $watch[] = 'Most of its posts are gone (deleted, pruned or refused).';
+
+	if (!empty($f['privacy'])) $info[] = 'Privacy protection: ' . $f['privacy'] . '. This is not suspicious by itself.';
+	if (($f['networks'] ?? 0) > 1) $info[] = 'Seen on ' . $f['networks'] . ' networks.';
+	$age = !empty($f['first']) ? time() - (int)$f['first'] : 0;
+	$new = $age < 86400;
+	if (!empty($f['first'])) $info[] = $new ? 'First seen less than a day ago.' : 'First seen ' . $n(intdiv($age, 86400), 'day', 'days') . ' ago.';
+	$info[] = empty($f['posts']) ? 'No posts up right now.' : 'Has ' . $n($f['posts'], 'post', 'posts') . ' up.';
+
+	if ($act) { $level = 'act'; $head = !empty($f['active_bans']) ? 'This visitor is banned.' : 'Looks like someone who is already banned.'; }
+	elseif ($watch) { $level = 'watch'; $head = 'Worth a closer look.'; }
+	elseif ($new) { $level = 'new'; $head = 'New here, so there is little to go on.'; }
+	else { $level = 'ok'; $head = 'Nothing suspicious on record.'; }
+	return ['level' => $level, 'headline' => $head, 'lines' => array_merge($act, $watch, $info)];
+}
+
+/* ---- Identity timeline -------------------------------------------------- */
+
+// When each address, cookie, browser and device trait first turned up, newest first.
+// $raw adds what needs the decrypted device data.
+function imgboard_fp_timeline(string $hash, bool $raw): array {
+	$seen = []; $events = []; $started = false;
+	foreach (array_reverse(imgboard_fp_history($hash, 200)) as $h) {
+		$headers = json_decode((string)imgboard_fp_decrypt($h['headers'] ?? ''), true) ?: [];
+		$now = ['Address' => (string)$h['ip'], 'Cookie' => substr((string)$h['cookie_id'], 0, 12)];
+		$ua = is_string($headers['user-agent'] ?? null) ? $headers['user-agent'] : '';
+		if ($ua !== '') {
+			$b = imgboard_fp_ua_brief($ua);
+			$now['Browser'] = trim($b['browser'] . ' ' . $b['version']) . ' on ' . $b['os'];
+		}
+		if ($raw && $h['source'] === 'fp') {
+			$c = json_decode((string)imgboard_fp_decrypt($h['payload'] ?? ''), true)['components'] ?? null;
+			if (is_array($c)) {
+				$get = fn(string $g, string $k) => is_scalar($c[$g][$k] ?? null) ? (string)$c[$g][$k] : '';
+				$now['Time zone'] = $get('locale', 'timezone');
+				$now['Language'] = $get('nav', 'language');
+				$now['Screen'] = $get('screen', 'width') !== '' ? $get('screen', 'width') . ' x ' . $get('screen', 'height') : '';
+				$now['Graphics'] = $get('webgl', 'unmaskedRenderer') ?: $get('webgl', 'renderer');
+				$now['Privacy'] = $get('privacy', 'label');
+			}
+		}
+		$fresh = [];
+		foreach ($now as $what => $value) {
+			if ($value === '' || isset($seen[$what][$value])) continue;
+			$first = empty($seen[$what]);
+			$seen[$what][$value] = true;
+			if ($started && $first) continue; // only now known, not changed
+			$fresh[] = ['what' => $what, 'value' => mb_strimwidth($value, 0, 160, '...')];
+		}
+		if ($fresh) $events[] = ['time' => (int)$h['time'], 'first' => !$started, 'changes' => $fresh];
+		$started = true;
+	}
+	return array_slice(array_reverse($events), 0, 60);
+}
+
+/* ---- Alerts: suspected ban evasion and raids ---------------------------- */
+
+const IMGBOARD_FP_RAID_WINDOW = 600;
+
+function imgboard_fp_alerts_table(): void {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_fp_alerts`` (
+		`id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+		`time` int(11) NOT NULL,
+		`type` varchar(16) CHARACTER SET ascii NOT NULL,
+		`fp_key` varchar(64) CHARACTER SET ascii NOT NULL DEFAULT '',
+		`ban_id` int(11) NOT NULL DEFAULT 0,
+		`board` varchar(58) NOT NULL DEFAULT '',
+		`post` int(11) NOT NULL DEFAULT 0,
+		`detail` text,
+		`seen` tinyint(1) NOT NULL DEFAULT 0,
+		PRIMARY KEY (`id`),
+		KEY `k_type_time` (`type`, `time`),
+		KEY `k_seen` (`seen`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+// Record one alert unless the same thing was raised within $quiet seconds.
+function imgboard_fp_alert(string $type, array $a, int $quiet): bool {
+	imgboard_fp_alerts_table();
+	$q = prepare("SELECT 1 FROM ``imgboard_fp_alerts`` WHERE `type` = :t AND `fp_key` = :k AND `ban_id` = :b AND `time` > :since LIMIT 1");
+	$q->bindValue(':t', $type);
+	$q->bindValue(':k', (string)($a['fp_key'] ?? ''));
+	$q->bindValue(':b', (int)($a['ban_id'] ?? 0), PDO::PARAM_INT);
+	$q->bindValue(':since', time() - $quiet, PDO::PARAM_INT);
+	$q->execute();
+	if ($q->fetchColumn()) return false;
+	$q = prepare("INSERT INTO ``imgboard_fp_alerts`` (`time`, `type`, `fp_key`, `ban_id`, `board`, `post`, `detail`) VALUES (:time, :t, :k, :b, :board, :post, :detail)");
+	$q->bindValue(':time', time(), PDO::PARAM_INT);
+	$q->bindValue(':t', $type);
+	$q->bindValue(':k', (string)($a['fp_key'] ?? ''));
+	$q->bindValue(':b', (int)($a['ban_id'] ?? 0), PDO::PARAM_INT);
+	$q->bindValue(':board', (string)($a['board'] ?? ''));
+	$q->bindValue(':post', (int)($a['post'] ?? 0), PDO::PARAM_INT);
+	$q->bindValue(':detail', (string)($a['detail'] ?? ''));
+	$q->execute();
+	return true;
+}
+
+// Alerts name fingerprints, addresses and bans across boards.
+function imgboard_fp_alerts_allowed(): bool {
+	global $config, $mod;
+	return $mod && hasPermission($config['mod']['show_ip'], '*') && hasPermission($config['mod']['view_banlist'], '*');
+}
+
+function imgboard_fp_alerts_count(): int {
+	if (!imgboard_fp_alerts_allowed()) return 0;
+	try {
+		imgboard_fp_alerts_table();
+		$q = query("SELECT COUNT(*) FROM ``imgboard_fp_alerts`` WHERE `seen` = 0");
+		return $q ? (int)$q->fetchColumn() : 0;
+	} catch (\Throwable $e) { return 0; }
+}
+
+// After a visitor's post went up or was held: does the device match a banned one?
+function imgboard_fp_after_post(string $board, int $post, ?string $device): void {
+	try {
+		if (imgboard_fp_precise_ban_mode() !== 'off' && $device) {
+			$m = imgboard_fp_precise_ban_match($device);
+			if ($m !== null && !$m['precise']['common'] && (empty($m['board']) || $m['board'] === $board)) {
+				$new = imgboard_fp_alert('ban_alt', [
+					'fp_key' => $device, 'ban_id' => (int)$m['id'], 'board' => $board, 'post' => $post,
+					'detail' => 'Matches banned device FP ' . $m['precise']['tag'] . ' by ' . $m['precise']['score'] . '%.',
+				], 86400);
+				if ($new) imgboard_push_send('Possible ban evasion', 'A poster closely matches a banned device.', '/mod.php?/fp-alerts');
+			}
+		}
+		imgboard_fp_raid_check();
+	} catch (\Throwable $e) {
+		error_log('fingerprint alert failed: ' . $e->getMessage());
+	}
+}
+
+// Whether these sightings (newest first: ip, cookie_id, stable_hash, first_seen) are a raid.
+// Counts networks, since one privacy browser makes a new fingerprint every session.
+function imgboard_fp_raid_measure(array $rows, int $now, int $limit): ?array {
+	$start = $now - IMGBOARD_FP_RAID_WINDOW;
+	$known = []; $nets = []; $devices = []; $before = []; $oldest = $now;
+	foreach ($rows as $r) {
+		if ((int)$r['first_seen'] < $start) {
+			if ($r['cookie_id'] !== '') $known[$r['cookie_id']] = true;
+			$net = imgboard_net_key((string)$r['ip']);
+			$before[$net] = true;
+			$oldest = min($oldest, (int)$r['first_seen']);
+		}
+	}
+	foreach ($rows as $r) {
+		if ((int)$r['first_seen'] < $start || isset($known[$r['cookie_id']])) continue;
+		$net = imgboard_net_key((string)$r['ip']);
+		if ($net === '' || isset($before[$net])) continue;
+		$nets[$net] = true;
+		$devices[$r['stable_hash']] = true;
+	}
+	$new = min(count($nets), count($devices));
+	$usual = $before ? count($before) / max(1, ($start - $oldest) / IMGBOARD_FP_RAID_WINDOW) : 0;
+	return $new >= max($limit, (int)ceil($usual * 4)) ? ['new' => $new, 'usual' => round($usual, 1), 'devices' => array_keys($devices)] : null;
+}
+
+function imgboard_fp_raid_check(): void {
+	global $config;
+	$limit = (int)imgboard_setting_get('fp_raid_limit', '12');
+	if ($limit < 1) return; // 0 turns it off
+	if (!empty($config['cache']['enabled'])) {
+		if (Cache::get('fp_raid_check')) return;
+		Cache::set('fp_raid_check', 1, 15);
+	}
+	$q = query("SELECT `ip`, `cookie_id`, `stable_hash`, `first_seen` FROM ``imgboard_fp`` ORDER BY `id` DESC LIMIT 1500");
+	$raid = $q ? imgboard_fp_raid_measure($q->fetchAll(PDO::FETCH_ASSOC), time(), $limit) : null;
+	if (!$raid) return;
+	$minutes = intdiv(IMGBOARD_FP_RAID_WINDOW, 60);
+	$text = "{$raid['new']} new visitors in $minutes minutes (usually about {$raid['usual']}).";
+	if (imgboard_fp_alert('raid', ['detail' => $text . "\n" . implode(',', array_slice($raid['devices'], 0, 50))], 1800)) {
+		imgboard_push_send('Possible raid', $text, '/mod.php?/fp-alerts');
+		imgboard_attack_mode_auto();
+	}
+}
+
+// ?/fp-alerts
+function mod_fp_alerts($ctx) {
+	global $config, $mod;
+	if (!imgboard_fp_alerts_allowed()) error($config['error']['noaccess']);
+	imgboard_fp_alerts_table();
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		if (isset($_POST['raid_limit'])) {
+			if (!hasPermission($config['mod']['edit_protection'], '*')) error($config['error']['noaccess']);
+			$limit = max(0, min(1000, (int)$_POST['raid_limit']));
+			imgboard_setting_set('fp_raid_limit', (string)$limit);
+			modLog('Set the raid alert to ' . ($limit ? $limit . ' new visitors' : 'off'));
+		} else {
+			query("UPDATE ``imgboard_fp_alerts`` SET `seen` = 1 WHERE `seen` = 0") or error(db_error());
+			query("DELETE FROM ``imgboard_fp_alerts`` WHERE `time` < " . (time() - 90 * 86400)) or error(db_error());
+		}
+		header('Location: ?/' . imgboard_mod_ext('fp-alerts'), true, $config['redirect_http']);
+		return;
+	}
+	$q = query("SELECT * FROM ``imgboard_fp_alerts`` ORDER BY `id` DESC LIMIT 100") or error(db_error());
+	$alerts = $q->fetchAll(PDO::FETCH_ASSOC);
+	foreach ($alerts as &$a) {
+		list($text, $devices) = array_pad(explode("\n", (string)$a['detail'], 2), 2, '');
+		$a['text'] = $text;
+		$a['devices'] = array_values(array_filter(explode(',', $devices), fn($d) => preg_match('/\A[a-f0-9]{8,32}\z/', $d)));
+		$a['link'] = $a['post'] && $a['board'] !== '' ? '?/' . sprintf($config['board_path'], $a['board']) : '';
+	}
+	unset($a);
+	echo mod_page('Detegrity alerts', 'mod/fp_alerts.html', [
+		'alerts'     => $alerts,
+		'raid_limit' => (int)imgboard_setting_get('fp_raid_limit', '12'),
+		'can_edit'   => hasPermission($config['mod']['edit_protection'], '*'),
+		'token'      => make_secure_link_token('fp-alerts'),
+	], $mod);
+}

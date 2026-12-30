@@ -1,0 +1,21 @@
+<div style="max-width:700px;margin:0 auto">
+	<p>Attack mode tells Cloudflare to check every visitor before they reach the site. Use it when the site is being flooded. Real visitors wait a few seconds once, and anything that is not a browser is kept out.</p>
+	{% if not ready %}
+		<p><strong>Not set up.</strong> {% if can_configure %}Add the zone ID and token under <a href="?/apis#cloudflare">APIs &amp; integrations</a>.{% else %}A Manager has to add the Cloudflare keys first.{% endif %}</p>
+	{% elseif level is null %}
+		<p><strong>Cloudflare did not answer.</strong> The keys may be wrong, or Cloudflare may be down.</p>
+	{% else %}
+		<p>Attack mode is <strong>{{ level == 'under_attack' ? 'on' : 'off' }}</strong>.
+		{% if level == 'under_attack' and until %}It ends by itself at {{ until|date('Y-m-d H:i') }}.{% elseif level != 'under_attack' %}<span class="unimportant">Security level: {{ level|e }}.</span>{% endif %}</p>
+		<form method="post" action="?/attack-mode">
+			<input type="hidden" name="token" value="{{ token }}">
+			{% if level == 'under_attack' %}
+				<button type="submit" name="attack" value="off">Turn off</button>
+			{% else %}
+				<label>For <select name="hours"><option value="1">1 hour</option><option value="6">6 hours</option><option value="24">1 day</option><option value="0">as long as needed</option></select></label>
+				<button type="submit" name="attack" value="on">Turn on</button>
+			{% endif %}
+		</form>
+		<p class="unimportant">{% if auto %}A raid alert turns it on automatically for an hour.{% else %}It can also turn on automatically during a raid. That option is under APIs &amp; integrations.{% endif %}</p>
+	{% endif %}
+</div>

@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798626057;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798631736;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -62,6 +62,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Outside the pending queues you cannot delete or ban directly: use the propose delete and propose ban controls on the post, and say which rule it breaks.',
 			'Keep notes on posters, run the file steganography check and read the noticeboard.' ],
 		10 => [ 'Delete posts and files, spoiler images, and ban &mdash; up to <b>Ban &amp; Delete all posts by this IP on the board</b> (B&amp;D++). The cross-board version stays with Mods and up.',
+			'Next to a post you only see the address and the FP hash, each as far as your role allows. Everything else is on the IP and device pages.',
 			'You see posters <b>cloaked</b>: a masked IP (<code>1.2.x.x</code>) and the hashed fingerprint tag, never the raw IP or the full fingerprint breakdown. Mods and up see more, the raw data being Root\'s alone. Ban from a post and the real address is used for you without being shown.',
 			'Your ban form is the short one: IP/subnet, reason, length, boards, <b>Also block</b> and <b>Show this post in the ban list</b>. The Screamer / Blacklist ban types, the public attached message and the fingerprint .txt are Mod-and-up options.',
 			'The ban list is cloaked for you too: masked IPs, staff shown as "?", and no fingerprint or ban-type badges.',
@@ -72,18 +73,22 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
 			'A post caught by the word or link blocklist is now quietly refused: the poster only sees the ordinary "Flood detected" message, is never banned and is never told a filter fired. A copy is kept in the deleted-posts archive (?/deleted) so you can see what was posted, with a moderation-log entry linking to it &mdash; a blocked link is stripped from that copy first (it may point at illegal content), while blocked words are kept as written. Repeats of the same blocked post are deduped so they cannot flood the archive.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role.',
-			'<b>Precise-match ban enforcement</b> (Blocks page, fingerprint section, off by default): the fingerprinting system can now catch an evader who rotated cookies/IP and even changed one signal but kept the same hardware &mdash; their device identity vector still near-matches a banned device. Start in <b>Warn</b> (staff just see a "near-matches a banned device" flag on the ?/fp page); switch to <b>Enforce</b> only once you trust it, and tune the match threshold up if it catches lookalikes. The fingerprint page also shows suspected alts, a near-match device list and a per-signal rarity / uniqueness readout.',
+			'<b>Device alerts</b> (?/fp-alerts): staff are warned when a poster closely matches a banned device, even after a change of address or cookies, and when many new visitors arrive at once. The post goes up as normal. Open the device page, compare the evidence, then decide.',
+			'A device page starts with a <b>verdict</b> in plain words, followed by a timeline of when each detail first turned up. A privacy browser (Tor Browser, LibreWolf, Brave) is only labelled and is never a reason to act. Trust drops only when a browser contradicts itself or sends faked data.',
+			'What happens to a near match is set on the <b>Blocks</b> page: <b>Warn</b> (the default) or <b>Enforce</b>, which also bans the match. Devices that many people share are never matched this way.',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
-			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard (each its own settings page, like Cloudflare Turnstile).',
+			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard. Each has its own settings page.',
+			'During a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. A Manager has to add the Cloudflare keys once.',
 			'Turn <b>VPN / proxy blocking</b> on or off from the <b>Blocks</b> page (its own "panic mode" section, off by default): two switches &mdash; block VPN/proxy users from posting, refuse them the whole site, or both. The blocklist now covers commercial VPNs plus datacenter / hosting ranges (where most open proxies live), so it is a blunt instrument &mdash; enabling it can also catch cloud/CDN traffic. A nightly cron keeps the list current via <code>tools/update-vpn-lists.php</code>.',
 			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Maintenance).' ],
 		35 => [ 'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you, and staff below you only ever see their own inbox.',
 			'Open and export visitor fingerprint data.',
-			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (the built-in no-JS dchan captcha, in Puzzle or Classic-text style, plus Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) and proxycheck.io (flag VPN / proxy IPs, with an optional key). Toggles and keys take effect at once, no code change needed.',
+			'Change how the site works from <b>Site settings</b>: its name, announcement, posting rules, file limits and flood limits. Every change asks for your password and is written to the log, and each setting can be put back to its default.',
+			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (the built-in no-JS dchan captcha, in Puzzle or Classic-text style, plus Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) proxycheck.io (flag VPN / proxy IPs, with an optional key), AbuseIPDB (how often an address was reported), Cloudflare attack mode and a check for leaked staff passwords. Saving asks for your password and takes effect at once.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],
 		40 => [ 'You own the site: JSID, the config editor, themes and raw HTML are yours alone.',
 			'Only you assign the Manager and Root roles.',

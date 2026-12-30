@@ -110,7 +110,7 @@ function mod_login(Context $ctx, $redirect = false) {
 		}
 	}
 
-	if (isset($_POST['username']))
+	if (is_string($_POST['username'] ?? null))
 		$args['username'] = $_POST['username'];
 
 	mod_page(_('Login'), $config['file_mod_login'], $args, $mod);
@@ -721,12 +721,7 @@ function mod_news(Context $ctx, $page_no = 1) {
 		if (!hasPermission($config['mod']['news']))
 			error($config['error']['noaccess']);
 
-		// News is authored with the visual (WYSIWYG) editor, so its body is HTML,
-		// not post markup. Store it as-is: News is ADMIN-only (the same trust
-		// level as the Rules page, which also keeps raw HTML). Running markup()
-		// here would escape the tags and render them as literal <div> text, which
-		// is exactly the bug this avoids. (HTML Purifier isn't bundled in this
-		// build, so there is no purify step.)
+		// Written in the visual editor, so this is HTML. It is cleaned wherever it is shown.
 		$news_body = $_POST['body'];
 
 		$query = prepare('INSERT INTO ``news`` VALUES (NULL, :name, :time, :subject, :body)');
@@ -754,6 +749,7 @@ function mod_news(Context $ctx, $page_no = 1) {
 
 	foreach ($news as &$entry) {
 		$entry['delete_token'] = make_secure_link_token('edit_news/delete/' . $entry['id']);
+		$entry['body'] = imgboard_sanitize_html((string)$entry['body']);
 	}
 
 	$query = prepare("SELECT COUNT(*) FROM ``news``");
@@ -1027,6 +1023,8 @@ function mod_ip(Context $ctx, $cip) {
 	$args = [];
 	$args['ip'] = $ip;
 	$args['sfs'] = function_exists('imgboard_ip_sfs') ? imgboard_ip_sfs($ip) : null;
+	$args['abuse_on'] = imgboard_abuseipdb_on();
+	$args['abuse'] = imgboard_ip_abuse($ip);
 	$args['posts'] = [];
 
 	// Device fingerprints seen at this address, so the picture is complete from the IP
@@ -3179,6 +3177,9 @@ function mod_config(Context $ctx, $board_config = false) {
 	if (!hasPermission($config['mod']['edit_config'], $board_config))
 		error($config['error']['noaccess']);
 
+	if ($_SERVER['REQUEST_METHOD'] === 'POST')
+		imgboard_confirm_password();
+
 	$config_file = $board_config ? $board['dir'] . 'config.php' : 'inc/secrets.php';
 
 	if ($config['mod']['config_editor_php']) {
@@ -3301,7 +3302,7 @@ function mod_config(Context $ctx, $board_config = false) {
 				$page['title'] = 'Cannot write to file!';
 				$page['config'] = $config;
 				$page['body'] = '
-					<p style="text-align:center">Tinyboard could not write to <strong>' . $config_file . '</strong> with the ammended configuration, probably due to a permissions error.</p>
+					<p style="text-align:center">The board software could not write to <strong>' . $config_file . '</strong> with the amended configuration, probably due to a permissions error.</p>
 					<p style="text-align:center">You may proceed with these changes manually by copying and pasting the following code to the end of <strong>' . $config_file . '</strong>:</p>
 					<textarea style="width:700px;height:370px;margin:auto;display:block;background:white;color:black" readonly>' . $config_append . '</textarea>
 				';

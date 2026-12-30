@@ -127,7 +127,6 @@ if ($q && !$q->fetch()) {
 // Staff board settings (idempotent): name field on + board-wide Staff IDs.
 imgboard_setting_set('board_j_name_field', '1');
 imgboard_setting_set('board_j_sids', '1');
-imgboard_flush_board_config('j');
 
 // Ensure the /test/ staff scratch board exists (staff-only, for posting test
 // content). Same staff-only gating as /j/ (imgboard_staff_boards), but plain:
@@ -151,7 +150,7 @@ if ($q && !$q->fetch()) {
 
 $new_password = secure_admin_account();
 if ($new_password !== null) {
-	echo "admin account: username admin, password $new_password (shown once - change it after logging in)\n";
+	echo "owner account: username root, password $new_password (shown once - change it after logging in)\n";
 }
 
 // Imgboard: make sure the site has a Root owner. Seed Owner as Root only

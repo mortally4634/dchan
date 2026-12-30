@@ -300,7 +300,7 @@
 					resolve({ count: v.length, langs: Object.keys(langs).sort().join(','), hash: hash(v.map(function (x) { return x.name + '|' + x.lang + '|' + (x.localService ? 1 : 0) + '|' + (x.default ? 1 : 0); }).join('~')) });
 				};
 				grab();
-				if (!done) { speechSynthesis.onvoiceschanged = grab; setTimeout(function () { if (!done) { done = true; resolve({ supported: true, count: 0 }); } }, 1200); }
+				if (!done) { if (speechSynthesis.addEventListener) { speechSynthesis.addEventListener('voiceschanged', grab); } setTimeout(function () { if (!done) { done = true; resolve({ supported: true, count: 0 }); } }, 1200); }
 			} catch (e) { resolve({ supported: false }); }
 		});
 	});
@@ -323,17 +323,14 @@
 		return o;
 	});
 
-	/* ---- Timer resolution: hardware/engine clock granularity + RFP tell ----- *
-	 * The smallest non-zero gap performance.now() reports reflects the engine's
-	 * timer clamping. A coarse clamp (e.g. 100ms / 1ms) is the fingerprint of
-	 * privacy.resistFingerprinting (Tor Browser / LibreWolf RFP) or cross-origin
-	 * isolation off -- itself an identifying trait and an anti-spoof tell. Pure
-	 * timing reads, nothing observable to the page's origin. */
+	/* ---- Timer resolution --------------------------------------------------- *
+	 * Stock Firefox rounds performance.now() to 1 ms. Fingerprint resistance (Tor Browser,
+	 * LibreWolf) rounds it to 16.7 ms or more, so no tick at all in a short loop also counts. */
 	D.register('timerResolution', function () {
 		var o = {};
 		try {
 			var min = Infinity, prev = performance.now(), n = 0, t;
-			for (var i = 0; i < 50000 && n < 30; i++) {
+			for (var i = 0; i < 1000000 && n < 10; i++) {
 				t = performance.now();
 				if (t > prev) { var d = t - prev; if (d < min) { min = d; } prev = t; n++; }
 			}
@@ -342,8 +339,8 @@
 			var dmin = Infinity, dp = Date.now(), dc, m = 0;
 			for (var j = 0; j < 500000 && m < 5; j++) { dc = Date.now(); if (dc > dp) { if (dc - dp < dmin) { dmin = dc - dp; } dp = dc; m++; } }
 			o.dateNow = (dmin === Infinity) ? null : dmin;
-			o.coarse = (o.performanceNow !== null && o.performanceNow >= 1); // >=1ms clamp => RFP-style
-			if (o.coarse && D.lie) { D.lie('coarse timer resolution (resist-fingerprinting / clamped clock)'); }
+			o.coarse = (o.performanceNow === null || o.performanceNow >= 10);
+			if (o.coarse && D.note) { D.note('rounds its clock'); }
 		} catch (e) { return { supported: false }; }
 		return o;
 	});

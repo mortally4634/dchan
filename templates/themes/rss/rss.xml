@@ -6,12 +6,12 @@
     <description>
       <![CDATA[{{ settings.subtitle }}]]>
     </description>
-    <title>{{ settings.title }}</title>
+    <title>{{ settings.title|title_text }}</title>
     <generator>Tinyboard {{ config.version }}</generator>
     <link>{{ settings.base_url }}{{ config.root }}{{ settings.html }}</link>
     {% for post in recent_posts %}
     <item>
-      <title>{{ post.board_name }}</title>
+      <title>{{ post.board_name|title_text }}</title>
       <description>
 	<![CDATA[
 		 <a href="{{ settings.base_url }}{{ post.link }}">

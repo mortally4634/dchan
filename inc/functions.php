@@ -47,212 +47,191 @@ function loadConfig() {
 	if (!isset($_SERVER['REMOTE_ADDR']))
 		$_SERVER['REMOTE_ADDR'] = '0.0.0.0';
 
-	if (file_exists('tmp/cache/cache_config.php')) {
-		require_once('tmp/cache/cache_config.php');
+	// The config is never cached: blocks, limits and dashboard settings all load along with it.
+
+	$config = array();
+
+	reset_events();
+
+	$arrays = array(
+		'db',
+		'api',
+		'cache',
+		'lock',
+		'queue',
+		'cookies',
+		'error',
+		'dir',
+		'mod',
+		'spam',
+		'filters',
+		'wordfilters',
+		'custom_capcode',
+		'custom_tripcode',
+		'dnsbl',
+		'dnsbl_exceptions',
+		'remote',
+		'allowed_ext',
+		'allowed_ext_files',
+		'file_icons',
+		'footer',
+		'stylesheets',
+		'additional_javascript',
+		'markup',
+		'custom_pages',
+		'dashboard_links'
+	);
+
+	foreach ($arrays as $key) {
+		$config[$key] = array();
 	}
 
+	if (!file_exists('inc/instance-config.php'))
+		$error('vichan is not configured! Create inc/instance-config.php.');
 
-	if (isset($config['cache_config']) &&
-		$config['cache_config'] &&
-		$config = Cache::get('config_' . $boardsuffix))
-	{
-		$events = Cache::get('events_' . $boardsuffix );
+	// Initialize locale as early as possible
 
-		define_groups();
+	// Those calls are expensive. Unfortunately, our cache system is not initialized at this point.
+	// So, we may store the locale in a tmp/ filesystem.
 
-		if (file_exists('inc/instance-functions.php')) {
-			require_once('inc/instance-functions.php');
-		}
+	if (file_exists($fn = 'tmp/cache/locale_' . $boardsuffix ) ) {
+		$config['locale'] = @file_get_contents($fn);
+	}
+	else {
+		$config['locale'] = 'en';
 
-		if ($config['locale'] != $current_locale) {
-					$current_locale = $config['locale'];
-					init_locale($config['locale'], $error);
-			}
-	} else {
-		$config = array();
-
-		reset_events();
-
-		$arrays = array(
-			'db',
-			'api',
-			'cache',
-			'lock',
-			'queue',
-			'cookies',
-			'error',
-			'dir',
-			'mod',
-			'spam',
-			'filters',
-			'wordfilters',
-			'custom_capcode',
-			'custom_tripcode',
-			'dnsbl',
-			'dnsbl_exceptions',
-			'remote',
-			'allowed_ext',
-			'allowed_ext_files',
-			'file_icons',
-			'footer',
-			'stylesheets',
-			'additional_javascript',
-			'markup',
-			'custom_pages',
-			'dashboard_links'
-		);
-
-		foreach ($arrays as $key) {
-			$config[$key] = array();
-		}
-
-		if (!file_exists('inc/instance-config.php'))
-			$error('vichan is not configured! Create inc/instance-config.php.');
-
-		// Initialize locale as early as possible
-
-		// Those calls are expensive. Unfortunately, our cache system is not initialized at this point.
-		// So, we may store the locale in a tmp/ filesystem.
-
-		if (file_exists($fn = 'tmp/cache/locale_' . $boardsuffix ) ) {
-			$config['locale'] = @file_get_contents($fn);
-		}
-		else {
-			$config['locale'] = 'en';
-
-			$configstr = (string)@file_get_contents('inc/secrets.php'); // optional file
-
-			if (isset($board['dir']) && file_exists($board['dir'] . '/config.php')) {
-				$configstr .= file_get_contents($board['dir'] . '/config.php');
-			}
-			$matches = array();
-			preg_match_all('/[^\/#*]\$config\s*\[\s*[\'"]locale[\'"]\s*\]\s*=\s*([\'"])(.*?)\1/', $configstr, $matches);
-			if ($matches && isset ($matches[2]) && $matches[2]) {
-				$matches = $matches[2];
-				$config['locale'] = $matches[count($matches)-1];
-			}
-
-			@file_put_contents($fn, $config['locale']);
-		}
-
-		if ($config['locale'] != $current_locale) {
-			$current_locale = $config['locale'];
-			init_locale($config['locale'], $error);
-		}
-
-		require 'inc/config.php';
-
-		require 'inc/instance-config.php';
+		$configstr = (string)@file_get_contents('inc/secrets.php'); // optional file
 
 		if (isset($board['dir']) && file_exists($board['dir'] . '/config.php')) {
-			require $board['dir'] . '/config.php';
+			$configstr .= file_get_contents($board['dir'] . '/config.php');
+		}
+		$matches = array();
+		preg_match_all('/[^\/#*]\$config\s*\[\s*[\'"]locale[\'"]\s*\]\s*=\s*([\'"])(.*?)\1/', $configstr, $matches);
+		if ($matches && isset ($matches[2]) && $matches[2]) {
+			$matches = $matches[2];
+			$config['locale'] = $matches[count($matches)-1];
 		}
 
-		if ($config['locale'] != $current_locale) {
-			$current_locale = $config['locale'];
-			init_locale($config['locale'], $error);
+		@file_put_contents($fn, $config['locale']);
+	}
+
+	if ($config['locale'] != $current_locale) {
+		$current_locale = $config['locale'];
+		init_locale($config['locale'], $error);
+	}
+
+	require 'inc/config.php';
+
+	require 'inc/instance-config.php';
+
+	if (isset($board['dir']) && file_exists($board['dir'] . '/config.php')) {
+		require $board['dir'] . '/config.php';
+	}
+
+	if ($config['locale'] != $current_locale) {
+		$current_locale = $config['locale'];
+		init_locale($config['locale'], $error);
+	}
+
+	if (!isset($config['global_message']))
+		$config['global_message'] = false;
+
+	if (!isset($config['post_url']))
+		$config['post_url'] = $config['root'] . $config['file_post'];
+
+
+	if (!isset($config['referer_match']))
+		if (isset($_SERVER['HTTP_HOST'])) {
+			$config['referer_match'] = '/^' .
+				(preg_match('@^https?://@', $config['root']) ? '' :
+					'https?:\/\/' . $_SERVER['HTTP_HOST']) .
+					preg_quote($config['root'], '/') .
+				'(' .
+						str_replace('%s', $config['board_regex'], preg_quote($config['board_path'], '/')) .
+						'(' .
+							preg_quote($config['file_index'], '/') . '|' .
+							str_replace('%d', '\d+', preg_quote($config['file_page'])) .
+						')?' .
+					'|' .
+						str_replace('%s', $config['board_regex'], preg_quote($config['board_path'], '/')) .
+						preg_quote($config['dir']['res'], '/') .
+						'(' .
+							str_replace('%d', '\d+', preg_quote($config['file_page'], '/')) . '|' .
+							str_replace('%d', '\d+', preg_quote($config['file_page50'], '/')) . '|' .
+							str_replace(array('%d', '%s'), array('\d+', '[a-z0-9-]+'), preg_quote($config['file_page_slug'], '/')) . '|' .
+							str_replace(array('%d', '%s'), array('\d+', '[a-z0-9-]+'), preg_quote($config['file_page50_slug'], '/')) .
+						')' .
+					'|' .
+						preg_quote($config['file_mod'], '/') . '\?\/.+' .
+				')([#?](.+)?)?$/ui';
+		} else {
+			// CLI mode
+			$config['referer_match'] = '//';
 		}
+	if (!isset($config['cookies']['path']))
+		$config['cookies']['path'] = &$config['root'];
 
-		if (!isset($config['global_message']))
-			$config['global_message'] = false;
+	if (!isset($config['dir']['static']))
+		$config['dir']['static'] = $config['root'] . 'static/';
 
-		if (!isset($config['post_url']))
-			$config['post_url'] = $config['root'] . $config['file_post'];
+	if (!isset($config['image_blank']))
+		$config['image_blank'] = $config['dir']['static'] . 'blank.gif';
 
+	if (!isset($config['image_sticky']))
+		$config['image_sticky'] = $config['dir']['static'] . 'sticky.gif';
+	if (!isset($config['image_locked']))
+		$config['image_locked'] = $config['dir']['static'] . 'locked.gif';
+	if (!isset($config['image_bumplocked']))
+		$config['image_bumplocked'] = $config['dir']['static'] . 'sage.gif';
+	if (!isset($config['image_deleted']))
+		$config['image_deleted'] = $config['dir']['static'] . 'deleted.png';
+	if (!isset($config['image_cyclical']))
+		$config['image_cyclical'] = $config['dir']['static'] . 'cycle.png';
 
-		if (!isset($config['referer_match']))
-			if (isset($_SERVER['HTTP_HOST'])) {
-				$config['referer_match'] = '/^' .
-					(preg_match('@^https?://@', $config['root']) ? '' :
-						'https?:\/\/' . $_SERVER['HTTP_HOST']) .
-						preg_quote($config['root'], '/') .
-					'(' .
-							str_replace('%s', $config['board_regex'], preg_quote($config['board_path'], '/')) .
-							'(' .
-								preg_quote($config['file_index'], '/') . '|' .
-								str_replace('%d', '\d+', preg_quote($config['file_page'])) .
-							')?' .
-						'|' .
-							str_replace('%s', $config['board_regex'], preg_quote($config['board_path'], '/')) .
-							preg_quote($config['dir']['res'], '/') .
-							'(' .
-								str_replace('%d', '\d+', preg_quote($config['file_page'], '/')) . '|' .
-								str_replace('%d', '\d+', preg_quote($config['file_page50'], '/')) . '|' .
-								str_replace(array('%d', '%s'), array('\d+', '[a-z0-9-]+'), preg_quote($config['file_page_slug'], '/')) . '|' .
-								str_replace(array('%d', '%s'), array('\d+', '[a-z0-9-]+'), preg_quote($config['file_page50_slug'], '/')) .
-							')' .
-						'|' .
-							preg_quote($config['file_mod'], '/') . '\?\/.+' .
-					')([#?](.+)?)?$/ui';
-			} else {
-				// CLI mode
-				$config['referer_match'] = '//';
-			}
-		if (!isset($config['cookies']['path']))
-			$config['cookies']['path'] = &$config['root'];
+	if (isset($board)) {
+		if (!isset($config['uri_thumb']))
+			$config['uri_thumb'] = $config['root'] . $board['dir'] . $config['dir']['thumb'];
+		elseif (isset($board['dir']))
+			$config['uri_thumb'] = sprintf($config['uri_thumb'], $board['dir']);
 
-		if (!isset($config['dir']['static']))
-			$config['dir']['static'] = $config['root'] . 'static/';
+		if (!isset($config['uri_img']))
+			$config['uri_img'] = $config['root'] . $board['dir'] . $config['dir']['img'];
+		elseif (isset($board['dir']))
+			$config['uri_img'] = sprintf($config['uri_img'], $board['dir']);
+	}
 
-		if (!isset($config['image_blank']))
-			$config['image_blank'] = $config['dir']['static'] . 'blank.gif';
+	if (!isset($config['uri_stylesheets']))
+		$config['uri_stylesheets'] = $config['root'] . 'stylesheets/';
 
-		if (!isset($config['image_sticky']))
-			$config['image_sticky'] = $config['dir']['static'] . 'sticky.gif';
-		if (!isset($config['image_locked']))
-			$config['image_locked'] = $config['dir']['static'] . 'locked.gif';
-		if (!isset($config['image_bumplocked']))
-			$config['image_bumplocked'] = $config['dir']['static'] . 'sage.gif';
-		if (!isset($config['image_deleted']))
-			$config['image_deleted'] = $config['dir']['static'] . 'deleted.png';
-		if (!isset($config['image_cyclical']))
-			$config['image_cyclical'] = $config['dir']['static'] . 'cycle.png';
+	if (!isset($config['url_stylesheet']))
+		$config['url_stylesheet'] = $config['uri_stylesheets'] . 'style.css';
+	if (!isset($config['url_javascript']))
+		$config['url_javascript'] = $config['root'] . $config['file_script'];
+	if (!isset($config['additional_javascript_url']))
+		$config['additional_javascript_url'] = $config['root'];
+	if (!isset($config['uri_flags']))
+		$config['uri_flags'] = $config['root'] . 'static/flags/%s.png';
+	if (!isset($config['user_flag']))
+		$config['user_flag'] = false;
+	if (!isset($config['user_flags']))
+		$config['user_flags'] = array();
 
-		if (isset($board)) {
-			if (!isset($config['uri_thumb']))
-				$config['uri_thumb'] = $config['root'] . $board['dir'] . $config['dir']['thumb'];
-			elseif (isset($board['dir']))
-				$config['uri_thumb'] = sprintf($config['uri_thumb'], $board['dir']);
+	if (!isset($__version))
+		$__version = file_exists('.installed') ? trim(file_get_contents('.installed')) : false;
+	$config['version'] = $__version;
 
-			if (!isset($config['uri_img']))
-				$config['uri_img'] = $config['root'] . $board['dir'] . $config['dir']['img'];
-			elseif (isset($board['dir']))
-				$config['uri_img'] = sprintf($config['uri_img'], $board['dir']);
-		}
+	if ($config['allow_roll']) {
+		event_handler('post', 'email_dice_roll');
+	}
 
-		if (!isset($config['uri_stylesheets']))
-			$config['uri_stylesheets'] = $config['root'] . 'stylesheets/';
-
-		if (!isset($config['url_stylesheet']))
-			$config['url_stylesheet'] = $config['uri_stylesheets'] . 'style.css';
-		if (!isset($config['url_javascript']))
-			$config['url_javascript'] = $config['root'] . $config['file_script'];
-		if (!isset($config['additional_javascript_url']))
-			$config['additional_javascript_url'] = $config['root'];
-		if (!isset($config['uri_flags']))
-			$config['uri_flags'] = $config['root'] . 'static/flags/%s.png';
-		if (!isset($config['user_flag']))
-			$config['user_flag'] = false;
-		if (!isset($config['user_flags']))
-			$config['user_flags'] = array();
-
-		if (!isset($__version))
-			$__version = file_exists('.installed') ? trim(file_get_contents('.installed')) : false;
-		$config['version'] = $__version;
-
-		if ($config['allow_roll']) {
-			event_handler('post', 'email_dice_roll');
-		}
-
-		if (in_array('webm', $config['allowed_ext_files']) || in_array('mp4',  $config['allowed_ext_files'])) {
-			event_handler('post', 'postHandler');
-		}
-		if (array_intersect(['jxl', 'avif', 'heic', 'heif', 'tif', 'tiff', 'ico', 'psd'], $config['allowed_ext_files'])) {
-			event_handler('post', 'imgboard_exoticImageHandler');
-		}
-		if (!empty($config['imgboard_animated_thumbs']) && array_intersect(['gif', 'png', 'webp'], $config['allowed_ext'])) {
-			event_handler('post', 'imgboard_animatedThumbHandler');
-		}
+	if (in_array('webm', $config['allowed_ext_files']) || in_array('mp4',  $config['allowed_ext_files'])) {
+		event_handler('post', 'postHandler');
+	}
+	if (array_intersect(['jxl', 'avif', 'heic', 'heif', 'tif', 'tiff', 'ico', 'psd'], $config['allowed_ext_files'])) {
+		event_handler('post', 'imgboard_exoticImageHandler');
+	}
+	if (!empty($config['imgboard_animated_thumbs']) && array_intersect(['gif', 'png', 'webp'], $config['allowed_ext'])) {
+		event_handler('post', 'imgboard_animatedThumbHandler');
 	}
 	// Effectful config processing below:
 
@@ -280,7 +259,7 @@ function loadConfig() {
 	}
 
 	if ($config['syslog'])
-		openlog('tinyboard', LOG_ODELAY, LOG_SYSLOG); // open a connection to sysem logger
+		openlog('tinyboard', LOG_ODELAY, LOG_SYSLOG); // open a connection to system logger
 
 	if ($config['cache']['enabled'])
 		require_once 'inc/cache.php';
@@ -295,21 +274,6 @@ function loadConfig() {
 		require_once 'inc/lib/animated.php';
 
 	event('load-config');
-
-	if ($config['cache_config'] && !isset ($config['cache_config_loaded'])) {
-		file_put_contents('tmp/cache/cache_config.php', '<?php '.
-			'$config = array();'.
-			'$config[\'cache\'] = '.var_export($config['cache'], true).';'.
-			'$config[\'cache_config\'] = true;'.
-			'$config[\'debug\'] = '.var_export($config['debug'], true).';'.
-			'require_once(\'inc/cache.php\');'
-		);
-
-		$config['cache_config_loaded'] = true;
-
-		Cache::set('config_'.$boardsuffix, $config);
-		Cache::set('events_'.$boardsuffix, $events);
-	}
 
 	if (is_array($config['anonymous']))
 		$config['anonymous'] = $config['anonymous'][array_rand($config['anonymous'])];
@@ -353,16 +317,19 @@ function basic_error_function_because_the_other_isnt_loaded_yet($message, $prior
 		'<p class="c">This alternative error page is being displayed because the other couldn\'t be found or hasn\'t loaded yet.</p></body></html>');
 }
 
+// A crash. The details (paths, arguments) go to the server log, never to the visitor.
 function fatal_error_handler() {
-	if ($error = error_get_last()) {
-		if ($error['type'] == E_ERROR) {
-			if (function_exists('error')) {
-				error('Caught fatal error: ' . $error['message'] . ' in <strong>' . $error['file'] . '</strong> on line ' . $error['line'], LOG_ERR);
-			} else {
-				basic_error_function_because_the_other_isnt_loaded_yet('Caught fatal error: ' . $error['message'] . ' in ' . $error['file'] . ' on line ' . $error['line'], LOG_ERR);
-			}
-		}
-	}
+	global $config;
+	$error = error_get_last();
+	if (!$error || !in_array($error['type'], [E_ERROR, E_PARSE, E_COMPILE_ERROR, E_CORE_ERROR], true)) return;
+	$ref = bin2hex(random_bytes(4));
+	$details = $error['message'] . ' in ' . $error['file'] . ' on line ' . $error['line'];
+	error_log("crash $ref: $details");
+	$message = defined('STDIN') || !empty($config['debug'])
+		? 'Caught fatal error: ' . htmlspecialchars($details)
+		: "Something went wrong on our side. If it keeps happening, tell staff this code: $ref";
+	if (function_exists('error')) error($message, LOG_ERR);
+	basic_error_function_because_the_other_isnt_loaded_yet($message, LOG_ERR);
 }
 
 function _syslog($priority, $message) {
@@ -1840,7 +1807,7 @@ function checkSpam(array $extra_salt = array()) {
 		$extra_salt = '';
 	}
 
-	// Reconsturct the $inputs array
+	// Reconstruct the $inputs array
 	$inputs = array();
 
 	foreach ($_POST as $name => $value) {
@@ -2129,7 +2096,7 @@ function markup_url($matches) {
 	$link = (object) array(
 		'href' => $config['link_prefix'] . $url,
 		'text' => $url,
-		'rel' => 'nofollow',
+		'rel' => 'nofollow noopener noreferrer', // the opened page cannot touch this tab
 		'target' => '_blank',
 	);
 
@@ -2499,6 +2466,16 @@ function ordutf8($string, &$offset) {
 }
 
 // Limit Non_Spacing_Mark and Enclosing_Mark characters
+// Characters that hide or reorder text: direction overrides make "gpj.exe" read as "exe.jpg",
+// and a page title made of them can pose as something else. $line also drops line breaks and
+// zero-width characters, for names, subjects and file names.
+function imgboard_strip_deceptive(string $str, bool $line = true): string {
+	$pattern = $line
+		? '/[\x{00}-\x{1F}\x{7F}-\x{9F}\x{200B}\x{200E}\x{200F}\x{2028}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]/u'
+		: '/[\x{00}-\x{08}\x{0B}\x{0C}\x{0E}-\x{1F}\x{7F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
+	return preg_replace($pattern, '', $str) ?? '';
+}
+
 function strip_combining_chars($str) {
 	global $config;
 	$limit = strval($config['max_combining_chars']+1);

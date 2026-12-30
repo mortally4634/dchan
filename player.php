@@ -2,7 +2,7 @@
 /* This file is dedicated to the public domain; you may do as you wish with it. */
 $v = is_string($_GET['v'] ?? null) ? $_GET['v'] : '';
 $t = is_string($_GET['t'] ?? null) ? $_GET['t'] : '';
-$loop = @(boolean)$_GET['loop'];
+$loop = @(bool)$_GET['loop'];
 
 // Only same-site paths or http(s) URLs: blocks javascript:/data: links in [Download].
 if (!preg_match('#^(/(?![/\\\\])|https?://)#i', $v)) $v = '';

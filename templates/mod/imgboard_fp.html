@@ -4,6 +4,11 @@
 		.imgboard-fp table.modlog td { text-align: left; vertical-align: top; word-break: break-word; }
 		.imgboard-fp td.k { white-space: nowrap; font-weight: bold; width: 1%; }
 		.imgboard-fp h3 { margin: 16px 0 4px; }
+		.imgboard-fp .verdict { border: 1px solid #888; border-left: 6px solid #888; padding: 6px 12px; margin: 8px 0 14px; }
+		.imgboard-fp .verdict.act { border-left-color: #b00; }
+		.imgboard-fp .verdict.watch { border-left-color: #c80; }
+		.imgboard-fp .verdict.ok { border-left-color: #080; }
+		.imgboard-fp .verdict ul { margin: 4px 0 0; padding-left: 20px; }
 		.imgboard-fp summary { cursor: pointer; font-weight: bold; margin: 8px 0; }
 	</style>
 
@@ -32,6 +37,11 @@
 	</script>
 	{% endif %}
 
+	<div class="verdict {{ verdict.level }}">
+		<strong>{{ verdict.headline|e }}</strong>
+		<ul>{% for l in verdict.lines %}<li>{{ l|e }}</li>{% endfor %}</ul>
+	</div>
+
 	{% if alt %}
 		<p><strong class="quote">&#9888; Possible alt / ban evasion:</strong> {{ cookie_ids|length }} cookie(s) and {{ ip_count }} IP(s).
 		<span class="unimportant">Identical devices can share a fingerprint, so check the posts before acting.</span></p>
@@ -55,6 +65,7 @@
 				{% endfor %}
 			</td></tr>
 		{% endif %}
+		<tr><td class="k">SHA-256</td><td><code>{{ sha256 }}</code></td></tr>
 		<tr><td class="k">First seen</td><td>{{ first ? first|date('Y-m-d H:i') : '-' }}</td></tr>
 		<tr><td class="k">Last seen</td><td>{{ last ? last|date('Y-m-d H:i') : '-' }}</td></tr>
 		<tr><td class="k">On record</td><td>
@@ -70,9 +81,10 @@
 			<tr><td class="k">Trust</td><td>
 				<b>{{ trust }}/100</b> <span class="unimportant">(higher = fewer spoof tells)</span>
 				{# verbose composite: client base, minus SFS, plus/minus staff contributions #}
-				<span class="unimportant">[ base {{ trust_raw is null ? '50*' : trust_raw }}{% if sfs_penalty %} &minus; {{ sfs_penalty }} SFS{% endif %}{% if staff_delta %} {{ staff_delta > 0 ? '+' : '&minus;' }} {{ staff_delta|abs }} staff{% endif %} ]</span>
+				<span class="unimportant">[ browser {{ trust_raw is null ? '50*' : trust_raw }}{% if sfs_penalty %} &minus; {{ sfs_penalty }} SFS{% endif %}{% if staff_delta %} {{ staff_delta > 0 ? '+' : '&minus;' }} {{ staff_delta|abs }} staff{% endif %} ]</span>
 				{% if trust_raw is null %}<span class="unimportant">(*no client report &mdash; from neutral 50)</span>{% endif %}
 			</td></tr>
+			{% if privacy or privacy_notes %}<tr><td class="k">Privacy protection</td><td>{{ privacy ? privacy|e : 'some' }}{% if privacy_notes %} <span class="unimportant">({{ privacy_notes|join(', ')|e }})</span>{% endif %} <span class="unimportant">Does not lower trust.</span></td></tr>{% endif %}
 			<tr><td class="k">Spoof tells</td><td>{% for l in lies %}<span class="quote">{{ l|e }}</span>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</td></tr>
 		{% endif %}
 		{% for label, value in device %}
@@ -165,7 +177,7 @@
 		(<a href="?/fp/{{ ban_near.device|e }}" style="color:#fff;text-decoration:underline;">{{ ban_near.tag|e }}</a>,
 		{{ ban_near.score }}% identity match{% if ban_near.board %} on /{{ ban_near.board|e }}/{% else %} site-wide{% endif %})
 		&mdash; ban #{{ ban_near.ban_id }}: {{ ban_near.reason }}
-		<span style="font-weight:normal">({{ ban_near_mode == 'enforce' ? 'enforced: this device is blocked too' : 'detection only (not enforced)' }})</span>
+		<span style="font-weight:normal">({{ ban_near_mode == 'enforce' ? 'enforced: this device is blocked too' : 'detection only (not enforced)' }}{% if ban_near.common %}; this kind of device is common here, so it may be someone else{% endif %})</span>
 	</p>
 	{% endif %}
 
@@ -228,6 +240,18 @@
 			{% if can_ip %}<td class="k">{% if m.ip %}<a href="?/IP/{{ m.ip|e }}">{{ m.ip|e }}</a>{% endif %}</td>{% endif %}
 			<td class="k">{{ m.last|date('Y-m-d H:i') }}</td>
 			<td class="k">{{ m.trust is null ? '?' : m.trust }}</td>
+		</tr>
+		{% endfor %}
+	</table>
+	{% endif %}
+
+	{% if timeline %}
+	<h3 id="timeline">Identity timeline <span class="unimportant">(when each detail first turned up)</span></h3>
+	<table class="modlog">
+		{% for t in timeline %}
+		<tr>
+			<td class="k">{{ t.time|date('Y-m-d H:i') }}</td>
+			<td>{% if t.first %}<b>First record.</b> {% endif %}{% for c in t.changes %}{{ t.first ? '' : 'New ' }}{{ t.first ? c.what : c.what|lower }}: {% if c.what == 'Address' %}<a href="?/IP/{{ c.value|e }}">{{ c.value|e }}</a>{% else %}{{ c.value|e }}{% endif %}{% if not loop.last %} &middot; {% endif %}{% endfor %}</td>
 		</tr>
 		{% endfor %}
 	</table>

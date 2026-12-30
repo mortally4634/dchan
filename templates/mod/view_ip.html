@@ -5,6 +5,10 @@
 	</p>
 {% endif %}
 
+{% if abuse_on %}
+	<p style="margin:4px 0;">AbuseIPDB: {% if abuse is null %}<span class="unimportant">no answer</span>{% elseif abuse.score %}<strong>{{ abuse.score }}% abuse score</strong>, {{ abuse.reports }} report{{ abuse.reports == 1 ? '' : 's' }} in 90 days{% else %}<span class="unimportant">no abuse known</span>{% endif %}</p>
+{% endif %}
+
 {% if fp_keys|length %}
 	<p class="unimportant" style="margin:4px 0;">
 		{% trans 'FPs associated with this IP' %}:

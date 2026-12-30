@@ -8,9 +8,6 @@
  *   - a short CPU-speed benchmark (math + hash loops; surfaced in the fp report)
  *   - window + navigator property enumeration (extensions/tools leak as globals)
  *   - WebGPU adapter info
- *   - best-effort installed-extension detection (loads a few known extension
- *     resources; a resolvable load means that extension is present)
- *   - Discord desktop detection via its local RPC WebSocket (127.0.0.1:6463-6472)
  *
  * It never reads page/form content; only device/environment signals.
  */
@@ -176,34 +173,8 @@
 		});
 	}
 
-	// Removed entirely: WebRTC IP discovery. Opening an RTCPeerConnection to gather ICE
-	// candidates trips LibreWolf/Firefox's "access other apps and services on this device"
-	// prompt and leaked the visit to Google's STUN server. No WebRTC probe runs anymore.
-
-	// Best-effort installed-extension detection: the browser exposes no list, so probe a few
-	// popular extensions' web-accessible resources (a load that resolves = installed).
-	function extensionSignals() {
-		return new Promise(function (resolve) {
-			var o = { detected: [] };
-			var probes = [
-				['uBlock Origin', 'chrome-extension://cjpalhdlnbpafiamejdnhcphjbkeiagm/img/icon_128.png'],
-				['AdBlock', 'chrome-extension://gighmmpiobklfepjocnamgkkbiglidom/img/icon24.png'],
-				['MetaMask', 'chrome-extension://nkbihfbeogaeaoehlefnkodbefgpgknn/images/icon-128.png'],
-				['Dark Reader', 'chrome-extension://eimadpbcbfnmbkopoojfekhnkhdbieeh/icon-128.png'],
-				['Grammarly', 'chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/manifest.json']
-			];
-			var pending = probes.length, settled = false;
-			var done = function () { if (!settled) { settled = true; o.detected.sort(); resolve(o); } };
-			var timer = setTimeout(done, 1200);
-			probes.forEach(function (p) {
-				var img = new Image();
-				var fin = function (ok) { if (ok) { o.detected.push(p[0]); } if (--pending <= 0) { clearTimeout(timer); done(); } };
-				img.onload = function () { fin(true); };
-				img.onerror = function () { fin(false); };
-				try { img.src = p[1]; } catch (e) { fin(false); }
-			});
-		});
-	}
+	// Never add probes that show a permission prompt: WebRTC, localhost sockets, media devices,
+	// camera / microphone / location permission states.
 
 	// High-entropy User-Agent Client Hints: the detailed platform / CPU / model /
 	// full browser-version data the UA string hides. Silent (no prompt); Chromium
@@ -244,35 +215,6 @@
 					if (done) { return; } done = true; clearTimeout(timer);
 					o.level = b.level; o.charging = b.charging;
 					o.chargingTime = b.chargingTime; o.dischargingTime = b.dischargingTime;
-					resolve(o);
-				})['catch'](function () { if (!done) { done = true; clearTimeout(timer); resolve(o); } });
-			} catch (e) { resolve(o); }
-		});
-	}
-
-	// Media devices: how many cameras / microphones / speakers and how many device
-	// groups, plus labels IF a permission is already granted (otherwise blank - that
-	// blankness is itself a signal). enumerateDevices needs no prompt.
-	function mediaDeviceSignals() {
-		return new Promise(function (resolve) {
-			var o = {};
-			try {
-				if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { o.supported = false; return resolve(o); }
-				o.supported = true;
-				var done = false, timer = setTimeout(function () { if (!done) { done = true; resolve(o); } }, 1200);
-				navigator.mediaDevices.enumerateDevices().then(function (list) {
-					if (done) { return; } done = true; clearTimeout(timer);
-					var kinds = { audioinput: 0, audiooutput: 0, videoinput: 0 }, groups = {}, labels = [];
-					for (var i = 0; i < list.length; i++) {
-						var dv = list[i];
-						if (kinds[dv.kind] !== undefined) { kinds[dv.kind]++; }
-						if (dv.groupId) { groups[dv.groupId] = true; }
-						if (dv.label) { labels.push(dv.kind + ':' + dv.label); }
-					}
-					o.audioIn = kinds.audioinput; o.audioOut = kinds.audiooutput; o.videoIn = kinds.videoinput;
-					o.total = list.length; o.groups = Object.keys(groups).length;
-					o.labels = labels.join(' | ');
-					o.hash = shortHash(kinds.audioinput + '/' + kinds.audiooutput + '/' + kinds.videoinput + '/' + o.groups);
 					resolve(o);
 				})['catch'](function () { if (!done) { done = true; clearTimeout(timer); resolve(o); } });
 			} catch (e) { resolve(o); }
@@ -338,37 +280,6 @@
 		});
 	}
 
-	// Discord desktop app detection: Discord exposes a local RPC WebSocket on
-	// 127.0.0.1:6463-6472. If Discord is running, the socket accepts the connection (then
-	// drops it for want of a valid client_id) - it opening at all reveals Discord is on this
-	// machine. Localhost ws:// is exempt from HTTPS mixed-content blocking in current
-	// browsers. Best-effort; connects to the loopback only, sends nothing off-machine.
-	function discordSignals() {
-		return new Promise(function (resolve) {
-			var o = { running: false, port: null };
-			if (!('WebSocket' in window)) { o.supported = false; return resolve(o); }
-			var ports = [6463, 6464, 6465, 6466, 6467, 6468, 6469, 6470, 6471, 6472];
-			var pending = ports.length, done = false;
-			var finish = function () { if (!done) { done = true; resolve(o); } };
-			var timer = setTimeout(finish, 1500);
-			ports.forEach(function (p) {
-				var ws;
-				try { ws = new WebSocket('ws://127.0.0.1:' + p + '/?v=1&encoding=json'); }
-				catch (e) { if (--pending <= 0) { clearTimeout(timer); finish(); } return; }
-				var settled = false;
-				var settle = function (open) {
-					if (settled) { return; } settled = true;
-					if (open && !o.running) { o.running = true; o.port = p; }
-					try { ws.close(); } catch (e) {}
-					if (o.running) { clearTimeout(timer); finish(); }
-					else if (--pending <= 0) { clearTimeout(timer); finish(); }
-				};
-				ws.onopen = function () { settle(true); };
-				ws.onerror = function () { settle(false); };
-			});
-		});
-	}
-
 	// Every plain value an object exposes (names and values, nothing the user typed).
 	function plainValues(obj) {
 		var o = {};
@@ -383,17 +294,6 @@
 	}
 	function navigatorAllSignals() { return plainValues(navigator); }
 	function screenAllSignals() { return plainValues(screen); }
-
-	// State of each permission (granted / denied / prompt). Querying never shows a prompt.
-	function permissionStateSignals() {
-		if (!navigator.permissions || !navigator.permissions.query) { return { supported: false }; }
-		var names = ['accelerometer', 'background-sync', 'camera', 'clipboard-read', 'clipboard-write', 'geolocation',
-			'gyroscope', 'magnetometer', 'microphone', 'midi', 'notifications', 'persistent-storage', 'push', 'screen-wake-lock'];
-		var o = {};
-		return Promise.all(names.map(function (name) {
-			return navigator.permissions.query({ name: name }).then(function (r) { o[name] = r.state; })['catch'](function () {});
-		})).then(function () { return o; });
-	}
 
 	// Every numeric WebGL limit and shader precision format of this GPU / driver.
 	function webglParamSignals() {
@@ -419,26 +319,14 @@
 	D.register('media', mediaCodecSignals);
 	D.register('navigatorAll', navigatorAllSignals);
 	D.register('screenAll', screenAllSignals);
-	// Removed: probed camera/microphone/geolocation permission states — reads as the site
-	// asking for device access, which is off-putting. (permissionStateSignals left unused.)
-	// D.register('permissionStates', permissionStateSignals);
 	D.register('webglParams', webglParamSignals);
 	D.register('headless', headlessSignals);
 	D.register('permissions', permissionCoherenceSignals);
 	D.register('cpu', cpuBenchmark);
-	// Removed: probed ws://127.0.0.1 (Discord local RPC) to detect the desktop app —
-	// connecting to localhost triggers the browser's "access other apps and services on
-	// this device" prompt, which alarms visitors. (discordSignals left unused.)
-	// D.register('discord', discordSignals);
 	D.register('props', propDumpSignals);
 	D.register('webgpu', webgpuSignals);
-	// Removed: the WebRTC IP probe (RTCPeerConnection + STUN) — it tripped the browser's
-	// "access other apps and services on this device" prompt and exposed the visit to Google.
-	D.register('extensions', extensionSignals);
 	D.register('clientHints', clientHintsSignals);
 	D.register('battery', batterySignals);
-	// Removed: enumerated media devices (cameras/microphones) — reads as device access.
-	// D.register('mediaDevices', mediaDeviceSignals);
 	D.register('keyboard', keyboardLayoutSignals);
 	D.register('network', networkSignals);
 	D.register('storage', storageEstimateSignals);

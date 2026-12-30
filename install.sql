@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS `mods` (
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 AUTO_INCREMENT=1 ;
 
 -- No account is seeded here: tools/imgboard-rebuild.php (or install.php) creates
--- `admin` with a random password and shows it once.
+-- `root` with a random password and shows it once.
 
 -- --------------------------------------------------------
 

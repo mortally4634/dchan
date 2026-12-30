@@ -113,7 +113,7 @@ function createBoardlist($mod=false) {
 function error($message, $priority = true, $debug_stuff = []) {
 	global $board, $mod, $config, $db_error;
 
-	if ($config['syslog'] && $priority !== false) {
+	if (!empty($config['syslog']) && $priority !== false) {
 		// Use LOG_NOTICE instead of LOG_ERR or LOG_WARNING because most error message are not significant.
 		_syslog($priority !== true ? $priority : LOG_NOTICE, $message);
 	}
@@ -158,7 +158,7 @@ function error($message, $priority = true, $debug_stuff = []) {
 	die(Element($config['file_page_template'], array(
 		'config' => $config,
 		'title' => _('Error'),
-		'subtitle' => _('An error has occured.'),
+		'subtitle' => _('An error has occurred.'),
 		'body' => Element($config['file_error'], array(
 			'config' => $config,
 			'message' => $message,

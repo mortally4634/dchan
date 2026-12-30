@@ -1,0 +1,51 @@
+<div class="site-settings">
+	<style>
+		.site-settings { max-width: 860px; margin: 0 auto; }
+		.site-settings fieldset { margin: 0 0 16px; padding: 6px 12px 10px; }
+		.site-settings legend { font-weight: bold; }
+		.site-settings table { width: 100%; }
+		.site-settings th { text-align: left; font-weight: normal; padding: 5px 10px 5px 0; width: 40%; vertical-align: top; }
+		.site-settings td { padding: 5px 0; vertical-align: top; }
+		.site-settings input[type=text] { width: 100%; max-width: 420px; box-sizing: border-box; }
+		.site-settings input[type=number] { width: 8em; }
+		.site-settings .notice { border: 1px solid #080; padding: 6px 12px; }
+		@media (max-width: 600px) { .site-settings th, .site-settings td { display: block; width: auto; } }
+	</style>
+
+	{% if saved is not null %}
+	<p class="notice">{% if saved %}Saved {{ saved }} change{{ saved == 1 ? '' : 's' }}. The site is being rebuilt, so pages may take a moment to update.{% else %}Nothing was different, so nothing changed.{% endif %}</p>
+	{% endif %}
+
+	<p>These apply to the whole site as soon as you save. Per-board options are on <a href="?/boards">Boards</a>, and captcha keys are on <a href="?/apis">APIs &amp; integrations</a>.</p>
+
+	<form method="post" action="?/settings">
+		<input type="hidden" name="token" value="{{ token }}">
+		{% for section, items in sections %}
+		<fieldset>
+			<legend>{{ section|e }}</legend>
+			<table>
+				{% for s in items %}
+				<tr>
+					<th><label for="{{ s.id }}">{{ s.label|e }}</label></th>
+					<td>
+						{% if s.type == 'bool' %}
+							<select id="{{ s.id }}" name="s[{{ s.name|e }}]"><option value="1"{% if s.value == '1' %} selected{% endif %}>Yes</option><option value="0"{% if s.value != '1' %} selected{% endif %}>No</option></select>
+						{% elseif s.type == 'style' %}
+							<select id="{{ s.id }}" name="s[{{ s.name|e }}]">{% for style in styles %}<option value="{{ style|e }}"{% if style == s.value %} selected{% endif %}>{{ style|e }}</option>{% endfor %}</select>
+						{% elseif s.type == 'text' %}
+							<input type="text" id="{{ s.id }}" name="s[{{ s.name|e }}]" value="{{ s.value|e }}" maxlength="{{ s.max }}">
+						{% else %}
+							<input type="number" id="{{ s.id }}" name="s[{{ s.name|e }}]" value="{{ s.value|e }}" min="{{ s.min }}" max="{{ s.max }}" step="1">
+						{% endif %}
+						{% if s.changed %}<label class="unimportant"><input type="checkbox" name="reset[{{ s.name|e }}]" value="1"> put back to default</label>{% endif %}
+						{% if s.help %}<div class="unimportant">{{ s.help|e }}</div>{% endif %}
+					</td>
+				</tr>
+				{% endfor %}
+			</table>
+		</fieldset>
+		{% endfor %}
+		{% include 'mod/confirm_password.html' %}
+		<p><input type="submit" value="Save"></p>
+	</form>
+</div>

@@ -39,6 +39,7 @@
 		try {
 			var g = c[group];
 			if (!g || typeof g !== 'object') { return ''; }
+			if (g.supported === false || g.unsupported) { return ''; } // same for everyone, so no identity
 			var v = (key == null) ? g : g[key];
 			if (v == null) { return ''; }
 			if (typeof v === 'string' && v.charAt(0) === '\u2715') { return ''; } // ✕ probe error
@@ -58,10 +59,12 @@
 	// Each entry distils what is MOST invariant-yet-distinctive about that group.
 	function buildVector(c) {
 		var v = {};
+		// Randomised reads change every session: they identify nobody and only hide real matches.
+		var canvasNoise = !!(c.canvas && c.canvas.noise), audioNoise = !!(c.audio && c.audio.noise);
 
 		// --- strong: tied to the physical GPU / audio stack / rasteriser ---
-		v.canvas = sub([pick(c, 'canvas', 'hash')]);
-		v.audio  = sub([pick(c, 'audio', 'hash')]);
+		v.canvas = canvasNoise ? '' : sub([pick(c, 'canvas', 'hash')]);
+		v.audio  = audioNoise ? '' : sub([pick(c, 'audio', 'hash')]);
 		v.webgl  = sub([
 			pick(c, 'webgl', 'unmaskedRenderer') || pick(c, 'webgl', 'renderer'),
 			pick(c, 'webgl', 'unmaskedVendor') || pick(c, 'webgl', 'vendor'),
@@ -72,8 +75,8 @@
 
 		// --- medium: OS / build / locale data, text + media rendering stacks ---
 		v.text   = sub([pick(c, 'textMetrics', null)]);
-		v.emoji  = sub([pick(c, 'emojiRender', null)]);
-		v.voices = sub([pick(c, 'voices', 'hash')]);
+		v.emoji  = canvasNoise ? '' : sub([pick(c, 'emojiRender', null)]);
+		v.voices = (c.voices && c.voices.count) ? sub([pick(c, 'voices', 'hash')]) : ''; // no voices: same for everyone
 		v.math   = sub([JSON.stringify(c.math || '')]);
 		v.intl   = sub([pick(c, 'intlDeep', null), pick(c, 'locale', 'timezone')]);
 		// ICU/CLDR data build (Intl.supportedValuesOf) -- a new, additive group; absent on

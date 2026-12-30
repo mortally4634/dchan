@@ -144,6 +144,13 @@
 			{% set blk_pending = imgboard_blocklist_suggested_count('words') + imgboard_blocklist_suggested_count('links') %}
 			<li>{% if blk_pending > 0 %}<strong>{% endif %}<a href="?/Blocks" title="IP &amp; fingerprint blocker, blocked words / links / file hashes, VPN / proxy blocking">Blocks{% if blk_pending > 0 %} ({{ blk_pending }}){% endif %}</a>{% if blk_pending > 0 %}</strong>{% endif %}</li>
 		{% endif %}
+		{% if mod|hasPermission(config.mod.attack_mode) %}
+			<li><a href="?/attack-mode">Attack mode</a> <span class="unimportant">(check every visitor at Cloudflare during a flood)</span></li>
+		{% endif %}
+		{% if mod|hasPermission(config.mod.view_banlist, '*') and mod|hasPermission(config.mod.show_ip, '*') %}
+			{% set fp_alerts = imgboard_fp_alerts_count() %}
+			<li>{% if fp_alerts > 0 %}<strong>{% endif %}<a href="?/fp-alerts" title="Suspected ban evasion and raids">Detegrity alerts ({{ fp_alerts }})</a>{% if fp_alerts > 0 %}</strong>{% endif %}</li>
+		{% endif %}
 		{% if mod|hasPermission(config.mod.view_banlist) %}
 			<li><a href="?/bans">{% trans 'Ban list' %}</a></li>
 		{% endif %}
@@ -239,12 +246,15 @@
 {% endif %}
 
 {# Site — configuration and rebuild. #}
-{% if mod|hasPermission(config.mod.rebuild) or mod|hasPermission(config.mod.edit_config) %}
+{% if mod|hasPermission(config.mod.rebuild) or mod|hasPermission(config.mod.edit_config) or mod|hasPermission(config.mod.site_settings) %}
 <fieldset>
 	<legend>Site</legend>
 	<ul>
+		{% if mod|hasPermission(config.mod.site_settings) %}
+			<li><a href="?/settings">Site settings</a> <span class="unimportant">(name, posting rules, limits, files)</span></li>
+		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_config) %}
-			<li><a href="?/config">{% trans 'Configuration' %}</a></li>
+			<li><a href="?/config">Advanced configuration</a> <span class="unimportant">(every option; Root only)</span></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.rebuild) %}
 			<li><a href="?/rebuild">{% trans 'Rebuild' %}</a></li>

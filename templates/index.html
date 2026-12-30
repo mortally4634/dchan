@@ -33,7 +33,7 @@
 	<meta property="og:type" content="article" />
 	{% if config.logo %}<meta property="og:image" content="{{ config.site_url }}/{{ config.logo }}" />{% endif %}
 	<meta property="og:description" content="{{ meta_subject }}" />
-	<title>{{ board.url }} - {{ board.title|e }} | {{ config.sitetitle|e }}</title>
+	<title>{{ board.url }} - {{ board.title|title_text }} | {{ config.sitetitle|e }}</title>
 </head>
 <body class="8chan vichan {% if mod %}is-moderator{% else %}is-not-moderator{% endif %} active-{% if not no_post_form %}index{% else %}ukko{% endif %}" data-stylesheet="{% if config.default_stylesheet.1 != '' %}{{ config.default_stylesheet.1 }}{% else %}default{% endif %}">
 	{{ boardlist.top }}

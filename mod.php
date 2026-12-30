@@ -184,7 +184,7 @@ if (!$mod) {
 $new_pages = [];
 foreach ($pages as $key => $callback) {
 	if (is_string($callback) && preg_match('/^secure /', $callback)) {
-		$key .= '(/(?P<token>[a-f0-9]{8}))?';
+		$key .= '(/(?P<token>[a-f0-9]{32}))?';
 	}
 	$key = str_replace('\%b', '?P<board>' . sprintf(substr($config['board_path'], 0, -1), $config['board_regex']), $key);
 	$new_pages[(!empty($key) and $key[0] == '!') ? $key : '!^' . $key . '(?:&[^&=]+=[^&]*)*$!u'] = $callback;
@@ -219,7 +219,7 @@ foreach ($pages as $uri => $handler) {
 				}
 
 				// CSRF-protected page; validate security token
-				$actual_query = preg_replace('!/([a-f0-9]{8})$!', '', $query);
+				$actual_query = preg_replace('!/([a-f0-9]{32})$!', '', $query);
 				if (!hash_equals((string)make_secure_link_token(substr($actual_query, 1)), (string)$token)) {
 					error($config['error']['csrf']);
 				}

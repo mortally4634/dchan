@@ -180,11 +180,6 @@
 		['localhost', 11211]
 	];
 
-	// EXPERIMENTAL: Should we cache configs? Warning: this changes board behaviour, i'd say, a lot.
-	// If you have any lambdas/includes present in your config, you should move them to instance-functions.php
-	// (this file will be explicitly loaded during cache hit, but not during cache miss).
-	$config['cache_config'] = false;
-
 	// Define a lock driver.
 	$config['lock']['enabled'] = 'fs';
 
@@ -219,7 +214,7 @@
 	// Whether or not you can access the mod cookie in JavaScript. Most users should not need to change this.
 	$config['cookies']['httponly'] = true;
 
-	// Do not allow logins via unsecure connections.
+	// Do not allow logins via insecure connections.
 	// 0 = off. Allow logins on unencrypted HTTP connections. Should only be used in testing environments.
 	// 1 = on, trust HTTP headers. Allow logins on (at least reportedly partial) HTTPS connections. Use this only if you
 	// use a proxy, CDN or load balancer via an unencrypted connection. Be sure to filter 'HTTP_X_FORWARDED_PROTO' in
@@ -250,7 +245,7 @@
 	// Prevents most Tor exit nodes from making posts. Recommended, as a lot of abuse comes from Tor because
 	// of the strong anonymity associated with it.
 	// Example: $config['dnsbl'][] = 'another.blacklist.net';
-	// $config['dnsbl'][] = array('tor.dnsbl.sectoor.de', 1); //sectoor.de site is dead. the number stands for (an) ip adress(es) I guess.
+	// $config['dnsbl'][] = array('tor.dnsbl.sectoor.de', 1); //sectoor.de site is dead. the number stands for (an) ip address(es) I guess.
 
 	// Replacement for sectoor.de
 	$config['dnsbl'][] = array('rbl.efnetrbl.org', 4);
@@ -768,7 +763,7 @@
 		[ "/\[eqn\](.+?)\[\/eqn\]/is",   "<span class=\"math-tex\">\\[\$1\\]</span>" ],
 		// Inline dice roll markup.
 		[ "/!([-+]?\d+)?([d])([-+]?\d+)([-+]\d+)?/iu", fn($m) => inline_dice_roll_markup($m, 'static/d10.svg') ],
-		// "Wiki" markup syntax ($config['wiki_markup'] in pervious versions):
+		// "Wiki" markup syntax ($config['wiki_markup'] in previous versions):
 		[ "/'''(.+?)'''/", "<strong>\$1</strong>" ],
 		[ "/''(.+?)''/", "<em>\$1</em>" ],
 		[ "/\*\*(.+?)\*\*/", "<span class=\"spoiler\">\$1</span>" ],
@@ -808,7 +803,7 @@
 	// honours this, so vichan's multi-image.js is not needed.
 	$config['max_images'] = 4;
 
-	// Method to use for determing the max filesize.
+	// Method to use for determining the max filesize.
 	// "split" means that your max filesize is split between the images. For example, if your max filesize
 	// is 2MB, the filesizes of all files must add up to 2MB for it to work.
 	// "each" means that each file can be 2MB, so if your max_images is 3, each post could contain 6MB of
@@ -1044,7 +1039,7 @@
  * ====================
  */
 
-	// vichan has been translated into a few langauges. See inc/locale for available translations.
+	// vichan has been translated into a few languages. See inc/locale for available translations.
 	$config['locale'] = 'en'; // (en, ru_RU.UTF-8, fi_FI.UTF-8, pl_PL.UTF-8)
 
 	// Timezone to use for displaying dates/times.
@@ -1474,7 +1469,7 @@
 	$config['domain'] = ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off') ? 'https://' : 'http://')
 		 . (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'localhost');
 
-	// If for some reason the folders and static HTML index files aren't in the current working direcotry,
+	// If for some reason the folders and static HTML index files aren't in the current working directory,
 	// enter the directory path here. Otherwise, keep it false.
 	$config['root_file'] = false;
 
@@ -1565,7 +1560,7 @@
 		'template' => getcwd() . '/templates',
 		// Location of vichan "themes".
 		'themes' => getcwd() . '/templates/themes',
-		// Same as above, but a URI (accessable by web interface).
+		// Same as above, but a URI (accessible by web interface).
 		'themes_uri' => 'templates/themes',
 		// Home directory. Used by themes.
 		'home' => ''
@@ -2270,20 +2265,9 @@
 		'<img style="width:360px;height:270px;" src="//img.youtube.com/vi/$2/0.jpg" class="post-image"/>'.
 		'</a></div>';
 
-	// Password hashing function
-	//
-	// $5$ <- SHA256
-	// $6$ <- SHA512
-	//
-	// 25000 rounds make for ~0.05s on my 2015 Core i3 computer.
-	//
-	// https://secure.php.net/manual/en/function.crypt.php
-	$config['password_crypt'] = '$6$rounds=25000$';
-
-	// Password hashing method version
-	// If set to 0, it won't upgrade hashes using old password encryption schema, only create new.
-	// You can set it to a higher value, to further migrate to other password hashing function.
-	$config['password_crypt_version'] = 1;
+	// Version of the staff password hashing (crypt_password() in inc/mod/auth.php). An account on
+	// an older version still logs in, and is upgraded when it does. Raising this logs everyone out.
+	$config['password_crypt_version'] = 2;
 
 	// Use CAPTCHA for reports?
 	$config['report_captcha'] = false;

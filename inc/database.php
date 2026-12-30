@@ -63,13 +63,15 @@ function sql_open() {
 	
 	$dsn = $config['db']['type'] . ':' .
 		($unix_socket ? 'unix_socket=' . $unix_socket : 'host=' . $config['db']['server']) .
-		';dbname=' . $config['db']['database'];
+		';dbname=' . $config['db']['database'] . ';charset=utf8mb4';
 	if (!empty($config['db']['dsn']))
 		$dsn .= ';' . $config['db']['dsn'];
 	try {
 		$options = array(
 			PDO::ATTR_TIMEOUT => $config['db']['timeout'],
-			PDO::MYSQL_ATTR_USE_BUFFERED_QUERY => true
+			Pdo\Mysql::ATTR_USE_BUFFERED_QUERY => true,
+			// One statement per query, so an injection can never append another.
+			Pdo\Mysql::ATTR_MULTI_STATEMENTS => false
 		);
 		if ($config['db']['persistent'])
 			$options[PDO::ATTR_PERSISTENT] = true;

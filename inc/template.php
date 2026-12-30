@@ -6,6 +6,7 @@
 require_once 'inc/bootstrap.php';
 defined('TINYBOARD') or exit;
 require_once __DIR__ . '/seo.php';
+require_once __DIR__ . '/minify.php';
 
 $twig = false;
 
@@ -61,20 +62,7 @@ function Element($templateFile, array $options) {
 		$body = $twig->render($templateFile, $options);
 
 		if ($config['minify_html'] && preg_match('/\.html$/', $templateFile)) {
-			// Collapse insignificant whitespace, but preserve the literal content
-			// of <script> (a "//" comment would swallow the rest), <textarea> and <pre>: stripping their newlines merges the lines a
-			// user sees/edits (e.g. the one-per-line blocklist editor was showing
-			// four entries fused onto a single line).
-			$protected = [];
-			$body = preg_replace_callback('#<(textarea|pre|script)\b[^>]*>.*?</\1>#is', function ($m) use (&$protected) {
-				$key = "\x02IMGBOARDKEEP" . count($protected) . "\x02";
-				$protected[$key] = $m[0];
-				return $key;
-			}, $body);
-			$body = trim(preg_replace("/[\t\r\n]/", '', $body));
-			if ($protected) {
-				$body = strtr($body, $protected);
-			}
+			$body = imgboard_minify_html($body);
 		}
 
 		return $body;
@@ -143,6 +131,7 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			new Twig\TwigFilter('until', 'Vichan\Functions\Format\until'),
 			new Twig\TwigFilter('push', 'twig_push_filter'),
 			new Twig\TwigFilter('bidi_cleanup', 'bidi_cleanup'),
+			new Twig\TwigFilter('title_text', 'imgboard_title_text'),
 			new Twig\TwigFilter('addslashes', 'addslashes'),
 			new Twig\TwigFilter('cloak_ip', 'cloak_ip'),
 			new Twig\TwigFilter('cloak_mask', 'cloak_mask'),
@@ -173,6 +162,7 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			new Twig\TwigFunction('imgboard_pending_count', 'imgboard_pending_count'),
 			// Imgboard: open Mediator-proposal count for the dashboard badge.
 			new Twig\TwigFunction('imgboard_modreq_count', 'imgboard_modreq_count'),
+			new Twig\TwigFunction('imgboard_fp_alerts_count', 'imgboard_fp_alerts_count'),
 			// Imgboard: Post Pending approval state + queue size for the dashboard.
 			new Twig\TwigFunction('imgboard_ppa_enabled', 'imgboard_ppa_enabled'),
 			new Twig\TwigFunction('imgboard_ppa_count', 'imgboard_ppa_count'),
@@ -281,4 +271,10 @@ function twig_check_container() {
 		$is_container = $is_docker || $is_kubernetes;
 	}
 	return $is_container;
+}
+
+// Any text as the content of <title>: tags dropped, entities kept single, nothing deceptive.
+function imgboard_title_text($text): string {
+	$text = html_entity_decode(strip_tags((string)$text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	return htmlspecialchars(imgboard_strip_deceptive($text), ENT_QUOTES, 'UTF-8');
 }

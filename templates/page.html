@@ -6,7 +6,7 @@
 		var active_page = "page";
 	</script>
 	{% include 'header.html' %}
-	<title>{{ title }}{% if seo_path %} | {{ config.sitetitle|e }}{% endif %}</title>
+	<title>{{ title|title_text }}{% if seo_path %} | {{ config.sitetitle|e }}{% endif %}</title>
 	{# Set only for the public content pages (rules, news and the like). #}
 	{% if seo_path %}
 	<meta name="description" content="{{ title|e }} - {{ config.sitetitle|e }}">

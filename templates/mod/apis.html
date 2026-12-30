@@ -136,6 +136,56 @@
 			</table>
 		</fieldset>
 
+		<fieldset id="cloudflare">
+			<legend>Cloudflare &mdash; attack mode</legend>
+			<p class="unimportant">
+				Lets an Admin turn Cloudflare's attack mode on and off from <a href="?/attack-mode">Attack mode</a>, without logging in to Cloudflare.
+				Only works when the site is behind Cloudflare. The zone ID is on the site's Overview page there. Create a token
+				at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API tokens</a> that can
+				only edit zone settings, and only for this site.
+			</p>
+			<p class="hint">Status: {% if cf_zone and cf_has_token %}<span class="status on">ready</span>{% else %}<span class="status off">not set up</span>{% endif %}</p>
+			<table>
+				<tr><th><label for="cf-zone">Zone ID</label></th>
+					<td><input type="text" id="cf-zone" name="cf_zone" size="40" maxlength="32" autocomplete="off" value="{{ cf_zone|e }}"></td></tr>
+				<tr><th><label for="cf-token">API token</label></th>
+					<td><input type="password" id="cf-token" name="cf_token" size="40" maxlength="200" autocomplete="off" placeholder="{% if cf_has_token %}(stored &mdash; leave blank to keep){% else %}paste token{% endif %}"></td></tr>
+				<tr><th><label for="cf-auto">Automatic</label></th>
+					<td><input type="checkbox" id="cf-auto" name="cf_auto" value="1"{% if cf_auto %} checked{% endif %}> <span class="unimportant">turn on for an hour when a raid is detected</span></td></tr>
+			</table>
+		</fieldset>
+
+		<fieldset>
+			<legend>AbuseIPDB &mdash; reported addresses</legend>
+			<p class="unimportant">
+				Shows staff how often an address was reported for hacking or spam. Needs a free key from
+				<a href="https://www.abuseipdb.com/" target="_blank" rel="noopener">AbuseIPDB</a>. Addresses you look up are sent to
+				AbuseIPDB, and so is every poster's address if you also refuse posts. Each one is remembered for a day.
+			</p>
+			<p class="hint">Status: {% if abuse_enabled and abuse_has_key %}<span class="status on">on</span>{% elseif abuse_enabled %}<span class="status off">needs a key</span>{% else %}<span class="status off">off</span>{% endif %}</p>
+			<table>
+				<tr><th><label for="abuse-enabled">Enabled</label></th>
+					<td><input type="checkbox" id="abuse-enabled" name="abuse_enabled" value="1"{% if abuse_enabled %} checked{% endif %}></td></tr>
+				<tr><th><label for="abuse-key">API key</label></th>
+					<td><input type="password" id="abuse-key" name="abuse_key" size="40" maxlength="200" autocomplete="off" placeholder="{% if abuse_has_key %}(stored &mdash; leave blank to keep){% else %}paste key{% endif %}"></td></tr>
+				<tr><th><label for="abuse-reject">Refuse posts from</label></th>
+					<td><input type="number" id="abuse-reject" name="abuse_reject" min="0" max="100" value="{{ abuse_reject }}" style="width:5em"> <span class="unimportant">% and up. 0 never refuses. The lowest limit is 25.</span></td></tr>
+			</table>
+		</fieldset>
+
+		<fieldset>
+			<legend>Have I Been Pwned &mdash; leaked staff passwords</legend>
+			<p class="unimportant">
+				Refuses a new staff password that is in a known leak. Only the first five characters of a scrambled copy are sent,
+				so the service never learns the password. No key needed.
+			</p>
+			<table>
+				<tr><th><label for="pwned-enabled">Enabled</label></th>
+					<td><input type="checkbox" id="pwned-enabled" name="pwned_enabled" value="1"{% if pwned_enabled %} checked{% endif %}></td></tr>
+			</table>
+		</fieldset>
+
+		{% include 'mod/confirm_password.html' %}
 		<p><input type="submit" value="Save"></p>
 	</form>
 </div>

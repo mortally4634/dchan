@@ -41,7 +41,7 @@
 				<em>{% trans 'no subject' %}</em>
 			{% endif %} 
 			<small class="unimportant">
-				- {% trans 'by' %} {{ post.name }} {% trans 'at' %} {{ post.time|date(config.post_date) }} 
+				- {% trans 'by' %} {{ post.name|e }} {% trans 'at' %} {{ post.time|date(config.post_date) }} 
 			</small>
 		</h2>
 		<p>

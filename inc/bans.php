@@ -445,6 +445,8 @@ class Bans {
 		}
 
 		$range = self::parse_range($mask);
+		if (empty($range[0]))
+			error('That is not a valid IP address or range.');
 		$mask = self::range_to_string($range);
 		$cloaked_mask = cloak_mask($mask);
 
@@ -472,6 +474,8 @@ class Bans {
 			} else {
 				$length = self::parse_time($length);
 			}
+			if ($length === false || $length > 4294967295) // all the column can hold
+				error('Write the ban length like 2d, 1w3d or 6 months, or leave it empty for a permanent ban.');
 			$query->bindValue(':expires', $length);
 		} else {
 			$query->bindValue(':expires', null, PDO::PARAM_NULL);

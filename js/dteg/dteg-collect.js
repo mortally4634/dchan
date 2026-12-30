@@ -70,15 +70,19 @@
 	var LIES = [];
 	function lie(msg) { if (LIES.indexOf(msg) === -1) { LIES.push(msg); } }
 
+	// Privacy protection (randomised canvas, clamped clock...) is shown to staff as a label.
+	// It never lowers trust: only contradictions and forged data do.
+	var NOTES = [];
+	function note(msg) { if (NOTES.indexOf(msg) === -1) { NOTES.push(msg); } }
+
 	// Per-tell penalty, so the trust score is specific (e.g. 54/100) instead of only
 	// ever landing on multiples of 20. The tells are free-text, so weight by keyword:
-	// outright automation + spoof contradictions hurt most, randomisation/noise less,
+	// outright automation + spoof contradictions hurt most,
 	// anything unclassified gets a middling default. trust = clamp(0,100, 100 - Σ).
 	function lieWeight(msg) {
 		var m = String(msg).toLowerCase();
 		if (/webdriver|automation|headless|phantom|selenium|puppeteer|\.toString (patched|throws)|getter patched/.test(m)) { return 26; }
 		if (/contradict|implausible|zero screen|zero viewport|but platform=|but no touch/.test(m)) { return 22; }
-		if (/noise|randomi[sz]ed|per-canvas/.test(m)) { return 15; }
 		if (/spoof|lie|mismatch|inconsistent/.test(m)) { return 18; }
 		return 11;
 	}
@@ -113,6 +117,7 @@
 		shortHash: shortHash,
 		probe: probe,
 		lie: lie,
+		note: note,
 		isNative: isNative,
 		// register(name, fn): fn runs during collection; may return an object or a Promise of one.
 		register: function (name, fn) { EXTRA.push({ name: name, fn: fn }); },
@@ -194,7 +199,8 @@
 		probe(o, 'screenX', function () { return window.screenX; });
 		probe(o, 'screenY', function () { return window.screenY; });
 		try {
-			if (s.availWidth > s.width || s.availHeight > s.height) { lie('screen.avail > screen size'); }
+			// a pixel or two is rounding on scaled displays
+			if (s.availWidth > s.width + 2 || s.availHeight > s.height + 2) { lie('screen.avail > screen size'); }
 		} catch (e) {}
 		return o;
 	}
@@ -281,13 +287,27 @@
 			//   per-read:   two reads of the SAME canvas differ.
 			//   per-canvas: a second canvas drawn identically differs.
 			var first = c.toDataURL(), second = c.toDataURL();
-			if (first !== second) { lie('canvas 2d noise (per-read randomised)'); o.noise = true; }
+			if (first !== second) { o.noise = true; }
 			var c2 = document.createElement('canvas'); c2.width = 300; c2.height = 60;
 			var x2 = c2.getContext('2d');
 			if (x2) {
 				draw(x2);
-				if (shortHash(c2.toDataURL()) !== o.hash) { lie('canvas 2d noise (per-canvas randomised)'); o.noise = true; }
+				if (shortHash(c2.toDataURL()) !== o.hash) { o.noise = true; }
 			}
+			// Noise seeded per session repeats within a page, so also read back solid tiles
+			// whose exact pixels are known.
+			var k = document.createElement('canvas'); k.width = 64; k.height = 64;
+			var kx = k.getContext('2d'), tiles = [[255, 102, 0], [0, 102, 153], [40, 200, 90], [120, 30, 210]];
+			for (var t = 0; t < 16; t++) {
+				kx.fillStyle = 'rgb(' + tiles[(t + (t >> 2)) % 4].join(',') + ')';
+				kx.fillRect((t % 4) * 16, (t >> 2) * 16, 16, 16);
+			}
+			var px = kx.getImageData(0, 0, 64, 64).data;
+			for (var i = 0; i < px.length && !o.noise; i += 4) {
+				var cell = ((i / 4) % 64 >> 4) + (((i / 4 / 64) | 0) >> 4) * 4, want = tiles[(cell + (cell >> 2)) % 4];
+				if (px[i] !== want[0] || px[i + 1] !== want[1] || px[i + 2] !== want[2] || px[i + 3] !== 255) { o.noise = true; }
+			}
+			if (o.noise) { note('randomises canvas reads'); }
 		} catch (e) { o.error = String(e && e.message); }
 		return o;
 	}
@@ -325,16 +345,26 @@
 				gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, buf);
 				o.pixelHash = shortHash(Array.prototype.join.call(buf, ','));
 			} catch (e) {}
-			// UA/renderer coherence
-			try {
-				var r = (o.unmaskedRenderer || o.renderer || '').toLowerCase();
-				var ua = (navigator.userAgent || '').toLowerCase();
-				if (r && ua.indexOf('windows') > -1 && (r.indexOf('apple') > -1 || r.indexOf('metal') > -1)) {
-					lie('WebGL renderer (Apple) contradicts UA (Windows)');
-				}
-			} catch (e) {}
 		} catch (e) { o.error = String(e && e.message); }
 		return o;
+	}
+
+	// Renders a constant 0.5. Any other sample means the browser alters audio reads.
+	function audioNoise(OAC) {
+		return new Promise(function (resolve) {
+			try {
+				var ctx = new OAC(1, 256, 44100), src = ctx.createConstantSource(), done = false;
+				src.offset.value = 0.5; src.connect(ctx.destination); src.start(0);
+				ctx.oncomplete = function (ev) {
+					if (done) { return; } done = true;
+					var b = ev.renderedBuffer.getChannelData(0), bad = false;
+					for (var i = 0; i < b.length; i++) { if (b[i] !== 0.5) { bad = true; break; } }
+					resolve(bad);
+				};
+				ctx.startRendering();
+				setTimeout(function () { if (!done) { done = true; resolve(false); } }, 700);
+			} catch (e) { resolve(false); }
+		});
 	}
 
 	function audioSignals() {
@@ -366,7 +396,10 @@
 						o.hash = shortHash(o.sum);
 						try { o.sampleRate = ctx.sampleRate; } catch (e) {}
 					} catch (e) { o.error = String(e && e.message); }
-					resolve(o);
+					audioNoise(OAC).then(function (bad) {
+						if (bad) { o.noise = true; note('randomises audio reads'); }
+						resolve(o);
+					});
 				};
 				setTimeout(function () { if (!done) { done = true; resolve({ timeout: true }); } }, 1500);
 			} catch (e) { resolve({ error: String(e && e.message) }); }
@@ -508,7 +541,8 @@
 				};
 				var vs0 = speechSynthesis.getVoices();
 				if (vs0 && vs0.length) { return got(); }
-				speechSynthesis.onvoiceschanged = got;
+				if (speechSynthesis.addEventListener) { speechSynthesis.addEventListener('voiceschanged', got); }
+				else { speechSynthesis.onvoiceschanged = got; }
 				setTimeout(function () { if (o.count === undefined) { got(); } }, 800);
 			} catch (e) { resolve({ error: String(e && e.message) }); }
 		});
@@ -608,7 +642,7 @@
 			if (checks.hasOwnProperty(k)) {
 				try {
 					var fn = checks[k]();
-					if (fn && !isNative(fn)) { lie('patched: ' + k); o[k] = 'patched'; }
+					if (fn && !isNative(fn)) { note('an extension replaces ' + k); o[k] = 'patched'; }
 					else { o[k] = fn ? 'native' : 'absent'; }
 				} catch (e) { o[k] = 'err'; }
 			}
@@ -673,7 +707,7 @@
 			if (!r) { return null; }
 			var ok = true;
 			if (uaStr.indexOf('windows') > -1 && (r.indexOf('apple') > -1 || r.indexOf('metal') > -1)) { ok = false; }
-			if (uaStr.indexOf('mac os') > -1 && uaStr.indexOf('iphone') === -1 && (r.indexOf('direct3d') > -1 || r.indexOf('angle (nvidia') > -1 || r.indexOf('angle (amd') > -1 || r.indexOf('angle (intel') > -1)) { ok = false; }
+			if (uaStr.indexOf('mac os') > -1 && uaStr.indexOf('iphone') === -1 && r.indexOf('direct3d') > -1) { ok = false; }
 			if (!ok) { lie('WebGL renderer (' + (gl.unmaskedRenderer || gl.renderer) + ') contradicts UA platform'); }
 			return ok;
 		});
@@ -681,10 +715,10 @@
 		// Hardware counts must be plausible for a real browser.
 		probe(o, 'hardwareSane', function () {
 			var ok = true, hc = nav.hardwareConcurrency, dm = nav.deviceMemory;
-			if (typeof hc === 'number' && (hc < 1 || hc > 128 || hc !== Math.floor(hc))) {
+			if (typeof hc === 'number' && (hc < 1 || hc > 1024 || hc !== Math.floor(hc))) {
 				ok = false; lie('implausible hardwareConcurrency: ' + hc);
 			}
-			if (typeof dm === 'number' && [0.25, 0.5, 1, 2, 4, 8].indexOf(dm) === -1) {
+			if (typeof dm === 'number' && [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64].indexOf(dm) === -1) {
 				ok = false; lie('implausible deviceMemory: ' + dm);
 			}
 			return ok;
@@ -697,18 +731,12 @@
 			return ok;
 		});
 
-		// The Intl-resolved locale should share a language with navigator.language.
-		// A clean split (e.g. navigator says fr-FR but Intl resolves to en-US) is a
-		// locale-spoofing tell. Only flags a clear base-language mismatch.
-		probe(o, 'localeMatch', function () {
-			var navLang = ((nav.language || (nav.languages && nav.languages[0]) || '') + '').toLowerCase().split('-')[0];
-			if (!navLang) { return null; }
-			var resolved = '';
-			try { resolved = (Intl.DateTimeFormat().resolvedOptions().locale || '').toLowerCase().split('-')[0]; } catch (e) { return null; }
-			if (!resolved) { return null; }
-			var ok = (navLang === resolved);
-			if (!ok) { lie('navigator.language (' + navLang + ') contradicts Intl locale (' + resolved + ')'); }
-			return ok;
+		// Browser and system language often differ honestly (an English browser on a French
+		// system), so this is only a remark.
+		probe(o, 'sameLanguage', function () {
+			var navLang = (nav.language || '').toLowerCase().split('-')[0];
+			var resolved = (Intl.DateTimeFormat().resolvedOptions().locale || '').toLowerCase().split('-')[0];
+			return (navLang && resolved) ? (navLang === resolved ? 'yes' : navLang + '/' + resolved) : null;
 		});
 
 		var fails = 0, checked = 0;
@@ -716,6 +744,21 @@
 		o.checked = checked;
 		o.contradictions = fails;
 		return o;
+	}
+
+	// Which privacy protection this browser shows, in words. A label for staff, not a penalty.
+	function privacySignals(c) {
+		var label = '', ua = ((c.nav || {}).userAgent || '').toLowerCase(), firefox = ua.indexOf('firefox') > -1;
+		var tz = (c.locale || {}).timezone;
+		try {
+			if (navigator.brave) { label = 'Brave'; }
+			else if (firefox && c.timerResolution && c.timerResolution.coarse) {
+				label = (tz === 'UTC' || tz === 'Atlantic/Reykjavik') ? 'Tor Browser or LibreWolf (fingerprint resistance on)' : 'Firefox with fingerprint resistance on';
+			} else if ((c.canvas || {}).noise || (c.audio || {}).noise) {
+				label = firefox ? 'Firefox with fingerprint protection' : 'Browser or extension that randomises fingerprints';
+			}
+		} catch (e) {}
+		return { label: label, notes: NOTES.slice() };
 	}
 
 	/* ---- assemble + send ------------------------------------------- */
@@ -733,6 +776,8 @@
 			JSON.stringify(components.voices && components.voices.hash)
 		];
 		var stable = hash(stableParts.join('~'));
+
+		components.privacy = privacySignals(components);
 
 		// Precise identity vector (dteg-precision.js): a per-group sub-hash map the
 		// server scores for similarity, so the same device near-matches across
@@ -859,11 +904,15 @@
 			window.__imgboardFPResult = { fp: early.fp, stable: early.stable, trust: early.trust, lies: early.lies };
 			sendOncePerBucket(early);
 
-			var lastBeacon = 0;
+			// One complete report per 10-minute bucket. Leaving the page reports again only when
+			// that one is missing, or once when the visitor has typed or moved since.
+			var fullMarker = 'imgboard_fp_full', slowDone = false, refreshed = false;
+			var fullSent = function (r) { try { return sessionStorage.getItem(fullMarker) === bucketOf(r); } catch (e) { return false; } };
+			var markFull = function (r) { try { sessionStorage.setItem(fullMarker, bucketOf(r)); } catch (e) {} };
+
 			var beacon = function () {
-				// Throttle: visibilitychange can fire repeatedly (tab switches).
-				if (Date.now() - lastBeacon < 5000) { return; }
-				lastBeacon = Date.now();
+				if (refreshed || (fullSent(early) && !slowDone)) { return; }
+				refreshed = slowDone;
 				try {
 					if (window.DTEG._behavior) { components.behavior = window.DTEG._behavior(); }
 					components.collectMs = Math.round((performance.now() - t0) * 100) / 100;
@@ -886,6 +935,9 @@
 				var result = assemble(components);
 				setCookie('imgboard_fp', result.stable);
 				window.__imgboardFPResult = { fp: result.fp, stable: result.stable, trust: result.trust, lies: result.lies };
+				if (fullSent(result)) { refreshed = true; return; }
+				slowDone = true;
+				markFull(result);
 				var body = JSON.stringify(result);
 				if (!(navigator.sendBeacon && navigator.sendBeacon('/fp.php', new Blob([body], { type: 'application/json' })))) { send(result); }
 				setTimeout(beacon, 20000);

@@ -96,14 +96,13 @@ try {
 }
 
 try {
-	$trust = isset($data['trust']) ? max(0, min(100, (int)$data['trust'])) : null;
-
-	$lies = '[]';
-	if (isset($data['lies']) && is_array($data['lies'])) {
-		$encoded = json_encode(array_values($data['lies']));
-		// the summary column holds 64 KB; the history log below keeps the full payload either way
-		if ($encoded !== false && strlen($encoded) <= 65000) $lies = $encoded;
-	}
+	// The score is worked out here from the tells: a browser does not get to grade itself.
+	$tells = array_values(array_unique(array_merge(
+		imgboard_fp_server_tells($stable_hash, $data['components'] ?? null, $_SERVER),
+		imgboard_fp_clean_tells($data['lies'] ?? null)
+	)));
+	$trust = imgboard_fp_trust_from($tells);
+	$lies = json_encode($tells, JSON_INVALID_UTF8_SUBSTITUTE);
 
 	$components = '{}';
 	if (isset($data['components']) && is_array($data['components'])) {
@@ -149,8 +148,8 @@ try {
 				`lies` = :lies2,
 				`components` = :components2,
 				`user_agent` = :ua2,
-				`last_seen` = :now2,
-				`hits` = `hits` + 1");
+				`hits` = `hits` + (`last_seen` < :visit),
+				`last_seen` = :now2");
 		$q->bindValue(':fp', $fp_hash);
 		$q->bindValue(':stable', $stable_hash);
 		$q->bindValue(':cookie', $cookie_id);
@@ -168,7 +167,9 @@ try {
 		$q->bindValue(':components2', $components);
 		$q->bindValue(':ua2', $ua);
 		$q->bindValue(':now2', $now, PDO::PARAM_INT);
+		$q->bindValue(':visit', $now - 600, PDO::PARAM_INT); // one visit sends several reports
 		$q->execute();
+		$is_new = $q->rowCount() === 1;
 
 		// Project this device's precise identity vector into the queryable signal index
 		// (rarity / near-match / clustering / precise-ban checks read it instead of
@@ -177,6 +178,8 @@ try {
 				&& isset($data['components']['precise']['v']) && is_array($data['components']['precise']['v'])) {
 			imgboard_fp_sig_index($stable_hash, $data['components']['precise']['v'], $now);
 		}
+		if ($is_new && !$is_staff) imgboard_fp_raid_check();
+		imgboard_attack_mode_expire();
 	}
 
 	// Staff identifiers are recorded so they can be left out of the user fingerprint

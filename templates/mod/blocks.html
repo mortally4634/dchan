@@ -23,15 +23,16 @@
 			<p class="unimportant" style="margin-top:0">
 				Catch an evader who rotated cookies/IP (and even changed one stable signal) but kept the
 				same hardware profile: their DTEG identity vector still near-matches a banned device's.
-				<b>Warn</b> only flags it to staff on the fingerprint page; <b>Enforce</b> also blocks the
-				near-matching device. Higher threshold = stricter (fewer false positives).
+				<b>Warn</b> lets the post through and raises an alert for staff. <b>Enforce</b> also blocks the
+				near-matching device. A higher threshold is stricter, with fewer false positives. Devices that
+				are common here never count as a match.
 			</p>
 			<form action="?/fp-precise" method="post" style="margin-bottom:10px">
 				<input type="hidden" name="token" value="{{ fp_precise.token }}">
 				<label>Mode
 					<select name="precise_mode">
 						<option value="off"{{ fp_precise.mode == 'off' ? ' selected' : '' }}>Off</option>
-						<option value="warn"{{ fp_precise.mode == 'warn' ? ' selected' : '' }}>Warn (detect only)</option>
+						<option value="warn"{{ fp_precise.mode == 'warn' ? ' selected' : '' }}>Warn staff (default)</option>
 						<option value="enforce"{{ fp_precise.mode == 'enforce' ? ' selected' : '' }}>Enforce (block)</option>
 					</select>
 				</label>

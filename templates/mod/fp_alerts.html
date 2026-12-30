@@ -1,0 +1,48 @@
+<div class="fp-alerts">
+	<style>
+		.fp-alerts table.modlog { width: 100%; margin: 10px 0 18px; }
+		.fp-alerts td.k { white-space: nowrap; width: 1%; }
+		.fp-alerts tr.unseen { font-weight: bold; }
+	</style>
+
+	<p>Detegrity raises an alert when a poster closely matches a banned device, or when many new visitors arrive at once. Nobody is banned automatically: check the evidence, then decide.</p>
+
+	<table class="modlog">
+		<tr><th>Time</th><th>Alert</th><th>Details</th></tr>
+		{% for a in alerts %}
+		<tr{% if not a.seen %} class="unseen"{% endif %}>
+			<td class="k">{{ a.time|date('Y-m-d H:i') }}</td>
+			<td class="k">{% if a.type == 'raid' %}Possible raid{% elseif a.type == 'attack' %}Attack mode{% else %}Possible ban evasion{% endif %}</td>
+			<td>
+				{% if a.fp_key %}<a href="?/fp/{{ a.fp_key|e }}">FP {{ a.fp_key|fp_tag }}</a>: {% endif %}{{ a.text|e }}
+				{% if a.ban_id %}<a href="?/edit_ban/{{ a.ban_id }}">Ban #{{ a.ban_id }}</a>.{% endif %}
+				{% if a.link %}<a href="{{ a.link|e }}">Post No.{{ a.post }} on /{{ a.board|e }}/</a>.{% endif %}
+				{% if a.devices %}
+				<details>
+					<summary>Devices ({{ a.devices|length }})</summary>
+					{% for d in a.devices %}<a href="?/fp/{{ d|e }}">{{ d|fp_tag }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+				</details>
+				{% endif %}
+			</td>
+		</tr>
+		{% else %}
+		<tr><td colspan="3" class="unimportant">No alerts yet.</td></tr>
+		{% endfor %}
+	</table>
+
+	{% if alerts %}
+	<form method="post" action="?/fp-alerts">
+		<input type="hidden" name="token" value="{{ token }}">
+		<input type="submit" value="Mark all as seen">
+	</form>
+	{% endif %}
+
+	{% if can_edit %}
+	<form method="post" action="?/fp-alerts" style="margin-top:14px;">
+		<input type="hidden" name="token" value="{{ token }}">
+		<label>Raid alert after <input type="number" name="raid_limit" min="0" max="1000" value="{{ raid_limit }}" style="width:5em"> new visitors in 10 minutes</label>
+		<input type="submit" value="Save">
+		<p class="unimportant">0 turns it off. A busy site needs four times its usual number before this fires.</p>
+	</form>
+	{% endif %}
+</div>

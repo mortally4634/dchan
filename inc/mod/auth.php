@@ -46,19 +46,11 @@ function mkhash(string $username, $password = null, $salt = false) {
 		$generated_salt = true;
 	}
 
-	// generate hash (method is not important as long as it's strong)
-	$hash = substr(
-		base64_encode(
-			md5(
-				$username . $config['cookies']['salt'] . sha1(
-					$username . $password . $salt . (
-						$config['mod']['lock_ip'] ? imgboard_ip_lock_key($_SERVER['REMOTE_ADDR'] ?? '') : ''
-					), true
-				) . sha1($config['password_crypt_version']) // Log out users being logged in with older password encryption schema
-				, true
-			)
-		), 0, 20
-	);
+	$hash = hash_hmac('sha256', json_encode([
+		$username, (string)$password, $salt,
+		$config['mod']['lock_ip'] ? imgboard_ip_lock_key($_SERVER['REMOTE_ADDR'] ?? '') : '',
+		$config['password_crypt_version'], // a new password scheme logs everyone out
+	], JSON_INVALID_UTF8_SUBSTITUTE), $config['cookies']['salt']);
 
 	if (isset($generated_salt)) {
 		return [ $hash, $salt ];
@@ -67,13 +59,13 @@ function mkhash(string $username, $password = null, $salt = false) {
 	}
 }
 
+// Version 2: Argon2id. Version 1 (SHA-512 crypt) and older still log in, and are upgraded then.
 function crypt_password(string $password): array {
 	global $config;
-	// `salt` database field is reused as a version value. We don't want it to be 0.
-	$version = $config['password_crypt_version'] ? $config['password_crypt_version'] : 1;
-	$new_salt = generate_salt();
-	$password = crypt($password, $config['password_crypt'] . $new_salt . "$");
-	return [ $version, $password ];
+	$hash = defined('PASSWORD_ARGON2ID')
+		? password_hash($password, PASSWORD_ARGON2ID, ['memory_cost' => 19456, 'time_cost' => 2, 'threads' => 1])
+		: password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
+	return [ max(1, (int)$config['password_crypt_version']), $hash ];
 }
 
 function test_password(string $password, string $salt, string $test): array {
@@ -82,18 +74,12 @@ function test_password(string $password, string $salt, string $test): array {
 	$version = strlen($salt) <= 8 ? (int)$salt : 0;
 
 	if ($version == 0) {
-		$comp = hash('sha256', $salt . sha1($test));
-	} else {
-		$comp = crypt($test, $password);
+		return [ $version, hash_equals($password, hash('sha256', $salt . sha1($test))) ];
 	}
-	return [ $version, hash_equals($password, $comp) ];
+	return [ $version, password_verify($test, $password) ]; // also reads version 1
 }
 
-function generate_salt(): string {
-	return strtr(base64_encode(random_bytes(16)), '+', '.');
-}
-
-// First run: creates the owner account `admin` with a random password. Also replaces the old
+// First run: creates the owner account `root` with a random password. Also replaces the old
 // stock "password" on sites seeded before. Returns the new password, or null if nothing changed.
 function secure_admin_account(): ?string {
 	$query = query("SELECT COUNT(*) FROM ``mods``") or error(db_error());
@@ -334,7 +320,8 @@ function create_pm_header() {
 
 function make_secure_link_token(string $uri): string {
 	global $mod, $config;
-	return substr(sha1($config['cookies']['salt'] . '-' . $uri . '-' . $mod['id']), 0, 8);
+	// Tied to the session, so a token stops working at logout.
+	return substr(hash_hmac('sha256', 'csrf|' . $mod['id'] . '|' . ($mod['session'] ?? '') . '|' . $uri, $config['cookies']['salt']), 0, 32);
 }
 
 function check_login(Context $ctx, bool $prompt = false): void {
@@ -376,6 +363,7 @@ function check_login(Context $ctx, bool $prompt = false): void {
 			'id' => (int)$user['id'],
 			'type' => (int)$user['type'],
 			'username' => $cookie[0],
+			'session' => $cookie[1],
 			'boards' => explode(',', $user['boards'])
 		);
 

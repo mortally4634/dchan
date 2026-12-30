@@ -21,6 +21,9 @@
 use Vichan\Context;
 
 defined('TINYBOARD') or exit;
+require_once __DIR__ . '/dteg-insight.php';
+require_once __DIR__ . '/site-settings.php';
+require_once dirname(__DIR__) . '/sanitize.php';
 
 /* ----------------------------------------------------------------------- *
  *  Config registration
@@ -802,9 +805,6 @@ function imgboard_topbar_build(string $root, $mod = false): string {
 function imgboard_topbar_rebuild_all(): void {
 	global $config, $board;
 	@set_time_limit(0);
-
-	// Flush the config cache so the next builds pick up any dependent config.
-	@unlink('tmp/cache/cache_config.php');
 
 	Vichan\Functions\Theme\rebuild_themes('all');
 	foreach (listBoards() as $b) {
@@ -1591,31 +1591,7 @@ function mod_upgrade_db(Context $ctx) {
  *  Site settings store (rules / news page content), admin-editable.
  * ----------------------------------------------------------------------- */
 
-function imgboard_settings_table(): string {
-	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_settings`` (
-		`name` varchar(64) NOT NULL,
-		`value` mediumtext,
-		PRIMARY KEY (`name`)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4") or error(db_error());
-	return 'imgboard_settings';
-}
-
-function imgboard_setting_get(string $name, string $default = ''): string {
-	imgboard_settings_table();
-	$q = prepare("SELECT `value` FROM ``imgboard_settings`` WHERE `name` = :n");
-	$q->bindValue(':n', $name);
-	$q->execute() or error(db_error($q));
-	$r = $q->fetch(PDO::FETCH_ASSOC);
-	return ($r && $r['value'] !== null && $r['value'] !== '') ? $r['value'] : $default;
-}
-
-function imgboard_setting_set(string $name, string $value): void {
-	imgboard_settings_table();
-	$q = prepare("REPLACE INTO ``imgboard_settings`` (`name`, `value`) VALUES (:n, :v)");
-	$q->bindValue(':n', $name);
-	$q->bindValue(':v', $value);
-	$q->execute() or error(db_error($q));
-}
+// The settings store itself (imgboard_setting_get / _set) is in inc/settings.php.
 
 // The numbered rules from rules.php, for the ban / propose-ban rule picker:
 // [ ['n' => 1, 'text' => '...'], ... ] from the top-level ordered list of the
@@ -1798,34 +1774,6 @@ function mod_edit_abuse(Context $ctx)   { imgboard_edit_page_content($ctx, 'abus
 function mod_view_rules(Context $ctx) { imgboard_render_content_page('rules', 'Rules', IMGBOARD_DEFAULT_RULES, true); }
 function mod_view_news(Context $ctx)  { imgboard_render_news_page(true); }
 
-// Strip anything that can run script from admin-written HTML (rules/news are
-// stored raw). Without this a rogue/compromised Admin could plant script that
-// runs when Root or a Manager views the page. Keeps normal formatting.
-// shortcut: blocklist, not a full allowlist; swap for HTMLPurifier if rich embeds are needed.
-function imgboard_sanitize_html(string $html): string {
-	if (trim($html) === '') return '';
-	$d = new DOMDocument();
-	libxml_use_internal_errors(true);
-	$d->loadHTML('<?xml encoding="utf-8"?><div>' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
-	libxml_clear_errors();
-	$xp = new DOMXPath($d);
-	foreach ($xp->query('//script|//iframe|//object|//embed|//form|//meta|//link|//base|//style|//svg|//math') as $n) {
-		$n->parentNode->removeChild($n);
-	}
-	foreach ($xp->query('//*[@*]') as $el) {
-		foreach (iterator_to_array($el->attributes) as $a) {
-			$name = strtolower($a->name);
-			$val = strtolower(preg_replace('/[\x00-\x20]+/', '', $a->value));
-			$bad = strpos($name, 'on') === 0 || $name === 'srcdoc' || $name === 'formaction'
-				|| (in_array($name, ['href', 'src', 'xlink:href', 'action'], true)
-					&& preg_match('/^(javascript|vbscript|data):/', $val) && strpos($val, 'data:image/') !== 0);
-			if ($bad) $el->removeAttributeNode($a);
-		}
-	}
-	$out = '';
-	foreach ($d->documentElement->childNodes as $c) $out .= $d->saveHTML($c);
-	return $out;
-}
 
 // Public News page. News is managed through vichan's NATIVE news system
 // (?/edit_news, the ``news`` table), so this renders those entries and points
@@ -2643,7 +2591,7 @@ function mod_capcode_styles(Context $ctx) {
  *
  *  A list of IPs / CIDR ranges that get a bare 403 on every page except the
  *  mod panel (so an Admin who blocks their own IP can still undo it). Enforced
- *  in PHP from inc/instance-config.php on every request (cache_config is off).
+ *  in PHP from inc/instance-config.php on every request.
  * ----------------------------------------------------------------------- */
 
 // Blocklist entries (IPs / CIDRs), one per line; blank lines and #comments dropped.
@@ -3089,34 +3037,10 @@ function mod_blocks(Context $ctx) {
 	echo mod_page(_('Blocks'), 'mod/blocks.html', $args, $mod);
 }
 
-// Cloudflare Turnstile settings, managed from the dashboard by Manager/Root (no code change).
-// The secret is write-only here: it is stored but never echoed back to the page.
+// The old Turnstile-only page. ?/apis has everything it had.
 function mod_turnstile(Context $ctx) {
-	global $mod, $config;
-	if (!hasPermission($config['mod']['edit_turnstile']))
-		error($config['error']['noaccess']);
-
-	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-		$enabled = !empty($_POST['enabled']) ? '1' : '0';
-		$sitekey = trim((string) ($_POST['sitekey'] ?? ''));
-		$secret  = trim((string) ($_POST['secret'] ?? ''));
-		imgboard_setting_set('turnstile_enabled', $enabled);
-		imgboard_setting_set('turnstile_sitekey', mb_substr($sitekey, 0, 128));
-		// Only overwrite the secret when a new one is typed; blank leaves the stored one intact.
-		if ($secret !== '') {
-			imgboard_setting_set('turnstile_secret', mb_substr($secret, 0, 128));
-		}
-		modLog('Updated Cloudflare Turnstile settings (' . ($enabled === '1' ? 'on' : 'off') . ')');
-		header('Location: ?/' . imgboard_mod_ext('turnstile'), true, $config['redirect_http']);
-		return;
-	}
-
-	echo mod_page('Cloudflare Turnstile', 'mod/turnstile.html', [
-		'enabled'    => imgboard_setting_get('turnstile_enabled', '') === '1',
-		'sitekey'    => imgboard_setting_get('turnstile_sitekey', ''),
-		'has_secret' => imgboard_setting_get('turnstile_secret', '') !== '',
-		'token'      => make_secure_link_token('turnstile'),
-	], $mod);
+	global $config;
+	header('Location: ?/' . imgboard_mod_ext('apis'), true, $config['redirect_http']);
 }
 
 /* -----------------------------------------------------------------------
@@ -3126,7 +3050,7 @@ function mod_turnstile(Context $ctx) {
  *  Turnstile (captcha), StopForumSpam and proxycheck.io (VPN/proxy). Toggles and
  *  keys are stored in imgboard_settings and override the env defaults at load
  *  (see inc/instance-config.php), so nothing here needs a code change or restart.
- *  Supersedes the Turnstile-only ?/turnstile page, which still works for old links.
+ *  Supersedes the Turnstile-only ?/turnstile page, which redirects here.
  * ----------------------------------------------------------------------- */
 function mod_apis(Context $ctx) {
 	global $mod, $config;
@@ -3134,6 +3058,15 @@ function mod_apis(Context $ctx) {
 		error($config['error']['noaccess']);
 
 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		imgboard_confirm_password();
+		$text = fn(string $field) => is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
+		$cf_zone = strtolower($text('cf_zone'));
+		if ($cf_zone !== '' && !preg_match('/\A[a-f0-9]{32}\z/', $cf_zone)) error('A Cloudflare zone ID is 32 letters and digits. Nothing was saved.');
+		$secrets = ['abuse_key' => $text('abuse_key'), 'cf_token' => $text('cf_token')];
+		foreach ($secrets as $secret) {
+			if (!preg_match('/\A[\w.\-]{0,200}\z/', $secret)) error('A key has characters it should not have. Nothing was saved.');
+		}
+
 		// Turnstile.
 		imgboard_setting_set('turnstile_enabled', !empty($_POST['ts_enabled']) ? '1' : '0');
 		imgboard_setting_set('turnstile_sitekey', mb_substr(trim((string)($_POST['ts_sitekey'] ?? '')), 0, 128));
@@ -3168,6 +3101,16 @@ function mod_apis(Context $ctx) {
 		if ($vpn_key !== '')    // blank leaves the stored key intact
 			imgboard_setting_set('vpn_key', mb_substr($vpn_key, 0, 128));
 
+		imgboard_setting_set('abuseipdb_enabled', !empty($_POST['abuse_enabled']) ? '1' : '0');
+		$abuse_reject = (int)($_POST['abuse_reject'] ?? 0);
+		imgboard_setting_set('abuseipdb_reject', (string)($abuse_reject < 1 ? 0 : max(25, min(100, $abuse_reject))));
+		imgboard_setting_set('pwned_enabled', !empty($_POST['pwned_enabled']) ? '1' : '0');
+		imgboard_setting_set('cf_auto', !empty($_POST['cf_auto']) ? '1' : '0');
+		imgboard_setting_set('cf_zone', $cf_zone);
+		foreach (['abuseipdb_key' => 'abuse_key', 'cf_token' => 'cf_token'] as $name => $field) {
+			if ($secrets[$field] !== '') imgboard_setting_set($name, $secrets[$field]); // blank keeps the stored one
+		}
+
 		modLog('Updated API / integration settings');
 		header('Location: ?/' . imgboard_mod_ext('apis'), true, $config['redirect_http']);
 		return;
@@ -3194,6 +3137,13 @@ function mod_apis(Context $ctx) {
 		'sfs_reject'    => $toggle('sfs_reject',  !empty($config['imgboard_sfs']['reject'])),
 		'vpn_enabled'   => $toggle('vpn_enabled', !empty($config['imgboard_vpn']['enabled'])),
 		'vpn_has_key'   => imgboard_setting_get('vpn_key', '') !== '' || !empty($config['imgboard_vpn']['api_key']),
+		'abuse_enabled' => imgboard_setting_get('abuseipdb_enabled', '') === '1',
+		'abuse_has_key' => imgboard_setting_get('abuseipdb_key', '') !== '',
+		'abuse_reject'  => (int)imgboard_setting_get('abuseipdb_reject', '0'),
+		'cf_zone'       => imgboard_setting_get('cf_zone', ''),
+		'cf_has_token'  => imgboard_setting_get('cf_token', '') !== '',
+		'cf_auto'       => imgboard_setting_get('cf_auto', '') === '1',
+		'pwned_enabled' => imgboard_setting_get('pwned_enabled', '') === '1',
 		'token'         => make_secure_link_token('apis'),
 	], $mod);
 }
@@ -3321,7 +3271,7 @@ function imgboard_apply_error_overrides(): void {
 	global $config;
 	try {
 		foreach (imgboard_error_overrides_list() as $k => $v) {
-			$config['error'][$k] = $v;
+			$config['error'][$k] = imgboard_sanitize_html($v); // printed as HTML on every error page
 		}
 	} catch (\Throwable $e) {
 		// DB not ready during an early config load - keep the config defaults.
@@ -3403,12 +3353,6 @@ function mod_roleguide(Context $ctx) {
 	], $mod);
 }
 
-// Drop the cached config for a board so the next load picks up new overrides.
-function imgboard_flush_board_config(string $uri): void {
-	cache::delete('config_' . $uri);
-	@unlink('tmp/cache/cache_config.php');
-}
-
 // The options the new/edit board forms read. Display options are set on ?/boards only.
 function imgboard_board_options_get(string $uri): array {
 	return [
@@ -3453,7 +3397,6 @@ function imgboard_board_options_save(string $uri, array $post): void {
 			&& hasPermission($config['mod']['admin_passes'] ?? 30)) {
 		$want = isset($post['opt_pass_only']);
 		if (imgboard_pass_board_set($uri, $want)) {
-			imgboard_flush_board_config($uri);
 			modLog('Turned pass-only posting ' . ($want ? 'ON' : 'OFF') . ' for /' . $uri . '/', $uri);
 		}
 	}
@@ -3497,7 +3440,6 @@ function mod_boards(Context $ctx) {
 			imgboard_setting_set('board_' . $uri . '_poster_ids', $pid);
 			$opts = array_filter(['ids', 'flags'], fn($o) => isset($_POST['opt_' . $o . '_' . $uri]));
 			imgboard_setting_set('board_' . $uri . '_thread_opts', implode(',', $opts));
-			imgboard_flush_board_config($uri);
 			imgboard_rebuild_board($uri);
 		}
 		modLog('Updated board settings');
@@ -4019,6 +3961,14 @@ function imgboard_fp_prune(int $keep_log = IMGBOARD_FP_LOG_KEEP, int $keep_fp = 
 			$excess = min(5000, (int)$count->fetchColumn() - $keep);
 			if ($excess > 0) query("DELETE FROM $table $where ORDER BY $order LIMIT " . (int)$excess);
 		}
+		// signals of devices no longer on record; a banned device keeps its own
+		imgboard_fp_sig_table();
+		imgboard_fp_ban_ids_table();
+		query("DELETE FROM ``imgboard_fp_sig`` WHERE `grp` = 'voices' AND `subhash` = '" . IMGBOARD_FP_NO_VOICES . "'");
+		query("DELETE s FROM ``imgboard_fp_sig`` s
+			LEFT JOIN ``imgboard_fp`` f ON f.`stable_hash` = s.`stable_hash`
+			LEFT JOIN ``imgboard_fp_ban_ids`` b ON b.`device` = s.`stable_hash`
+			WHERE f.`id` IS NULL AND b.`ban_id` IS NULL AND s.`last_seen` < " . (time() - 86400));
 	} catch (\Throwable $e) {
 		error_log('fingerprint pruning failed: ' . $e->getMessage());
 	}
@@ -4385,11 +4335,11 @@ function imgboard_fp_ban_match(string $cookie_id, string $device, string $ip, $b
 	if ($ban_id !== null) $q->bindValue(':id', $ban_id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	if (!$ban = $q->fetch(PDO::FETCH_ASSOC)) {
-		// Opt-in: no exact fingerprint ban, but does this device's identity vector
-		// near-match a BANNED device's? (enforce mode only; default off.)
+		// No exact fingerprint ban, but does this device's identity vector
+		// near-match a BANNED device's? (enforce mode only.)
 		if ($device !== '' && imgboard_fp_precise_ban_mode() === 'enforce') {
 			$pm = imgboard_fp_precise_ban_match($device);
-			if ($pm !== null && ($board === false || empty($pm['board']) || (string)$pm['board'] === (string)$board)) {
+			if ($pm !== null && !$pm['precise']['common'] && ($board === false || empty($pm['board']) || (string)$pm['board'] === (string)$board)) {
 				return $pm;
 			}
 		}
@@ -4610,8 +4560,8 @@ function imgboard_fp_bans_view(): array {
 function mod_fp_precise(Context $ctx) {
 	global $config;
 	if (!hasPermission($config['mod']['ban'], '*') || !hasPermission($config['mod']['show_ip'], '*')) error($config['error']['noaccess']);
-	$mode = (string)($_POST['precise_mode'] ?? 'off');
-	if (!in_array($mode, ['off', 'warn', 'enforce'], true)) $mode = 'off';
+	$mode = (string)($_POST['precise_mode'] ?? 'warn');
+	if (!in_array($mode, ['off', 'warn', 'enforce'], true)) $mode = 'warn';
 	$thr = max(55, min(100, (int)($_POST['precise_threshold'] ?? 85)));
 	imgboard_setting_set('fp_precise_ban', $mode);
 	imgboard_setting_set('fp_precise_ban_threshold', (string)$thr);
@@ -4718,6 +4668,9 @@ function imgboard_require_strong_password(string $pw): void {
 	if (mb_strlen($pw) < IMGBOARD_MIN_PASSWORD_LEN) {
 		error('Password must be at least ' . IMGBOARD_MIN_PASSWORD_LEN . ' characters long.');
 	}
+	if (imgboard_password_leaked($pw)) {
+		error('That password is in a public list of leaked passwords, so attackers will try it. Choose another one.');
+	}
 }
 
 /* ----------------------------------------------------------------------- *
@@ -4747,7 +4700,7 @@ function imgboard_fp_group_label(string $name): string {
 			'serverHeaders' => 'Server-side signals (request headers)',
 		'headless' => 'Headless / automation', 'permissions' => 'Permission coherence',
 		'cpu' => 'CPU benchmark', 'props' => 'Window / navigator properties',
-		'webrtc' => 'WebRTC / IP discovery', 'extensions' => 'Detected extensions',
+		'webrtc' => 'WebRTC / IP discovery', 'privacy' => 'Privacy protection', 'extensions' => 'Detected extensions',
 		'battery' => 'Battery', 'mediaDevices' => 'Media devices',
 		'keyboard' => 'Keyboard layout', 'network' => 'Network connection',
 		'storage' => 'Storage estimate', 'discord' => 'Discord (local RPC)',
@@ -4856,10 +4809,15 @@ function imgboard_fp_key($fp_hash, $cookie_id = null): string {
 	return $cache[$cookie] = $cookie;
 }
 
-// Short salted form of the key, shown on posts and the activity page.
-function imgboard_fp_tag($key): string {
+// The fingerprint staff see: SHA-256 of the key, salted. Links and bans keep using the raw key.
+function imgboard_fp_sha256($key): string {
 	global $config;
-	return substr(sha1(($config['cookies']['salt'] ?? '') . '|fp|' . $key), 0, 15);
+	return hash('sha256', ($config['cookies']['salt'] ?? '') . '|fp|' . $key);
+}
+
+// Its first 16 characters, for posts and lists.
+function imgboard_fp_tag($key): string {
+	return substr(imgboard_fp_sha256($key), 0, 16);
 }
 
 // Cookie ids that belong to a key (the key itself covers visitors with no fingerprint).
@@ -5126,6 +5084,9 @@ const IMGBOARD_FP_STRONG_GROUPS = ['canvas', 'webgl', 'audio', 'fonts', 'voices'
  *  opaque sub-hashes, never raw signals, so it carries no readable device data.
  * ----------------------------------------------------------------------- */
 
+// What pages cached from before 2.5.3 send for "no speech voices", which is not an identity.
+const IMGBOARD_FP_NO_VOICES = '524c68fe';
+
 function imgboard_fp_sig_table(): void {
 	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_fp_sig`` (
 		`stable_hash` varchar(32) CHARACTER SET ascii NOT NULL,
@@ -5152,7 +5113,7 @@ function imgboard_fp_sig_index(string $stable_hash, $vector, ?int $now = null): 
 		foreach ($vector as $g => $h) {
 			$g = substr(preg_replace('/[^a-z0-9]/i', '', (string)$g), 0, 16);
 			$h = substr(preg_replace('/[^a-f0-9]/i', '', (string)$h), 0, 16);
-			if ($g === '' || $h === '') { continue; }
+			if ($g === '' || $h === '' || ($g === 'voices' && $h === IMGBOARD_FP_NO_VOICES)) { continue; }
 			$q->bindValue(':s', $stable_hash);
 			$q->bindValue(':g', $g);
 			$q->bindValue(':h', $h);
@@ -5262,22 +5223,25 @@ function imgboard_fp_sig_vector(string $stable_hash): array {
 }
 
 /* ----------------------------------------------------------------------- *
- *  Precise-match-aware bans  (opt-in, tunable)
+ *  Precise-match-aware bans  (tunable)
  *
  *  Catches an evader who rotated cookies/IP and even changed a stable signal but
  *  kept the same hardware profile: their identity vector still near-matches a
  *  BANNED device's. Modes (imgboard_setting 'fp_precise_ban'):
- *    off     - nothing (default).
- *    warn    - staff see a "near-matches banned device" flag on ?/fp; NOT enforced.
+ *    off     - nothing.
+ *    warn    - staff get an alert and a flag on ?/fp; the post still goes through (default).
  *    enforce - imgboard_fp_ban_match() also returns a ban on a close vector match.
  *  Threshold (imgboard_setting 'fp_precise_ban_threshold', default 85) tunes how
- *  close the match must be. Default OFF + a high threshold + the warn-first workflow
- *  keep false positives from silently banning innocent, similar devices.
+ *  close the match must be. A match on a common device (two identical phones) is marked
+ *  'common' and is never enforced.
  * ----------------------------------------------------------------------- */
 
+// A match whose rarest signal is on more devices than this proves nothing about the person.
+const IMGBOARD_FP_COMMON_DEVICES = 5;
+
 function imgboard_fp_precise_ban_mode(): string {
-	$m = imgboard_setting_get('fp_precise_ban', 'off');
-	return in_array($m, ['off', 'warn', 'enforce'], true) ? $m : 'off';
+	$m = imgboard_setting_get('fp_precise_ban', 'warn');
+	return in_array($m, ['off', 'warn', 'enforce'], true) ? $m : 'warn';
 }
 
 function imgboard_fp_precise_ban_match(string $device, ?array $vector = null, ?int $threshold = null): ?array {
@@ -5291,24 +5255,27 @@ function imgboard_fp_precise_ban_match(string $device, ?array $vector = null, ?i
 
 	imgboard_fp_ban_ids_table();
 	imgboard_fp_sig_table();
-	$rows = [];
+	$banned = []; $vectors = [];
 	try {
-		$q = query("SELECT DISTINCT f.`device`, f.`ban_id` FROM ``imgboard_fp_ban_ids`` f
+		$q = query("SELECT f.`device`, MAX(f.`ban_id`) AS `ban_id`, s.`grp`, s.`subhash` FROM ``imgboard_fp_ban_ids`` f
 			INNER JOIN ``bans`` b ON b.`id` = f.`ban_id`
-			WHERE f.`device` <> '' AND (b.`expires` IS NULL OR b.`expires` > " . time() . ") LIMIT 1000");
-		$rows = $q ? $q->fetchAll(PDO::FETCH_ASSOC) : [];
+			INNER JOIN ``imgboard_fp_sig`` s ON s.`stable_hash` = f.`device`
+			WHERE f.`device` <> '' AND (b.`expires` IS NULL OR b.`expires` > " . time() . ")
+			GROUP BY f.`device`, s.`grp`, s.`subhash` LIMIT 30000");
+		foreach ($q ? $q->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
+			$banned[$r['device']] = (int)$r['ban_id'];
+			$vectors[$r['device']][$r['grp']] = $r['subhash'];
+		}
 	} catch (\Throwable $e) { return null; }
 
 	$best = null;
-	foreach ($rows as $r) {
-		$bd = (string)$r['device'];
+	foreach ($vectors as $bd => $bv) {
+		$bd = (string)$bd; // an all-digit hash becomes an integer key
 		if ($bd === $device) { continue; } // exact match is handled by the normal path
-		$bv = imgboard_fp_sig_vector($bd);
-		if (!$bv) { continue; }
 		$sc = imgboard_fp_score_vector($vector, $bv, $threshold);
 		if ($sc === null) { continue; }
 		if ($best === null || $sc['score'] > $best['score']) {
-			$best = $sc + ['device' => $bd, 'ban_id' => (int)$r['ban_id']];
+			$best = $sc + ['device' => $bd, 'ban_id' => $banned[$bd]];
 		}
 	}
 	if ($best === null) { return null; }
@@ -5320,7 +5287,8 @@ function imgboard_fp_precise_ban_match(string $device, ?array $vector = null, ?i
 		$ban = $b->fetch(PDO::FETCH_ASSOC);
 	} catch (\Throwable $e) { return null; }
 	if (!$ban) { return null; }
-	$ban['precise'] = ['score' => $best['score'], 'device' => $best['device'], 'tag' => imgboard_fp_tag($best['device']), 'diff' => $best['diff']];
+	$ban['precise'] = ['score' => $best['score'], 'device' => $best['device'], 'tag' => imgboard_fp_tag($best['device']), 'diff' => $best['diff'],
+		'common' => ($held = imgboard_fp_sig_rarity(array_intersect_key($vector, array_flip($best['same'])))) && min($held) > IMGBOARD_FP_COMMON_DEVICES];
 	return $ban;
 }
 
@@ -5690,8 +5658,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	}
 	$cookie_ids += array_fill_keys($activity['cookies'], true);
 
-	$lies = json_decode($latest['lies'] ?? '', true);
-	if (!is_array($lies)) $lies = [];
+	$lies = imgboard_fp_clean_tells(json_decode($latest['lies'] ?? '', true));
 	$components = json_decode((string)imgboard_fp_decrypt($latest['components'] ?? ''), true);
 	if (!is_array($components)) $components = [];
 
@@ -5702,7 +5669,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	$sfs = ($can_ip && !empty($config['imgboard_sfs']['enabled']))
 		? imgboard_sfs_for_ips(array_keys($ips)) : null;
 	$sfs_penalty = ($sfs && $sfs['listed']) ? imgboard_sfs_trust_penalty($sfs) : 0;
-	$trust_raw   = $latest['trust'] ?? null;
+	$trust_raw   = $latest ? imgboard_fp_trust_from($lies) : null;
 
 	// Staff trust contributions (Janitor+): a net signed delta, summed into the
 	// score shown. The client-reported `trust` column itself is never rewritten.
@@ -5884,12 +5851,34 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 					'device' => $bn['precise']['device'],
 					'reason' => $bn['reason'],
 					'board'  => $bn['board'],
+					'common' => $bn['precise']['common'],
 				];
 			}
 		}
 	}
 
+	$can_bans = hasPermission($config['mod']['view_banlist']);
+	$privacy = is_string($components['privacy']['label'] ?? null) ? $components['privacy']['label'] : '';
+	$verdict = imgboard_fp_verdict([
+		'active_bans' => $can_bans ? $activity['counts']['active_bans'] : 0,
+		'ban_near'    => $can_bans ? $ban_near : null,
+		'tells'       => $lies,
+		'sfs'         => $sfs && $sfs['listed'],
+		'alts'        => $cluster['strong'] ?? 0,
+		'cookies'     => $can_ip ? count($cookie_ids) : 0,
+		'networks'    => $can_ip ? count(array_unique(array_filter(array_map(fn($a) => imgboard_net_key((string)$a), array_keys($ips))))) : 0,
+		'removed'     => $activity['counts']['removed'],
+		'posts'       => $activity['counts']['posts'],
+		'privacy'     => $can_ip ? $privacy : '',
+		'first'       => $first,
+	]);
+
 	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
+		'verdict'     => $verdict,
+		'timeline'    => $can_ip ? imgboard_fp_timeline($hash, $can_raw) : [],
+		'privacy'     => $can_ip ? $privacy : '',
+		'privacy_notes' => $can_raw && is_array($components['privacy']['notes'] ?? null) ? array_filter($components['privacy']['notes'], 'is_string') : [],
+		'sha256'      => imgboard_fp_sha256($hash),
 		'found'       => $rows || $activity['total'] || $activity['visits'],
 		'notes'       => $notes,
 		'bans'        => $fp_bans,
@@ -5905,7 +5894,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'tag'         => $tag,
 		'can_ip'      => $can_ip,
 		'can_raw'     => $can_raw,
-		'can_bans'    => hasPermission($config['mod']['view_banlist']),
+		'can_bans'    => $can_bans,
 		'alt'         => count($cookie_ids) > 1 || count($ips) > 1,
 		'cookie_ids'  => array_keys($cookie_ids),
 		'ips'         => $can_ip ? array_keys($ips) : [],
@@ -6610,6 +6599,7 @@ function imgboard_notify_count(): int {
 	if ($mod && hasPermission($config['mod']['reports'] ?? 10)) {
 		try { if ($q = query("SELECT COUNT(*) FROM ``reports``")) { $n += (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
 	}
+	$n += imgboard_fp_alerts_count();
 	if (function_exists('imgboard_modreq_count')) { $n += imgboard_modreq_count(); } // 0 for roles that can't approve
 	if ($mod && !empty($config['ban_appeals']) && hasPermission($config['mod']['view_ban_appeals'] ?? 20)) {
 		try { if ($q = query("SELECT COUNT(*) FROM ``ban_appeals`` WHERE `denied` != 1")) { $n += (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
