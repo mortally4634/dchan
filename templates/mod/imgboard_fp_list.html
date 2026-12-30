@@ -13,6 +13,7 @@
 	</form>
 
 	<p>
+		{% if can_intel %}[<a href="?/fp-intel">Intelligence overview</a>] {% endif %}
 		[<a href="?/fingerprints/zip">Download all ({{ total }}) as .zip</a>]
 		[<a href="?/fingerprints/zip-staff">Staff .zip</a>]
 		<span class="unimportant">Every visitor the fingerprint store has seen - posters and lurkers alike. One device (fingerprint) per row. Staff devices, IPs and cookies are excluded from this list and the .zip / .txt exports.</span>

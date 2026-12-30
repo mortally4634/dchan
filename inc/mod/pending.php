@@ -6255,6 +6255,67 @@ function mod_imgboard_fp_list(Context $ctx) {
 		'per'      => $per,
 		'fp_label' => imgboard_setting_get('fp_label', 'DTEG'),
 		'token'    => make_secure_link_token('fingerprints'),
+		'can_intel' => hasPermission($config['mod']['fp_raw']),
+	], $mod);
+}
+
+/* ----------------------------------------------------------------------- *
+ *  DTEG intelligence overview (?/fp-intel) -- Admin (fp_raw).
+ *
+ *  A read-only, index-backed bird's-eye view: how many devices are tracked, which
+ *  are the most-linked (biggest alt clusters), and which hardware signatures are
+ *  shared by the most devices (mass-produced configs / bot farms / spoof presets).
+ * ----------------------------------------------------------------------- */
+function mod_imgboard_fp_intel(Context $ctx) {
+	global $mod;
+	$config = $ctx->get('config');
+	if (!hasPermission($config['mod']['fp_raw'])) error($config['error']['noaccess']);
+
+	imgboard_fp_sig_table();
+	$strong = "'" . implode("','", IMGBOARD_FP_STRONG_GROUPS) . "'";
+	$since = time() - 60 * 60 * 24 * 30; // bound the heavier self-join to the last 30 days
+
+	$stats = [
+		'devices'    => imgboard_fp_sig_population(),
+		'fp_rows'    => 0,
+		'sightings'  => 0,
+		'indexed'    => 0,
+	];
+	try { if ($q = query("SELECT COUNT(*) AS c, COALESCE(SUM(`hits`),0) AS h FROM ``imgboard_fp``")) { $r = $q->fetch(PDO::FETCH_ASSOC); $stats['fp_rows'] = (int)$r['c']; $stats['sightings'] = (int)$r['h']; } } catch (\Throwable $e) {}
+	try { if ($q = query("SELECT COUNT(*) FROM ``imgboard_fp_sig``")) { $stats['indexed'] = (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
+
+	// Biggest alt clusters: devices sharing a strong signal with the most others.
+	$clusters = [];
+	try {
+		$q = query("SELECT a.`stable_hash` AS s, COUNT(DISTINCT b.`stable_hash`) AS n
+			FROM ``imgboard_fp_sig`` a
+			JOIN ``imgboard_fp_sig`` b ON a.`grp` = b.`grp` AND a.`subhash` = b.`subhash` AND b.`stable_hash` <> a.`stable_hash`
+			WHERE a.`grp` IN ($strong) AND a.`last_seen` > $since
+			GROUP BY a.`stable_hash` ORDER BY n DESC LIMIT 20");
+		foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $r) {
+			$clusters[] = ['hash' => $r['s'], 'tag' => imgboard_fp_tag($r['s']), 'alts' => (int)$r['n']];
+		}
+	} catch (\Throwable $e) {}
+
+	// Most-shared hardware signatures: a config many distinct devices present (common
+	// hardware, or a shared spoof preset / bot image). Device-count per (group, subhash).
+	$shared = [];
+	try {
+		$q = query("SELECT `grp` AS g, COUNT(DISTINCT `stable_hash`) AS n
+			FROM ``imgboard_fp_sig`` WHERE `grp` IN ($strong)
+			GROUP BY `grp`, `subhash` HAVING n > 1 ORDER BY n DESC LIMIT 20");
+		foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $r) {
+			$shared[] = ['group' => $r['g'], 'devices' => (int)$r['n']];
+		}
+	} catch (\Throwable $e) {}
+
+	echo mod_page('DTEG intelligence', 'mod/imgboard_fp_intel.html', [
+		'stats'      => $stats,
+		'clusters'   => $clusters,
+		'shared'     => $shared,
+		'precise'    => imgboard_fp_precise_ban_mode(),
+		'threshold'  => (int)imgboard_setting_get('fp_precise_ban_threshold', '85'),
+		'fp_label'   => imgboard_setting_get('fp_label', 'DTEG'),
 	], $mod);
 }
 

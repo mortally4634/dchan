@@ -1,0 +1,50 @@
+<div class="imgboard-fp-intel">
+	<style>
+		.imgboard-fp-intel table.modlog { width: 100%; margin-bottom: 18px; }
+		.imgboard-fp-intel td.k, .imgboard-fp-intel th { white-space: nowrap; }
+		.imgboard-fp-intel .cards { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 18px; }
+		.imgboard-fp-intel .card { border: 1px solid #99a; border-radius: 6px; padding: 8px 14px; min-width: 120px; }
+		.imgboard-fp-intel .card b { font-size: 1.5em; display: block; }
+	</style>
+
+	<p><a href="?/fingerprints">&larr; Fingerprint list</a></p>
+	<h2>{{ fp_label|default('DTEG')|e }} intelligence</h2>
+
+	<div class="cards">
+		<div class="card"><b>{{ stats.devices }}</b> indexed devices</div>
+		<div class="card"><b>{{ stats.fp_rows }}</b> fingerprint rows</div>
+		<div class="card"><b>{{ stats.sightings }}</b> sightings</div>
+		<div class="card"><b>{{ stats.indexed }}</b> indexed signals</div>
+	</div>
+
+	<p class="unimportant">
+		Precise-match bans: <b>{{ precise|upper }}</b>{% if precise != 'off' %} (threshold {{ threshold }}%){% endif %}
+		&mdash; set on the <a href="?/Blocks#fp">Blocks</a> page.
+	</p>
+
+	<h3>Biggest alt clusters <span class="unimportant">(devices sharing a strong signal with the most others, last 30 days)</span></h3>
+	<table class="modlog">
+		<tr><th>Device</th><th>Signal-linked devices</th></tr>
+		{% for c in clusters %}
+		<tr>
+			<td class="k"><a href="?/fp/{{ c.hash|e }}">{{ c.tag|e }}</a></td>
+			<td class="k"><b>{{ c.alts }}</b></td>
+		</tr>
+		{% else %}
+		<tr><td colspan="2" class="unimportant">Nothing indexed yet.</td></tr>
+		{% endfor %}
+	</table>
+
+	<h3>Most-shared hardware signatures <span class="unimportant">(one config on many devices &mdash; common hardware, a shared spoof preset, or a bot image)</span></h3>
+	<table class="modlog">
+		<tr><th>Signal group</th><th>Distinct devices sharing it</th></tr>
+		{% for s in shared %}
+		<tr>
+			<td class="k">{{ s.group|e }}</td>
+			<td class="k">{{ s.devices }}</td>
+		</tr>
+		{% else %}
+		<tr><td colspan="2" class="unimportant">Nothing indexed yet.</td></tr>
+		{% endfor %}
+	</table>
+</div>
