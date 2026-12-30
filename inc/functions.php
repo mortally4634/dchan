@@ -933,7 +933,7 @@ function insertFloodPost(array $post) {
 	global $board;
 
 	$query = prepare("INSERT INTO ``flood`` VALUES (NULL, :ip, :board, :time, :posthash, :filehash, :isreply)");
-	$query->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+	$query->bindValue(':ip', imgboard_client_key());
 	$query->bindValue(':board', $board['uri']);
 	$query->bindValue(':time', time());
 	$query->bindValue(':posthash', make_comment_hex($post['body_nomarkup']));
@@ -1007,8 +1007,8 @@ function post(array $post) {
 	$query->bindValue(':body_nomarkup', $post['body_nomarkup']);
 	$query->bindValue(':time', isset($post['time']) ? $post['time'] : time(), PDO::PARAM_INT);
 	$query->bindValue(':password', $post['password']);
-	$query->bindValue(':unhashed_password', $post['unhashed_password']);
-	$query->bindValue(':unhashed_tripcode', $post['unhashed_tripcode']);
+	$query->bindValue(':unhashed_password', $post['unhashed_password'] ?? null);
+	$query->bindValue(':unhashed_tripcode', $post['unhashed_tripcode'] ?? null);
 	$query->bindValue(':ip', isset($post['ip']) ? $post['ip'] : $_SERVER['REMOTE_ADDR']);
 
 	if ($post['op'] && $post['mod'] && isset($post['sticky']) && $post['sticky']) {
@@ -2025,7 +2025,14 @@ function checkDNSBL() {
 		if (($lookup = str_replace('%', $ipaddr, $blacklist[0])) == $blacklist[0])
 			$lookup = $ipaddr . '.' . $blacklist[0];
 
-		if (!$ip = DNS($lookup))
+		// A blocklist that stops answering must not hold up every post: skip them all for a minute.
+		if (Cache::get('dnsbl_slow'))
+			return;
+		$asked = microtime(true);
+		$ip = DNS($lookup);
+		if (microtime(true) - $asked > 1.5)
+			Cache::set('dnsbl_slow', 1, 60);
+		if (!$ip)
 			continue; // not in list
 
 		$blacklist_name = isset($blacklist[2]) ? $blacklist[2] : $blacklist[0];
@@ -3375,7 +3382,7 @@ function vote_poll($poll_id, $choice_ids) {
 
 	$query = prepare("SELECT COUNT(*) FROM ``poll_votes`` WHERE `ip` = :ip AND `poll_id` = :poll_id");
 	$query->bindValue(':poll_id', $poll_id, PDO::PARAM_INT);
-	$query->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+	$query->bindValue(':ip', imgboard_client_key());
 	$query->execute() or error(db_error($query));
 	if ($query->fetch(PDO::FETCH_NUM)[0] != 0)
 		error("You have already voted on this poll.");
@@ -3389,7 +3396,7 @@ function vote_poll($poll_id, $choice_ids) {
 		$query = prepare("INSERT INTO ``poll_votes`` (`poll_id`, `option_id`, `ip`, `time`) VALUES (:poll_id, :option_id, :ip, :time)");
 		$query->bindValue(':poll_id', $poll_id, PDO::PARAM_INT);
 		$query->bindValue(':option_id', $id, PDO::PARAM_INT);
-		$query->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+		$query->bindValue(':ip', imgboard_client_key());
 		$query->bindValue(':time', time(), PDO::PARAM_INT);
 		$query->execute() or error(db_error($query));
 	}

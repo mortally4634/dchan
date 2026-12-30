@@ -55,6 +55,8 @@ services:
     container_name: vichan_php
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
+    # Give up on a name lookup after 2 seconds, so a dead resolver cannot tie up every worker.
+    dns_opt: ["timeout:2", "attempts:2"]
     volumes:
       - ./local-instances/${INSTANCE:-0}/www:/var/www
       - ./docker/php/www.conf:/usr/local/etc/php-fpm.d/www.conf

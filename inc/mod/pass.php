@@ -141,31 +141,39 @@ function imgboard_pass_board_forget(string $uri): void {
 const IMGBOARD_PASS_LOGIN_WINDOW = 15 * 60;
 const IMGBOARD_PASS_APPLY_WINDOW = 60 * 60;
 
-// IPs currently locked out of logging in or applying, with when each block ends.
+// Visitors currently locked out of logging in, applying or answering captchas, with when each
+// block ends. Keyed like the limits themselves: an IPv6 visitor is a whole /64.
 function imgboard_pass_blocked(): array {
-	$out = [];
-	$sources = [
-		'login' => ["SELECT `ip`, `time` AS `t` FROM ``pass_login_fails`` WHERE `time` > :since ORDER BY `time`",
-			IMGBOARD_PASS_LOGIN_WINDOW, (int)imgboard_pass_cfg('max_login_fails', 10)],
-		'apply' => ["SELECT p.`applied_ip` AS `ip`, p.`applied_at` AS `t` FROM ``passes`` p
-			LEFT JOIN ``pass_apply_lifts`` l ON l.`ip` = p.`applied_ip`
-			WHERE p.`applied_at` > :since AND (l.`time` IS NULL OR p.`applied_at` > l.`time`) ORDER BY p.`applied_at`",
-			IMGBOARD_PASS_APPLY_WINDOW, (int)imgboard_pass_cfg('applications_per_hour', 3)],
-	];
-	foreach ($sources as $type => [$sql, $window, $max]) {
+	$rows = function (string $sql, int $window): array {
 		$q = prepare($sql);
 		$q->bindValue(':since', time() - $window, PDO::PARAM_INT);
 		$q->execute() or error(db_error($q));
-		$hits = [];
-		foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
-			$hits[(string)$r['ip']][] = (int)$r['t'];
-		}
-		foreach ($hits as $ip => $times) {
+		return $q->fetchAll(PDO::FETCH_ASSOC);
+	};
+	$hits = ['login' => [], 'apply' => []];
+	foreach ($rows("SELECT `ip`, `time` FROM ``pass_login_fails`` WHERE `time` > :since ORDER BY `time`", IMGBOARD_PASS_LOGIN_WINDOW) as $r) {
+		$hits['login'][imgboard_client_key((string)$r['ip'])][] = (int)$r['time'];
+	}
+	$lifted = array_column($rows("SELECT `ip`, `time` FROM ``pass_apply_lifts`` WHERE `time` > :since", IMGBOARD_PASS_APPLY_WINDOW), 'time', 'ip');
+	foreach ($rows("SELECT `applied_ip` AS `ip`, `applied_at` AS `time` FROM ``passes`` WHERE `applied_at` > :since ORDER BY `applied_at`", IMGBOARD_PASS_APPLY_WINDOW) as $r) {
+		$key = imgboard_client_key((string)$r['ip']);
+		if ((int)$r['time'] > (int)($lifted[$key] ?? 0)) $hits['apply'][$key][] = (int)$r['time'];
+	}
+	$out = [];
+	foreach (['login' => [IMGBOARD_PASS_LOGIN_WINDOW, (int)imgboard_pass_cfg('max_login_fails', 10)],
+			'apply' => [IMGBOARD_PASS_APPLY_WINDOW, (int)imgboard_pass_cfg('applications_per_hour', 3)]] as $type => [$window, $max]) {
+		foreach ($hits[$type] as $ip => $times) {
 			if ($ip !== '' && count($times) >= $max) {
 				$out[] = ['type' => $type, 'ip' => (string)$ip, 'count' => count($times),
 					'until' => $times[count($times) - $max] + $window];
 			}
 		}
+	}
+	imgboard_rate_table();
+	$q = query("SELECT `client`, `n`, `until` FROM ``imgboard_rate`` WHERE `what` = 'captcha' AND `until` > " . time()
+		. " AND `n` >= " . IMGBOARD_CAPTCHA_MAX_WRONG . " ORDER BY `until`") or error(db_error());
+	foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+		$out[] = ['type' => 'captcha', 'ip' => $r['client'], 'count' => (int)$r['n'], 'until' => (int)$r['until']];
 	}
 	return $out;
 }
@@ -173,6 +181,8 @@ function imgboard_pass_blocked(): array {
 function imgboard_pass_unblock(string $type, string $ip): void {
 	if ($type === 'login') {
 		$q = prepare("DELETE FROM ``pass_login_fails`` WHERE `ip` = :ip");
+	} elseif ($type === 'captcha') {
+		$q = prepare("DELETE FROM ``imgboard_rate`` WHERE `what` = 'captcha' AND `client` = :ip");
 	} else {
 		// Applications are kept; the limit just stops counting the ones before now.
 		$q = prepare("REPLACE INTO ``pass_apply_lifts`` (`ip`, `time`) VALUES (:ip, :t)");
@@ -233,13 +243,28 @@ function imgboard_pass_cookie_clear(): void {
 function imgboard_pass_login(string $username, string $password): ?string {
 	imgboard_pass_tables();
 	$ip = $_SERVER['REMOTE_ADDR'];
+	$key = imgboard_client_key();
 	$window = IMGBOARD_PASS_LOGIN_WINDOW;
+	$now = time();
+
+	// Counted before the password is checked, or guesses sent together would all get through.
+	$f = prepare("INSERT INTO ``pass_login_fails`` (`ip`, `time`) VALUES (:ip, :t)");
+	$f->bindValue(':ip', $key);
+	$f->bindValue(':t', $now, PDO::PARAM_INT);
+	$f->execute() or error(db_error($f));
+	$uncount = function () use ($key, $now) {
+		$d = prepare("DELETE FROM ``pass_login_fails`` WHERE `ip` = :ip AND `time` = :t LIMIT 1");
+		$d->bindValue(':ip', $key);
+		$d->bindValue(':t', $now, PDO::PARAM_INT);
+		$d->execute();
+	};
 
 	$q = prepare("SELECT COUNT(*) FROM ``pass_login_fails`` WHERE `ip` = :ip AND `time` > :t");
-	$q->bindValue(':ip', $ip);
-	$q->bindValue(':t', time() - $window, PDO::PARAM_INT);
+	$q->bindValue(':ip', $key);
+	$q->bindValue(':t', $now - $window, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
-	if ((int)$q->fetchColumn() >= (int)imgboard_pass_cfg('max_login_fails', 10)) {
+	if ((int)$q->fetchColumn() > (int)imgboard_pass_cfg('max_login_fails', 10)) {
+		$uncount(); // a refused try does not make the wait longer
 		return 'Too many failed logins. Try again in a few minutes.';
 	}
 
@@ -248,17 +273,15 @@ function imgboard_pass_login(string $username, string $password): ?string {
 	$q->execute() or error(db_error($q));
 	$row = $q->fetch(PDO::FETCH_ASSOC);
 
+	$password = str_replace("\0", '', $password); // bcrypt refuses these outright
 	if (!$row) {
 		password_hash($password, PASSWORD_DEFAULT);
 	}
 	if (!$row || !password_verify($password, $row['password'])) {
-		$f = prepare("INSERT INTO ``pass_login_fails`` (`ip`, `time`) VALUES (:ip, :t)");
-		$f->bindValue(':ip', $ip);
-		$f->bindValue(':t', time(), PDO::PARAM_INT);
-		$f->execute();
 		query("DELETE FROM ``pass_login_fails`` WHERE `time` < " . (time() - $window));
 		return 'Wrong username or password.';
 	}
+	$uncount();
 
 	$name = imgboard_pass_name();
 	switch ($row['status']) {
@@ -331,6 +354,9 @@ function imgboard_pass_apply(string $username, string $password, string $passwor
 	if (strlen($password) < 8 || strlen($password) > 200) {
 		return 'Pick a password between 8 and 200 characters.';
 	}
+	if (strpos($password, "\0") !== false) {
+		return 'That password contains a character that can\'t be used.';
+	}
 	if (!hash_equals($password, $password2)) {
 		return 'The two passwords don\'t match.';
 	}
@@ -343,10 +369,12 @@ function imgboard_pass_apply(string $username, string $password, string $passwor
 	}
 
 	$ip = $_SERVER['REMOTE_ADDR'];
-	$q = prepare("SELECT COUNT(*) FROM ``passes`` WHERE `applied_ip` = :ip AND `applied_at` > :t
+	$q = prepare("SELECT COUNT(*) FROM ``passes`` WHERE INET6_ATON(`applied_ip`) BETWEEN :lo AND :hi AND `applied_at` > :t
 		AND `applied_at` > COALESCE((SELECT `time` FROM ``pass_apply_lifts`` WHERE `ip` = :lip), 0)");
-	$q->bindValue(':ip', $ip);
-	$q->bindValue(':lip', $ip);
+	list($lo, $hi) = imgboard_client_range();
+	$q->bindValue(':lo', $lo);
+	$q->bindValue(':hi', $hi);
+	$q->bindValue(':lip', imgboard_client_key());
 	$q->bindValue(':t', time() - IMGBOARD_PASS_APPLY_WINDOW, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	if ((int)$q->fetchColumn() >= (int)imgboard_pass_cfg('applications_per_hour', 3)) {
@@ -453,12 +481,13 @@ function mod_passes(Context $ctx) {
 		if ($action === 'unblock') {
 			$type = (string)($_POST['type'] ?? '');
 			$ip = (string)($_POST['ip'] ?? '');
-			if (!hasPermission($config['mod']['show_ip']) || !in_array($type, ['login', 'apply'], true)
-				|| !filter_var($ip, FILTER_VALIDATE_IP)) {
+			if (!hasPermission($config['mod']['show_ip']) || !in_array($type, ['login', 'apply', 'captcha'], true)
+				|| !filter_var(preg_replace('~/64$~', '', $ip), FILTER_VALIDATE_IP)) {
 				error($config['error']['noaccess']);
 			}
 			imgboard_pass_unblock($type, $ip);
-			modLog("Lifted the $hname " . ($type === 'login' ? 'login' : 'application') . ' limit for an address');
+			modLog($type === 'captcha' ? 'Lifted the captcha limit for an address'
+				: "Lifted the $hname " . ($type === 'login' ? 'login' : 'application') . ' limit for an address');
 			header('Location: ?/' . imgboard_mod_ext('passes'), true, $config['redirect_http']);
 			return;
 		}

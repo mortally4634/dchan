@@ -443,12 +443,14 @@ if (isset($_POST['delete'])) {
 				error(sprintf($config['error']['delete_too_late'], Format\until($post['time'] + $config['max_delete_time'])));
 			}
 
-			if (!hash_equals($post['password'], $password) && (!$thread || !hash_equals($thread['password'], $password))) {
+			// Posts made without a password (NULL) can't be deleted with one.
+			$owns_thread = $thread && hash_equals((string)$thread['password'], $password);
+			if (!hash_equals((string)$post['password'], $password) && !$owns_thread) {
 				error($config['error']['invalidpassword']);
 			}
 
 
-			if ($post['time'] > time() - $config['delete_time'] && (!$thread || !hash_equals($thread['password'], $password))) {
+			if ($post['time'] > time() - $config['delete_time'] && !$owns_thread) {
 				error(sprintf($config['error']['delete_too_soon'], Format\until($post['time'] + $config['delete_time'])));
 			}
 
@@ -520,8 +522,10 @@ if (isset($_POST['delete'])) {
 		error($config['error']['toomanyreports']);
 
 	// One address cannot bury the queue. Staff lift this by dismissing its reports on ?/reports.
-	$open = prepare("SELECT COUNT(*) FROM ``reports`` WHERE `ip` = :ip");
-	$open->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+	$open = prepare("SELECT COUNT(*) FROM ``reports`` WHERE INET6_ATON(`ip`) BETWEEN :lo AND :hi");
+	list($lo, $hi) = imgboard_client_range();
+	$open->bindValue(':lo', $lo);
+	$open->bindValue(':hi', $hi);
 	$open->execute() or error(db_error($open));
 	if ((int)$open->fetchColumn() + count($report) > $config['report_max_open'])
 		error($config['error']['toomanyreports']);
@@ -555,7 +559,7 @@ if (isset($_POST['delete'])) {
 	$reason = escape_markup_modifiers($_POST['reason']);
 	markup($reason);
 
-	if (mb_strlen($reason) > $config['report_max_length']) {
+	if (mb_strlen(trim($_POST['reason'])) > $config['report_max_length']) {
 		error($config['error']['toolongreport']);
 	}
 
@@ -739,6 +743,9 @@ if (isset($_POST['delete'])) {
 			$cid = isset($_COOKIE['imgboard_captcha_id']) ? (string)$_COOKIE['imgboard_captcha_id'] : '';
 			$ans = isset($_POST['captcha_text']) ? trim((string)$_POST['captcha_text']) : '';
 			$ok = false;
+			// Some puzzles have only a few possible answers, so guessing has to run out.
+			if (imgboard_rate_count('captcha') >= IMGBOARD_CAPTCHA_MAX_WRONG)
+				error('Too many wrong captcha answers. Wait ten minutes and try again.');
 			if ($cid !== '' && $ans !== '' && ctype_xdigit($cid) && strlen($cid) <= 50) {
 				try {
 					// Enforce the same 600s TTL captcha.php stamps codes with: an
@@ -762,6 +769,7 @@ if (isset($_POST['delete'])) {
 				}
 			}
 			if (!$ok) {
+				imgboard_rate_hit('captcha', IMGBOARD_CAPTCHA_WINDOW);
 				error($config['error']['captcha']);
 			}
 		}
@@ -1280,6 +1288,7 @@ if (isset($_POST['delete'])) {
 			imgboard_pass_soften_filters();
 		}
 
+		imgboard_post_lock();
 		do_filters($post);
 	}
 
@@ -1669,6 +1678,7 @@ if (isset($_POST['delete'])) {
 	}
 
 	insertFloodPost($post);
+	imgboard_post_lock(true);
 
 	// Handle cyclical threads
 	if (!$post['op'] && isset($thread['cycle']) && $thread['cycle']) {

@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798631736;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798636931;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -66,6 +66,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'You see posters <b>cloaked</b>: a masked IP (<code>1.2.x.x</code>) and the hashed fingerprint tag, never the raw IP or the full fingerprint breakdown. Mods and up see more, the raw data being Root\'s alone. Ban from a post and the real address is used for you without being shown.',
 			'Your ban form is the short one: IP/subnet, reason, length, boards, <b>Also block</b> and <b>Show this post in the ban list</b>. The Screamer / Blacklist ban types, the public attached message and the fingerprint .txt are Mod-and-up options.',
 			'The ban list is cloaked for you too: masked IPs, staff shown as "?", and no fingerprint or ban-type badges.',
+			'Banning one IPv6 address covers the whole /64 network it belongs to, because one home connection owns all of it and can change address at will.',
 			'Work the report queue, and approve or deny Mediator proposals.',
 			'On a fingerprint page (?/fp) you can add a <b>trust contribution</b>: a signed adjustment with a reason, summed into the trust score shown there and on the IP page &mdash; dock a device you know is a spammer the signals missed, or vouch for a false positive. It never rewrites the client-reported trust, and any adjustment can be removed.',
 			'Suggest word and link blocklist entries (on the Blocks page), and send private messages.' ],
@@ -77,7 +78,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'A device page starts with a <b>verdict</b> in plain words, followed by a timeline of when each detail first turned up. A privacy browser (Tor Browser, LibreWolf, Brave) is only labelled and is never a reason to act. Trust drops only when a browser contradicts itself or sends faked data.',
 			'What happens to a near match is set on the <b>Blocks</b> page: <b>Warn</b> (the default) or <b>Enforce</b>, which also bans the match. Devices that many people share are never matched this way.',
 			'Post on the noticeboard.' ],
-		30 => [ 'Create and manage accounts ranked below you, and create and manage boards.',
+		30 => [ 'Create and manage accounts ranked below you, and create and manage boards. Creating, changing or deleting an account asks for your own password.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',

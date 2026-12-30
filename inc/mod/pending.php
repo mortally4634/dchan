@@ -3293,7 +3293,7 @@ function mod_reasons(Context $ctx) {
 		$overrides = [];
 		$msgs = (array)($_POST['msg'] ?? []);
 		foreach (IMGBOARD_EDITABLE_MESSAGES as $k => $_label) {
-			$v = trim((string)($msgs[$k] ?? ''));
+			$v = is_string($msgs[$k] ?? null) ? trim($msgs[$k]) : '';
 			if ($v === '') continue;                   // blank = fall back to the config default
 			if (strpos($v, '%') !== false) continue;   // reject format tokens, keep it safe
 			$overrides[$k] = mb_substr($v, 0, 500);
@@ -4667,6 +4667,9 @@ function imgboard_login_clear(string $ip): void {
 
 // Reject a too-weak staff password. Call before hashing a mod-supplied password.
 function imgboard_require_strong_password(string $pw): void {
+	if (strpos($pw, "\0") !== false) {
+		error('That password contains a character that can\'t be used.');
+	}
 	if (mb_strlen($pw) < IMGBOARD_MIN_PASSWORD_LEN) {
 		error('Password must be at least ' . IMGBOARD_MIN_PASSWORD_LEN . ' characters long.');
 	}
@@ -6462,6 +6465,8 @@ function imgboard_ppa_hold(string $board_uri, array $post): void {
 	$q->bindValue(':d', json_encode($post));
 	$q->bindValue(':time', time(), PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
+
+	insertFloodPost($post); // held posts count towards the flood limits too
 
 	if (function_exists('imgboard_notify_pending')) { imgboard_notify_pending($board_uri); }
 

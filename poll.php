@@ -101,7 +101,7 @@ if (isset($_GET['id'])) {
 	} else {
 		$q = prepare("SELECT COUNT(*) FROM ``poll_votes`` WHERE `ip` = :ip AND `poll_id` = :pid");
 		$q->bindValue(':pid', $poll_id, PDO::PARAM_INT);
-		$q->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+		$q->bindValue(':ip', imgboard_client_key());
 		$q->execute() or error(db_error($q));
 		$voted = $q->fetch(PDO::FETCH_NUM)[0] != 0;
 

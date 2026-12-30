@@ -119,7 +119,9 @@ try {
 
 	$ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 512);
 
-	imgboard_fp_log('fp', [
+	// Per network, so that one IPv6 connection cannot use up the site-wide limits below.
+	$flooded = imgboard_rate_hit('fp', 3600) > 240;
+	if (!$flooded) imgboard_fp_log('fp', [
 		'cookie_id' => $cookie_id, 'hwid' => $hwid, 'fp_hash' => $fp_hash, 'stable_hash' => $stable_hash, 'payload' => $raw,
 	]);
 
@@ -130,7 +132,7 @@ try {
 	$q->bindValue(':ip', $ip);
 	$q->bindValue(':since', $now - 3600, PDO::PARAM_INT);
 	$q->execute();
-	$flooded = (int)$q->fetchColumn() >= 60;
+	$flooded = $flooded || (int)$q->fetchColumn() >= 60;
 
 	// Addresses are cheap to rotate (IPv6), so new rows are also capped site-wide.
 	// shortcut: fixed 1000/hour for all visitors together; raise it if a busy site loses real data.

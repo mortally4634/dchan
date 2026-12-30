@@ -258,6 +258,11 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 - Login throttling per username and per address (IPv6 /64), counted before the password is
   checked; Tor/I2P logins are limited per username. At most 100 mirror posts wait for approval
   at once.
+- Every limit counts a **visitor**, not an address (`inc/limits.php`, and `$client_net` in
+  `docker/nginx/nginx.conf`): a public IPv6 visitor is their whole /64. That covers posting, polls,
+  searches, reports, passes, captcha guesses and page requests, and a ban on one IPv6 address covers
+  its /64. Ten wrong captcha answers mean a ten-minute wait; staff can lift it at `?/passes`.
+- Creating, changing or deleting a staff account asks for your own password again.
 
 - **Verdict and timeline** on each device page: a plain-English summary of who this probably is, and
   when each address, browser or setting first turned up. Privacy browsers are labelled, not penalised.
@@ -351,7 +356,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.5.5 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.5.6 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

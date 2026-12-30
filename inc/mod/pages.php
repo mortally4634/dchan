@@ -2277,6 +2277,10 @@ function mod_user(Context $ctx, $uid) {
 	if (!imgboard_can_manage_user($mod, $user))
 		error($config['error']['noaccess']);
 
+	// A stolen session must not be enough to take an account over or make a new one.
+	if (isset($_POST['password']))
+		imgboard_confirm_password();
+
 	if (hasPermission($config['mod']['editusers']) && isset($_POST['password'])) {
 		if (isset($_POST['allboards'])) {
 			$boards = array('*');
@@ -2402,6 +2406,7 @@ function mod_user_new(Context $ctx) {
 		error($config['error']['noaccess']);
 
 	if (isset($_POST['password'], $_POST['type'])) {
+		imgboard_confirm_password();
 		if ($_POST['password'] == '')
 			error(sprintf($config['error']['required'], 'password'));
 

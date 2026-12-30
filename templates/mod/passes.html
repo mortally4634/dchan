@@ -61,8 +61,8 @@
 		<tr><th>IP</th><th>Blocked from</th><th>Attempts</th><th>Lifts on its own</th><th></th></tr>
 		{% for l in blocked %}
 		<tr>
-			<td><a href="?/IP/{{ l.ip }}">{{ l.ip }}</a></td>
-			<td>{% if l.type == 'login' %}logging in{% else %}applying{% endif %}</td>
+			<td>{% if '/' in l.ip %}{{ l.ip|e }}{% else %}<a href="?/IP/{{ l.ip|e }}">{{ l.ip|e }}</a>{% endif %}</td>
+			<td>{% if l.type == 'login' %}logging in{% elseif l.type == 'captcha' %}starting threads (wrong captcha answers){% else %}applying{% endif %}</td>
 			<td>{{ l.count }}</td>
 			<td>{{ l.until|date(config.post_date) }}</td>
 			<td>
@@ -72,7 +72,7 @@
 		{% endfor %}
 	</table>
 	{% else %}
-	<p class="unimportant">Nobody is blocked from logging in or applying.</p>
+	<p class="unimportant">Nobody is blocked right now.</p>
 	{% endif %}
 </fieldset>
 {% endif %}

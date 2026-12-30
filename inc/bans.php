@@ -447,6 +447,9 @@ class Bans {
 		$range = self::parse_range($mask);
 		if (empty($range[0]))
 			error('That is not a valid IP address or range.');
+		// One public IPv6 address is a whole connection's /64: see inc/limits.php.
+		if ($range[1] === false && strlen($range[0]) === 16)
+			$range = self::parse_range(imgboard_client_key(inet_ntop($range[0])));
 		$mask = self::range_to_string($range);
 		$cloaked_mask = cloak_mask($mask);
 

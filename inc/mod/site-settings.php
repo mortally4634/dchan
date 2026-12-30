@@ -20,7 +20,7 @@ function imgboard_confirm_password(): void {
 	$q->execute() or error(db_error($q));
 	$row = $q->fetch(PDO::FETCH_ASSOC);
 	if (!$row || !test_password($row['password'], $row['version'], $given)[1]) {
-		modLog('Wrong password when changing settings');
+		modLog('Wrong password when confirming a change');
 		error('That is not your password.');
 	}
 	imgboard_login_clear($key);

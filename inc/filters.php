@@ -43,7 +43,7 @@ class Filter {
 					foreach ($match as $flood_match_arg) {
 						switch ($flood_match_arg) {
 							case 'ip':
-								if ($flood_post['ip'] != $_SERVER['REMOTE_ADDR']) {
+								if ($flood_post['ip'] != imgboard_client_key()) {
 									continue 3;
 								}
 								break;
@@ -187,7 +187,7 @@ class Filter {
 
 					if ($this->reject) {
 						if (isset($this->message)) {
-							error($message);
+							error($this->message);
 						}
 
 						checkBan($board['uri']);
@@ -259,12 +259,12 @@ function do_filters(array $post) {
 	if (isset($has_flood)) {
 		if ($post['has_file']) {
 			$query = prepare("SELECT * FROM ``flood`` WHERE `ip` = :ip OR `posthash` = :posthash OR `filehash` = :filehash");
-			$query->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+			$query->bindValue(':ip', imgboard_client_key());
 			$query->bindValue(':posthash', make_comment_hex($post['body_nomarkup']));
 			$query->bindValue(':filehash', $post['filehash']);
 		} else {
 			$query = prepare("SELECT * FROM ``flood`` WHERE `ip` = :ip OR `posthash` = :posthash");
-			$query->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+			$query->bindValue(':ip', imgboard_client_key());
 			$query->bindValue(':posthash', make_comment_hex($post['body_nomarkup']));
 		}
 		$query->execute() or error(db_error($query));
