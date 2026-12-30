@@ -53,6 +53,7 @@ function setupVideo(thumb, url) {
 			video = document.createElement("video");
 			video.src = url;
 			video.loop = loop;
+			video.setAttribute("playsinline", ""); // iPhones go full screen without it
 			video.innerText = _("Your browser does not support HTML5 video.");
 
 			videoHide = document.createElement("img");

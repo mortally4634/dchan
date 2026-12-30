@@ -7,7 +7,7 @@
 			{% trans 'Username' %}
 		</th>
 		<td>
-			<input type="text" name="username" size="20" maxlength="30" value="{{ username|e }}" autofocus>
+			<input type="text" name="username" size="20" maxlength="30" value="{{ username|e }}" autocomplete="username" autofocus>
 		</td>
 	</tr>
 	<tr>
@@ -15,7 +15,15 @@
 			{% trans 'Password' %}
 		</th>
 		<td>
-			<input type="password" name="password" size="20" maxlength="30" value="">
+			<input type="password" name="password" size="20" maxlength="128" value="" autocomplete="current-password">
+		</td>
+	</tr>
+	<tr>
+		<th>
+			{% trans 'Login code' %}
+		</th>
+		<td>
+			<input type="text" name="code" size="20" maxlength="20" value="" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="only if you set one up">
 		</td>
 	</tr>
 	<tr>

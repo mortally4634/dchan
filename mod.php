@@ -74,6 +74,7 @@ $pages = [
 	'/confirm/(.+)'				=> 'confirm',			// confirm action (if javascript didn't work)
 	'/logout'				=> 'secure logout',		// logout
 
+	'/two-step'				=> 'secure_POST two_step',	// login codes from a phone app
 	'/users'				=> 'users',			// manage users
 	'/users/(\d+)/(promote|demote)'		=> 'secure user_promote',	// prmote/demote user
 	'/users/(\d+)'				=> 'secure_POST user',		// edit user

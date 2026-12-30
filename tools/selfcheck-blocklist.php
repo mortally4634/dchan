@@ -129,5 +129,15 @@ foreach (['see https://reddit.com/r/x', 'paint.com is fine', 'http://at.co', 't.
 	chk($strict($b, [], ['t.co']) === null, "a longer name must not ban [$b]");
 }
 
+// --- one plain blocked word catches the dressed-up spellings, and only those ---
+foreach (['bádwörd', "ba\u{0301}dword", '𝐛𝐚𝐝𝐰𝐨𝐫𝐝', 'ⓑⓐⓓⓦⓞⓡⓓ', 'ｂａｄｗｏｒｄ', 'bаdwоrd', 'bαdwοrd', 'b.á.d w o r d', "bad\u{200B}word"] as $b) {
+	chk(imgboard_blocklist_match_core("x $b y", ['badword'], []) !== null, "look-alike should hit [$b]");
+}
+foreach (['сора всем', 'ορα καλη', 'plain text', 'crème brûlée'] as $b) {
+	chk(imgboard_blocklist_match_core($b, ['copa', 'badword', 'opa'], []) === null, "ordinary text should pass [$b]");
+}
+chk(imgboard_blocklist_match_core('это спам тут', ['спам'], []) !== null, 'a Russian blocked word still works');
+chk(imgboard_blocklist_match_core('ёлка', ['елка'], []) !== null, 'marks are ignored in every script');
+
 echo $fail ? "FAILED $fail\n" : "all blocklist checks passed\n";
 exit($fail ? 1 : 0);

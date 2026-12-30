@@ -25,7 +25,7 @@
 			<th>{% trans 'Password' %}{% if not new %} <small style="font-weight:normal">({% trans 'new; optional' %})</small>{% endif %}</th>
 			<td>
 				{% if new or (mod|hasPermission(config.mod.editusers) or (mod|hasPermission(config.mod.change_password) and user.id == mod.id)) %}
-					<input size="20" maxlength="30" type="password" name="password" value="" autocomplete="off">
+					<input size="20" maxlength="128" type="password" name="password" value="" autocomplete="new-password">
 				{% else %}
 					-
 				{% endif %}
@@ -81,6 +81,12 @@
 		</tr>
 	</table>
 	
+	{% if twostep_on %}
+		<p style="text-align:center">{% trans 'Two-step login' %}: <strong>on</strong>
+			{% if user.id == mod.id %}<a href="?/two-step">Change</a>
+			{% elseif mod|hasPermission(config.mod.editusers) %}<label><input type="checkbox" name="twostep_off"> Turn off (for someone who lost their phone)</label>{% endif %}
+		</p>
+	{% endif %}
 	{% include 'mod/confirm_password.html' %}
 	<ul style="padding:0;text-align:center;list-style:none">
 		{% if new %}

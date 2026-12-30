@@ -228,7 +228,6 @@
 {% endif %}
 
 {# Users & staff. #}
-{% if mod|hasPermission(config.mod.manageusers) or mod|hasPermission(config.mod.change_password) or mod|hasPermission(config.mod.manage_passes) %}
 <fieldset>
 	<legend>Users &amp; staff</legend>
 	<ul>
@@ -237,13 +236,13 @@
 		{% elseif mod|hasPermission(config.mod.change_password) %}
 			<li><a href="?/users/{{ mod.id }}">{% trans 'Change password' %}</a></li>
 		{% endif %}
+		<li><a href="?/two-step">Two-step login</a> <span class="unimportant">({{ twostep_on ? 'on' : 'off' }}) - ask for a code from your phone when you log in</span></li>
 		{% if mod|hasPermission(config.mod.manage_passes) %}
 			{% set pass_pending = imgboard_pass_pending_count() %}
 			<li>{% if pass_pending > 0 %}<strong>{% endif %}<a href="?/passes">Manage {{ imgboard_pass_name()|e }}{% if pass_pending > 0 %} ({{ pass_pending }} pending){% endif %}</a>{% if pass_pending > 0 %}</strong>{% endif %}</li>
 		{% endif %}
 	</ul>
 </fieldset>
-{% endif %}
 
 {# Site — configuration and rebuild. #}
 {% if mod|hasPermission(config.mod.rebuild) or mod|hasPermission(config.mod.edit_config) or mod|hasPermission(config.mod.site_settings) %}

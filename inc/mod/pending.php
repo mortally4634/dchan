@@ -24,6 +24,7 @@ defined('TINYBOARD') or exit;
 require_once __DIR__ . '/dteg-browser.php';
 require_once __DIR__ . '/dteg-insight.php';
 require_once __DIR__ . '/site-settings.php';
+require_once __DIR__ . '/two-step.php';
 require_once dirname(__DIR__) . '/sanitize.php';
 
 /* ----------------------------------------------------------------------- *
@@ -3838,10 +3839,21 @@ function imgboard_link_canon(string $s): string {
 // `stripped` removes zero-width / direction / combining marks and lowercases;
 // `squeezed` additionally drops every non-alphanumeric, so "b a d", "b.a.d",
 // "b-a-d" and zero-width-split variants all reduce to "bad". Accepts over-blocking.
+const IMGBOARD_LOOKALIKES = [
+	'а' => 'a', 'в' => 'b', 'с' => 'c', 'ԁ' => 'd', 'е' => 'e', 'һ' => 'h', 'і' => 'i', 'ј' => 'j', 'к' => 'k', 'м' => 'm',
+	'о' => 'o', 'р' => 'p', 'ԛ' => 'q', 'ѕ' => 's', 'т' => 't', 'ѵ' => 'v', 'ԝ' => 'w', 'х' => 'x', 'у' => 'y',
+	'α' => 'a', 'ε' => 'e', 'ι' => 'i', 'κ' => 'k', 'ν' => 'v', 'ο' => 'o', 'ρ' => 'p', 'τ' => 't', 'υ' => 'u', 'χ' => 'x',
+];
 function imgboard_word_canon(string $s): array {
 	$s = preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}\x{FEFF}\x{00AD}\x{180E}]/u', '', $s);
+	// Splits "é" into e + accent, and turns styled letters (bold, circled, full-width) into plain ones.
+	if (class_exists('Normalizer') && ($n = Normalizer::normalize((string)$s, Normalizer::FORM_KD)) !== false) $s = $n;
 	$s = preg_replace('/\p{M}+/u', '', (string)$s);
 	$stripped = mb_strtolower((string)$s, 'UTF-8');
+	// Cyrillic and Greek letters that look Latin, but only in words that also hold Latin letters:
+	// real Russian or Greek text is left as it is.
+	$stripped = (string)preg_replace_callback('/[\p{L}\p{N}]+/u', static fn($m) =>
+		preg_match('/[a-z]/', $m[0]) && preg_match('/[\p{Cyrillic}\p{Greek}]/u', $m[0]) ? strtr($m[0], IMGBOARD_LOOKALIKES) : $m[0], $stripped);
 	$squeezed = (string)preg_replace('/[^a-z0-9]+/u', '', $stripped);
 	return [$stripped, $squeezed];
 }
@@ -4416,20 +4428,6 @@ function imgboard_fp_ban_delete(int $ban_id): void {
 	$q = prepare("DELETE FROM ``imgboard_fp_ban_ids`` WHERE `ban_id` = :b");
 	$q->bindValue(':b', $ban_id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
-}
-
-// Editing a ban replaces its row: carry the links to the new one.
-function imgboard_fp_ban_move(int $from, int $to): void {
-	imgboard_fp_ban_ids_table();
-	$q = prepare("UPDATE IGNORE ``imgboard_fp_ban_ids`` SET `ban_id` = :to WHERE `ban_id` = :from");
-	$q->bindValue(':to', $to, PDO::PARAM_INT);
-	$q->bindValue(':from', $from, PDO::PARAM_INT);
-	$q->execute() or error(db_error($q));
-	imgboard_ban_meta_table();
-	$m = prepare("UPDATE IGNORE ``imgboard_ban_meta`` SET `ban_id` = :to WHERE `ban_id` = :from");
-	$m->bindValue(':to', $to, PDO::PARAM_INT);
-	$m->bindValue(':from', $from, PDO::PARAM_INT);
-	$m->execute() or error(db_error($m));
 }
 
 /* ----------------------------------------------------------------------- *

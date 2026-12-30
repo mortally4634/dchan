@@ -19,7 +19,8 @@ function imgboard_confirm_password(): void {
 	$q->bindValue(':id', (int)$mod['id'], PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	$row = $q->fetch(PDO::FETCH_ASSOC);
-	if (!$row || !test_password($row['password'], $row['version'], $given)[1]) {
+	if (!$row || (!test_password($row['password'], $row['version'], $given)[1]
+			&& !test_password($row['password'], $row['version'], mb_substr($given, 0, 30))[1])) { // see login()
 		modLog('Wrong password when confirming a change');
 		error('That is not your password.');
 	}

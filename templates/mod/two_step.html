@@ -1,0 +1,41 @@
+{% if error %}<p class="error" style="text-align:center"><strong>{{ error|e }}</strong></p>{% endif %}
+{% if codes %}
+<fieldset>
+	<legend>Two-step login is on</legend>
+	<p><strong>Save these backup codes now. They are shown only once.</strong></p>
+	<p>If you lose your phone, type one of them in the "Login code" box. Each code works once.</p>
+	<ul style="font-family:monospace;font-size:120%">
+		{% for code in codes %}<li>{{ code|e }}</li>{% endfor %}
+	</ul>
+	<p>Your other sessions have been logged out. <a href="?/dashboard">Back to the dashboard</a></p>
+</fieldset>
+{% elseif on %}
+<form action="?/two-step" method="post">
+	<input type="hidden" name="token" value="{{ token }}">
+	<fieldset>
+		<legend>Two-step login</legend>
+		<p>Two-step login is <strong>on</strong> for your account. You have {{ left }} unused backup code{% if left != 1 %}s{% endif %}.</p>
+		<p>To get new backup codes, or to change phones, turn it off and then on again.</p>
+		<p><label for="ts-code">Code from your app, or a backup code</label> <input type="text" id="ts-code" name="code" size="14" maxlength="20" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required></p>
+		{% include 'mod/confirm_password.html' %}
+		<p><input type="submit" name="turn_off" value="Turn off"></p>
+	</fieldset>
+</form>
+{% else %}
+<form action="?/two-step" method="post">
+	<input type="hidden" name="token" value="{{ token }}">
+	<fieldset>
+		<legend>Two-step login</legend>
+		<p>Your account will need your password and a code from your phone. A stolen password is then not enough to log in.</p>
+		<ol>
+			<li>Install an authenticator app on your phone, such as Aegis, 2FAS or Google Authenticator.</li>
+			<li>Add an account in the app with "Enter a setup key" and type this key (time based, 6 digits):<br>
+				<strong style="font-family:monospace;font-size:120%">{{ secret|e }}</strong><br>
+				<span class="unimportant">Reading this on your phone? <a href="{{ uri|e }}">Open it in the app</a>. Never show this key to anyone.</span></li>
+			<li><label for="ts-code">Type the code the app shows:</label> <input type="text" id="ts-code" name="code" size="8" maxlength="8" inputmode="numeric" autocomplete="one-time-code" required></li>
+		</ol>
+		{% include 'mod/confirm_password.html' %}
+		<p><input type="submit" name="turn_on" value="Turn on"></p>
+	</fieldset>
+</form>
+{% endif %}

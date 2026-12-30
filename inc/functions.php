@@ -646,6 +646,9 @@ function file_shred($path) {
 	$overwrite = function($p) {
 		if (!@is_file($p))
 			return;
+		// Another name for the same file (a moved thread that left a copy behind) still needs its content.
+		if ((@stat($p)['nlink'] ?? 1) > 1)
+			return;
 		$size = @filesize($p);
 		if (!$size || !($fp = @fopen($p, 'r+b')))
 			return;

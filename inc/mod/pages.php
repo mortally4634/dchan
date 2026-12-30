@@ -18,6 +18,30 @@ function _link_or_copy(string $target, string $link): bool {
 	return true;
 }
 
+// Carry a post's files to another board, as they are. Placeholders ("spoiler", "deleted") are no files.
+function _move_post_files(array $files, string $from_board, string $to_board, callable $carry): void {
+	global $config;
+	if ($from_board === $to_board) return;
+	foreach ($files as $file) {
+		foreach ([ 'file' => 'img', 'thumb' => 'thumb' ] as $key => $dir) {
+			if (empty($file[$key])) continue;
+			$from = sprintf($config['board_path'], $from_board) . $config['dir'][$dir] . $file[$key];
+			if (is_file($from)) $carry($from, sprintf($config['board_path'], $to_board) . $config['dir'][$dir] . $file[$key]);
+		}
+	}
+}
+
+// What post() resets on a moved post: a file or link still waiting for approval keeps waiting,
+// and a thread keeps its place in the index.
+function _restore_moved_post(string $board_uri, $new_id, array $old, ?int $bump): void {
+	$query = prepare(sprintf('UPDATE ``posts_%s`` SET `approved` = :approved, `approved_link` = :link, `bump` = IFNULL(:bump, `bump`) WHERE `id` = :id', $board_uri));
+	$query->bindValue(':approved', (int)$old['approved'], PDO::PARAM_INT);
+	$query->bindValue(':link', (int)$old['approved_link'], PDO::PARAM_INT);
+	$query->bindValue(':bump', $bump, $bump === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+	$query->bindValue(':id', $new_id, PDO::PARAM_INT);
+	$query->execute() or error(db_error($query));
+}
+
 function mod_page($title, $template, $args, $mod, $subtitle = false) {
 	global $config;
 
@@ -88,6 +112,10 @@ function mod_login(Context $ctx, $redirect = false) {
 				_syslog(LOG_WARNING, 'Unauthorized login attempt!');
 
 			$args['error'] = $config['error']['invalid'];
+		} elseif (!imgboard_twostep_check((int)$mod['id'], $_POST['code'] ?? '')) {
+			modLog('Right password but wrong login code');
+			$mod = false;
+			$args['error'] = _('The login code is missing or wrong. Use the newest code from your app, or a backup code.');
 		} else {
 			foreach ($login_keys as $key => $max) imgboard_login_clear($key);
 			modLog('Logged in');
@@ -242,6 +270,8 @@ function mod_dashboard(Context $ctx) {
 	}
 
 	$args['logout_token'] = make_secure_link_token('logout');
+
+	$args['twostep_on'] = imgboard_twostep_on((int)$mod['id']);
 
 	mod_page(_('Dashboard'), $config['file_mod_dashboard'], $args, $mod);
 }
@@ -1174,34 +1204,13 @@ function mod_edit_ban(Context $ctx, $ban_id) {
 	imgboard_require_ban_scope($args['current_board']);
 
 	if (isset($_POST['new_ban'])) {
-
-		$new_ban['mask'] = $args['bans'][0]['mask'];
-		$new_ban['post'] = isset($args['bans'][0]['post']) ? $args['bans'][0]['post'] : false;
-		$new_ban['board'] = $args['current_board'];
-
-		if (isset($_POST['reason']))
-			$new_ban['reason'] = $_POST['reason'];
-		else
-			$new_ban['reason'] = $args['bans'][0]['reason'];
-
-		if (isset($_POST['length']) && !empty($_POST['length']))
-			$new_ban['length'] = $_POST['length'];
-		else
-			$new_ban['length'] = false;
-
-		if (isset($_POST['board'])) {
-			if ($_POST['board'] == '*')
-				$new_ban['board'] = false;
-			else
-				$new_ban['board'] = $_POST['board'];
-		}
-
-		imgboard_require_ban_scope($new_ban['board']);
-		$new_id = Bans::new_ban($new_ban['mask'], $new_ban['reason'], $new_ban['length'], $new_ban['board'], false, $new_ban['post']);
-		if (function_exists('imgboard_fp_ban_move')) imgboard_fp_ban_move((int)$ban_id, $new_id);
-		Bans::delete($ban_id);
+		$to = $_POST['board'] ?? ($args['current_board'] ?: '*');
+		$to = $to === '*' ? false : $to;
+		imgboard_require_ban_scope($to);
+		Bans::edit_ban((int)$ban_id, (string)($_POST['reason'] ?? ''), (string)($_POST['length'] ?? ''), $to);
 
 		header('Location: ?/' . imgboard_mod_ext('dashboard'), true, $config['redirect_http']);
+		return;
 	}
 
 	$args['token'] = make_secure_link_token('edit_ban/' . $ban_id);
@@ -1511,81 +1520,45 @@ function mod_move_reply(Context $ctx, $originBoard, $postID) {
 
 	if (isset($_POST['board'])) {
 		$targetBoard = $_POST['board'];
+		$target = trim((string)($_POST['target_thread'] ?? ''));
 
-		// validate the target board before it reaches any SQL identifier
-		if (!preg_match("/{$config['board_regex']}/u", $targetBoard) || !in_array($targetBoard, listBoards(true)))
+		// validate the target before it reaches any SQL identifier, and before anything is changed
+		if (!is_string($targetBoard) || !preg_match("/^{$config['board_regex']}$/u", $targetBoard)
+				|| !in_array($targetBoard, listBoards(true), true) || !openBoard($targetBoard))
 			error($config['error']['noboard']);
+		if ($target !== '' && (!ctype_digit($target) || !threadExists($target)))
+			error($config['error']['nonexistant']);
 
-		if ($_POST['target_thread']) {
-            $query = prepare(sprintf('SELECT * FROM ``posts_%s`` WHERE `id` = :id', $targetBoard));
-			$query->bindValue(':id', $_POST['target_thread']);
-			$query->execute() or error(db_error($query)); // If it fails, thread probably does not exist
-			$post['op'] = false;
-			$post['thread'] = $_POST['target_thread'];
-		}
-		else {
-			$post['op'] = true;
-		}
+		$old = $post;
+		$post['op'] = $target === '';
+		$post['thread'] = $post['op'] ? null : (int)$target;
+		$post['files'] = $post['files'] ? json_decode($post['files'], true) : [];
+		$post['has_file'] = (bool)$post['files'];
+		$post['mod'] = true; // keeps the capcode
 
-		if ($post['files']) {
-			$post['files'] = json_decode($post['files'], TRUE);
-			$post['has_file'] = true;
-			foreach ($post['files'] as $i => &$file) {
-				$file['file_path'] = sprintf($config['board_path'], $board['uri']) . $config['dir']['img'] . $file['file'];
-				if (isset($file['thumb']))
-				$file['thumb_path'] = sprintf($config['board_path'], $board['uri']) . $config['dir']['thumb'] . $file['thumb'];
-			}
-		} else {
-			$post['has_file'] = false;
-		}
-
-		// allow thread to keep its same traits (stickied, locked, etc.)
-		$post['mod'] = true;
-
-		if (!openBoard($targetBoard))
-			error($config['error']['noboard']);
-
-		// create the new post
 		$newID = post($post);
+		_restore_moved_post($targetBoard, $newID, $old, $post['op'] ? time() : null);
+		_move_post_files($post['files'], $originBoard, $targetBoard, 'rename');
 
-		if ($post['has_file']) {
-			foreach ($post['files'] as $i => &$file) {
-				// move the image
-				if (isset($file['thumb']))
-				if ($file['thumb'] != 'spoiler' || $file['thumb'] != 'deleted') { //trying to move/copy the spoiler thumb raises an error
-				rename($file['file_path'], sprintf($config['board_path'], $board['uri']) . $config['dir']['img'] . $file['file']);
-				rename($file['thumb_path'], sprintf($config['board_path'], $board['uri']) . $config['dir']['thumb'] . $file['thumb']);
-				}
-			}
-		}
-
-		// build index
+		buildThread($post['op'] ? $newID : $post['thread']);
 		buildIndex();
-		// build new thread
-		buildThread($newID);
-
-		// trigger themes
 		Vichan\Functions\Theme\rebuild_themes('post', $targetBoard);
-		// mod log
 		modLog("Moved post #{$postID} to " . sprintf($config['board_abbreviation'], $targetBoard) . " (#{$newID})", $originBoard);
 
-		// return to original board
+		// Delete the original. Its files belong to the new post now, so detach them first.
 		openBoard($originBoard);
-
-		// delete original post
+		$query = prepare(sprintf('UPDATE ``posts_%s`` SET `files` = NULL, `num_files` = 0 WHERE `id` = :id', $originBoard));
+		$query->bindValue(':id', $postID, PDO::PARAM_INT);
+		$query->execute() or error(db_error($query));
 		deletePost($postID);
 		buildIndex();
 
-		// open target board for redirect
 		openBoard($targetBoard);
-
-		// Find new thread on our target board
-		$query = prepare(sprintf('SELECT thread FROM ``posts_%s`` WHERE `id` = :id', $targetBoard));
-		$query->bindValue(':id', $newID);
+		$query = prepare(sprintf('SELECT `id`, `thread`, `slug` FROM ``posts_%s`` WHERE `id` = :id', $targetBoard));
+		$query->bindValue(':id', $newID, PDO::PARAM_INT);
 		$query->execute() or error(db_error($query));
 		$post = $query->fetch(PDO::FETCH_ASSOC);
 
-		// redirect
 		header('Location: ?/' . sprintf($config['board_path'], $board['uri']) . $config['dir']['res'] . link_for($post) . '#' . $newID, true, $config['redirect_http']);
 	}
 	else {
@@ -1626,6 +1599,9 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 		$targetBoard = $_POST['board'];
 		$shadow = isset($_POST['shadow']);
 
+		if (!is_string($targetBoard) || !in_array($targetBoard, listBoards(true), true))
+			error($config['error']['noboard']);
+
 		if ($targetBoard === $originBoard)
 			error(_('Target and source board are the same.'));
 
@@ -1635,18 +1611,9 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 		// indicate that the post is a thread
 		$post['op'] = true;
 
-		if ($post['files']) {
-			$post['files'] = json_decode($post['files'], TRUE);
-			$post['has_file'] = true;
-			foreach ($post['files'] as $i => &$file) {
-				if ($file['file'] === 'deleted')
-					continue;
-				$file['file_path'] = sprintf($config['board_path'], $board['uri']) . $config['dir']['img'] . $file['file'];
-				$file['thumb_path'] = sprintf($config['board_path'], $board['uri']) . $config['dir']['thumb'] . $file['thumb'];
-			}
-		} else {
-			$post['has_file'] = false;
-		}
+		$old = $post;
+		$post['files'] = $post['files'] ? json_decode($post['files'], true) : [];
+		$post['has_file'] = (bool)$post['files'];
 
 		// allow thread to keep its same traits (stickied, locked, etc.)
 		$post['mod'] = true;
@@ -1660,15 +1627,8 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 		$op = $post;
 		$op['id'] = $newID;
 
-		if ($post['has_file']) {
-			// copy image
-			foreach ($post['files'] as $i => &$file) {
-				if ($file['file'] !== 'deleted')
-					$clone($file['file_path'], sprintf($config['board_path'], $board['uri']) . $config['dir']['img'] . $file['file']);
-				if (isset($file['thumb']) && !in_array($file['thumb'], array('spoiler', 'deleted', 'file')))
-					$clone($file['thumb_path'], sprintf($config['board_path'], $board['uri']) . $config['dir']['thumb'] . $file['thumb']);
-			}
-		}
+		_restore_moved_post($targetBoard, $newID, $old, (int)$old['bump']);
+		_move_post_files($post['files'], $originBoard, $targetBoard, $clone);
 
 		// go back to the original board to fetch replies
 		openBoard($originBoard);
@@ -1682,19 +1642,8 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 		while ($post = $query->fetch(PDO::FETCH_ASSOC)) {
 			$post['mod'] = true;
 			$post['thread'] = $newID;
-
-			if ($post['files']) {
-				$post['files'] = json_decode($post['files'], TRUE);
-				$post['has_file'] = true;
-				foreach ($post['files'] as $i => &$file) {
-					$file['file_path'] = sprintf($config['board_path'], $board['uri']) . $config['dir']['img'] . $file['file'];
-
-					if (isset($file['thumb']))
-						$file['thumb_path'] = sprintf($config['board_path'], $board['uri']) . $config['dir']['thumb'] . $file['thumb'];
-				}
-			} else {
-				$post['has_file'] = false;
-			}
+			$post['files'] = $post['files'] ? json_decode($post['files'], true) : [];
+			$post['has_file'] = (bool)$post['files'];
 
 			$replies[] = $post;
 		}
@@ -1704,41 +1653,21 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 		openBoard($targetBoard);
 
 		foreach ($replies as &$post) {
-			$query = prepare('SELECT `target` FROM ``cites`` WHERE `target_board` = :board AND `board` = :board AND `post` = :post');
-			$query->bindValue(':board', $originBoard);
-			$query->bindValue(':post', $post['id'], PDO::PARAM_INT);
-			$query->execute() or error(db_error($query));
-
-			// correct >>X links
-			while ($cite = $query->fetch(PDO::FETCH_ASSOC)) {
-				if (isset($newIDs[$cite['target']])) {
-					$post['body_nomarkup'] = preg_replace(
-							'/(>>(>\/' . preg_quote($originBoard, '/') . '\/)?)' . preg_quote($cite['target'], '/') . '/',
-							'>>' . $newIDs[$cite['target']],
-							$post['body_nomarkup']);
-
-					$post['body'] = $post['body_nomarkup'];
-				}
-			}
+			// Point >>links inside the thread at the new numbers, all at once so that none is changed twice.
+			$post['body_nomarkup'] = preg_replace_callback(
+				'~>>(?:>/' . preg_quote($originBoard, '~') . '/)?(\d+)~',
+				fn($m) => isset($newIDs[$m[1]]) ? '>>' . $newIDs[$m[1]] : $m[0],
+				$post['body_nomarkup']);
 
 			$post['body'] = $post['body_nomarkup'];
 
 			$post['op'] = false;
 			$post['tracked_cites'] = markup($post['body'], true);
 
-			if ($post['has_file']) {
-				// copy image
-				foreach ($post['files'] as $i => &$file) {
-					if (isset($file['thumb']))
-					if ($file['thumb'] != 'spoiler' || $file['thumb'] != 'deleted') { //trying to move/copy the spoiler thumb raises an error
-						$clone($file['file_path'], sprintf($config['board_path'], $board['uri']) . $config['dir']['img'] . $file['file']);
-						$clone($file['thumb_path'], sprintf($config['board_path'], $board['uri']) . $config['dir']['thumb'] . $file['thumb']);
-					}
-				}
-			}
 			// insert reply
 			$newIDs[$post['id']] = $newPostID = post($post);
-
+			_restore_moved_post($targetBoard, $newPostID, $post, null);
+			_move_post_files($post['files'], $originBoard, $targetBoard, $clone);
 
 			if (!empty($post['tracked_cites'])) {
 				$insert_rows = [];
@@ -2309,12 +2238,18 @@ function mod_user(Context $ctx, $uid) {
 			$query = prepare('DELETE FROM ``mods`` WHERE `id` = :id');
 			$query->bindValue(':id', $uid);
 			$query->execute() or error(db_error($query));
+			imgboard_twostep_delete((int)$uid);
 
 			modLog('Deleted user ' . utf8tohtml($user['username']) . ' <small>(#' . $user['id'] . ')</small>');
 
 			header('Location: ?/' . imgboard_mod_ext('users'), true, $config['redirect_http']);
 
 			return;
+		}
+
+		if (isset($_POST['twostep_off']) && $uid != $mod['id'] && imgboard_twostep_on((int)$uid)) {
+			imgboard_twostep_delete((int)$uid);
+			modLog('Turned off two-step login for ' . utf8tohtml($user['username']) . ' <small>(#' . $user['id'] . ')</small>');
 		}
 
 		$query = prepare('UPDATE ``mods`` SET `boards` = :boards WHERE `id` = :id');
@@ -2393,6 +2328,7 @@ function mod_user(Context $ctx, $uid) {
 			'user' => $user,
 			'logs' => $log,
 			'boards' => listBoards(),
+			'twostep_on' => imgboard_twostep_on((int)$user['id']),
 			'token' => make_secure_link_token('users/' . $user['id'])
 		],
 		$mod

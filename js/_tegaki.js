@@ -23,7 +23,30 @@ window.tegaki_integration = (function(){
 	
 		return file;
 	}
+	// Browsers that resist fingerprinting hand back noise instead of the picture, so a finished
+	// drawing would be ruined. Checked on a small canvas, and only when someone opens the tool.
+	function canvasIsScrambled() {
+		try {
+			let c = document.createElement('canvas');
+			c.width = c.height = 16;
+			let x = c.getContext('2d');
+			// Many colours, because some browsers leave a single-colour picture alone.
+			for (let i = 0; i < 256; i++) {
+				x.fillStyle = 'rgb(' + i + ',' + (255 - i) + ',' + (i * 7 % 256) + ')';
+				x.fillRect(i % 16, i >> 4, 1, 1);
+			}
+			let d = x.getImageData(0, 0, 16, 16).data;
+			for (let i = 0; i < 256; i++)
+				// Some browsers only shift a colour by one step, which nobody can see.
+				if (Math.abs(d[i*4] - i) > 8 || Math.abs(d[i*4+1] - 255 + i) > 8 || Math.abs(d[i*4+2] - i * 7 % 256) > 8 || d[i*4+3] < 247) return true;
+			return false;
+		} catch (e) {
+			return true;
+		}
+	}
 	tegaki_integration.show = function () {
+		if (canvasIsScrambled() && !confirm(_("Your browser scrambles pictures drawn on a page, so your drawing would come out as noise. To draw here, allow canvas access for this site and reload the page.") + "\n\n" + _("Open the drawing tool anyway?")))
+			return;
 		Tegaki.open({
 			// when the user clicks on Finish
 			onDone: function() {

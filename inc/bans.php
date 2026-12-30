@@ -435,6 +435,48 @@ class Bans {
 	// $identity (a post row: cookie_id, fp_hash, ip) names the offender, so that the ban
 	// can follow them to another address. Pass it only when it is known to be theirs.
 	// Returns the new ban's id.
+	// When a ban of this length ends, or false if it cannot be read.
+	static private function parse_length($length) {
+		$end = is_int($length) || ctype_digit($length) ? time() + (int)$length : self::parse_time($length);
+		return $end === false || $end > 4294967295 ? false : $end; // all the column can hold
+	}
+
+	// Change a ban in place, so its appeals, linked devices, type and saved picture stay with it.
+	// An empty reason or length leaves that part as it was.
+	static public function edit_ban(int $ban_id, string $reason, string $length, $ban_board): void {
+		if ($ban_board && !getBoardInfo($ban_board))
+			error('There is no board with that name.');
+
+		$set = [ '`board` = :board' ];
+		$log = [ 'now on ' . ($ban_board ? "/$ban_board/" : 'all boards') ];
+		$length = trim($length);
+		if ($length !== '') {
+			$end = null;
+			if (!in_array(strtolower($length), [ 'permanent', 'forever' ], true) && ($end = self::parse_length($length)) === false)
+				error('Write the ban length like 2d, 1w3d or 6 months, or "permanent". Leave it empty to keep the present end date.');
+			$set[] = '`expires` = :expires';
+			$log[] = $end === null ? 'permanent' : 'ends in ' . Format\until($end);
+		}
+		if (trim($reason) !== '') {
+			$reason = escape_markup_modifiers($reason);
+			markup($reason);
+			$set[] = '`reason` = :reason';
+			$log[] = 'reason: ' . utf8tohtml($reason);
+		}
+
+		$query = prepare('UPDATE ``bans`` SET ' . implode(', ', $set) . ' WHERE `id` = :id');
+		$query->bindValue(':id', $ban_id, PDO::PARAM_INT);
+		$query->bindValue(':board', $ban_board ?: null, $ban_board ? PDO::PARAM_STR : PDO::PARAM_NULL);
+		if ($length !== '')
+			$query->bindValue(':expires', $end, $end === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+		if (trim($reason) !== '')
+			$query->bindValue(':reason', $reason);
+		$query->execute() or error(db_error($query));
+
+		modLog("Edited ban <small># $ban_id</small>: " . implode(', ', $log));
+		Vichan\Functions\Theme\rebuild_themes('bans');
+	}
+
 	static public function new_ban($cloaked_mask, $reason, $length = false, $ban_board = false, $mod_id = false, $post = false, $identity = false) {
 		$mask = uncloak_mask($cloaked_mask);
 
@@ -472,12 +514,8 @@ class Bans {
 			$query->bindValue(':reason', null, PDO::PARAM_NULL);
 
 		if ($length) {
-			if (is_int($length) || ctype_digit($length)) {
-				$length = time() + $length;
-			} else {
-				$length = self::parse_time($length);
-			}
-			if ($length === false || $length > 4294967295) // all the column can hold
+			$length = self::parse_length($length);
+			if ($length === false)
 				error('Write the ban length like 2d, 1w3d or 6 months, or leave it empty for a permanent ban.');
 			$query->bindValue(':expires', $length);
 		} else {

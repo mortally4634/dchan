@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798648463;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798652248;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -57,6 +57,12 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		'You normally get this guide by PM automatically whenever it is updated. From <b>Role guide</b> in the mod panel (Messages) you can re-send it to yourself any time, or turn that automatic delivery off - requesting it there still works after you do.',
 	]));
 
+	$out .= $section('Your account', $list([
+		'<b>New: two-step login.</b> Open <b>Two-step login</b> in the mod panel (Users &amp; staff) and add the key it shows to an authenticator app on your phone. After that you need your password and a code from the app to log in, so a stolen password alone is useless.',
+		'Save the backup codes it gives you. If you lose your phone, type one in the "Login code" box instead.',
+		'If the log shows <b>Right password but wrong login code</b> for your account and it was not you, someone knows your password: change it.',
+	]));
+
 	$duties = [
 		5 => [ 'Work the pending queues: media (MPA), links (LPA) and held posts.',
 			'Outside the pending queues you cannot delete or ban directly: use the propose delete and propose ban controls on the post, and say which rule it breaks.',
@@ -73,7 +79,9 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		20 => [ 'Manage the Blocks page &mdash; word, link and file-hash blockers and the IP &amp; fingerprint ban registry, all in one place &mdash; plus the ban list, unbans and ban appeals.',
 			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
 			'A post caught by the word or link blocklist is now quietly refused: the poster only sees the ordinary "Flood detected" message, is never banned and is never told a filter fired. A copy is kept in the deleted-posts archive (?/deleted) so you can see what was posted, with a moderation-log entry linking to it &mdash; a blocked link is stripped from that copy first (it may point at illegal content), while blocked words are kept as written. Repeats of the same blocked post are deduped so they cannot flood the archive.',
-			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role.',
+			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role. A single reply can be moved into another thread as well. Files and links still waiting for approval keep waiting after a move.',
+			'<b>Editing a ban</b> now changes only what you fill in. Leave the reason or length empty to keep it as it is, and write <b>permanent</b> for a ban without an end. Before, an empty length made the ban permanent.',
+			'The word blocklist now also catches accents, fancy letters and look-alike Cyrillic or Greek letters, so one plain entry is enough.',
 			'<b>Device alerts</b> (?/fp-alerts): staff are warned when a poster closely matches a banned device, even after a change of address or cookies, and when many new visitors arrive at once. The post goes up as normal. Open the device page, compare the evidence, then decide.',
 			'A device page starts with a <b>verdict</b> in plain words, followed by a timeline of when each detail first turned up. A privacy browser (Tor Browser, LibreWolf, Brave) is only labelled and is never a reason to act. Trust drops only when a browser contradicts itself or sends faked data.',
 			'The device page now <b>names the exact browser</b>, for example <i>LibreWolf 162 on Linux</i>, with how sure it is and the reasons under <b>How we know</b>. It goes by what the browser can do, not by the name it gives, so a browser that pretends to be another one is marked <b>not true</b>. The browser alone is no reason to act: many people use the same one.',
@@ -82,7 +90,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'An alert can also say that a poster looks like <b>the same computer as a banned device</b> with another browser. That is a hint, not proof: two people in one home can look the same. Nobody is blocked because of it, so compare the posts before you act.',
 			'What happens to a near match is set on the <b>Blocks</b> page: <b>Warn</b> (the default) or <b>Enforce</b>, which also bans the match. Devices that many people share are never matched this way.',
 			'Post on the noticeboard.' ],
-		30 => [ 'Create and manage accounts ranked below you, and create and manage boards. Creating, changing or deleting an account asks for your own password.',
+		30 => [ 'Create and manage accounts ranked below you, and create and manage boards. Creating, changing or deleting an account asks for your own password. If someone loses their phone and their backup codes, tick <b>Turn off</b> beside Two-step login on their account page, once you are sure it is really them.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',

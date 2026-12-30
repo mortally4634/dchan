@@ -264,6 +264,10 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   its /64. Ten wrong captcha answers mean a ten-minute wait; staff can lift it at `?/passes`.
 - Creating, changing or deleting a staff account asks for your own password again.
 
+- **Two-step login** (`?/two-step`, every rank): a code from an authenticator app on top of the password, with eight backup
+  codes. Each code works once. An Admin can turn it off for someone who lost their phone, on that person's account page.
+- **Editing a ban** changes only what is filled in. The ban keeps its appeals, linked devices and saved picture.
+- **Word blocklist**: accents, styled letters and look-alike Cyrillic or Greek letters count as the plain letter.
 - **Verdict and timeline** on each device page: a plain-English summary of who this probably is, and
   when each address, browser or setting first turned up. Privacy browsers are labelled, not penalised.
 - **Device alerts** (`?/fp-alerts`, Mod+): warns staff about posters who closely match a banned device
@@ -385,7 +389,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.6.0 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.6.1 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

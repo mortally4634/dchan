@@ -153,6 +153,11 @@ function login(string $username, string $password) {
 
 	if ($user = $query->fetch(PDO::FETCH_ASSOC)) {
 		list($version, $ok) = test_password($user['password'], $user['version'], $password);
+		// The forms used to cut passwords off at 30 characters, so older long ones are stored that way.
+		if (!$ok && mb_strlen($password) > 30) {
+			$password = mb_substr($password, 0, 30);
+			$ok = test_password($user['password'], $user['version'], $password)[1];
+		}
 
 		if ($ok) {
 			if ($config['password_crypt_version'] > $version) {
@@ -193,6 +198,7 @@ function login(string $username, string $password) {
 	} else {
 		// An unknown name must cost as much as a wrong password, or timing lists the accounts.
 		crypt_password($password);
+		if (mb_strlen($password) > 30) crypt_password($password);
 	}
 
 	return false;
