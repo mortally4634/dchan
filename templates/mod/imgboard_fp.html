@@ -43,7 +43,7 @@
 	</div>
 
 	{% if alt %}
-		<p><strong class="quote">&#9888; Possible alt / ban evasion:</strong> {{ cookie_ids|length }} cookie(s) and {{ ip_count }} IP(s).
+		<p><strong class="quote">&#9888; Possible alt / ban evasion:</strong> {{ cookie_ids|length }} cookie(s) and {{ net_count }} network(s), {{ ip_count }} IP(s).
 		<span class="unimportant">Identical devices can share a fingerprint, so check the posts before acting.</span></p>
 	{% endif %}
 
@@ -226,20 +226,41 @@
 		Scored on the DTEG precise identity vector (per-signal sub-hashes). <b>Conf</b> is the
 		rarity-weighted confidence (agreement on <em>rare</em> signals counts far more than on common
 		ones); <b>overlap</b> is the plain weighted match. A high score with a different cookie/IP is a
-		strong ban-evasion / alt tell; <b>shares ID</b> means it also shares an IP or cookie (confirmed).
+		strong ban-evasion / alt tell; <b>shares ID</b> means it also shares a network or cookie. <b>Common</b> means many devices look like this,
+		so it may be a different person.
 	</p>
 	<table class="modlog">
 		<tr><th>Conf</th><th>Overlap</th><th>Fingerprint</th><th>Shares ID</th><th>Differs on</th>{% if can_ip %}<th>Last IP</th>{% endif %}<th>Last seen</th><th>Trust</th></tr>
 		{% for m in near_matches %}
 		<tr>
 			<td class="k"><b>{{ m.confidence is defined ? m.confidence : m.score }}%</b>{% if m.rare_hit %} <span class="capcode" title="matched {{ m.rare_hit }} signal(s) that almost no other device shares">★{{ m.rare_hit }}</span>{% endif %}</td>
-			<td class="k">{{ m.score }}%{% if m.exact %} <span class="capcode">[exact]</span>{% endif %} <span class="unimportant">({{ m.shared }} grp)</span></td>
+			<td class="k">{{ m.score }}%{% if m.exact %} <span class="capcode">[exact]</span>{% endif %}{% if m.common %} <span class="quote">common</span>{% endif %} <span class="unimportant">({{ m.shared }} grp)</span></td>
 			<td class="k"><a href="?/fp/{{ m.hash|e }}">{{ m.tag|e }}</a></td>
 			<td class="k">{% if m.hard %}<span class="capcode">yes</span>{% else %}<span class="unimportant">signal only</span>{% endif %}</td>
 			<td>{% for d in m.diff %}<span class="quote">{{ d|e }}</span>{% if not loop.last %} {% endif %}{% else %}<span class="unimportant">nothing</span>{% endfor %}</td>
 			{% if can_ip %}<td class="k">{% if m.ip %}<a href="?/IP/{{ m.ip|e }}">{{ m.ip|e }}</a>{% endif %}</td>{% endif %}
 			<td class="k">{{ m.last|date('Y-m-d H:i') }}</td>
 			<td class="k">{{ m.trust is null ? '?' : m.trust }}</td>
+		</tr>
+		{% endfor %}
+	</table>
+	{% endif %}
+
+	{% if same_machine %}
+	<h3 id="machine">Same computer, other browser</h3>
+	<p class="unimportant" style="margin-top:0">
+		Seen on the same network, with the same system, screen, processor count, clock and graphics maker. That usually
+		means one person with two browsers, but it can be two people in one home with the same kind of computer.
+	</p>
+	<table class="modlog">
+		<tr><th>Fingerprint</th><th>Browser</th>{% if can_ip %}<th>Last IP</th>{% endif %}<th>Last seen</th><th>How sure</th></tr>
+		{% for m in same_machine %}
+		<tr>
+			<td class="k"><a href="?/fp/{{ m.hash|e }}">{{ m.tag|e }}</a></td>
+			<td>{{ m.browser|e }}</td>
+			{% if can_ip %}<td class="k"><a href="?/IP/{{ m.ip|e }}">{{ m.ip|e }}</a></td>{% endif %}
+			<td class="k">{{ m.last|date('Y-m-d H:i') }}</td>
+			<td>{% if m.common %}<span class="unimportant">possible, common kind of computer</span>{% else %}<b>likely</b>{% endif %}</td>
 		</tr>
 		{% endfor %}
 	</table>

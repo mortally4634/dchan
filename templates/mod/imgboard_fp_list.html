@@ -27,7 +27,7 @@
 			<th>Fingerprint</th>
 			<th>IP</th>
 			<th>Trust</th>
-			<th title="other devices sharing a strong signal (possible alts)">Alts</th>
+			<th title="other devices sharing a rare signal (possible alts)">Alts</th>
 			<th title="sightings / cookies / IPs">Seen</th>
 			<th>First</th>
 			<th>Last</th>
@@ -39,7 +39,7 @@
 			<td><a href="?/fp/{{ v.stable_hash|e }}"><code>{{ v.stable_hash|fp_tag }}</code></a></td>
 			<td>{{ v.ip ? v.ip|e : '-' }}</td>
 			<td>{{ v.trust is null ? '?' : v.trust }}</td>
-			<td>{% if v.alts %}<span class="capcode" title="{{ v.alts }} device(s) share a strong signal with this one">{{ v.alts }}</span>{% else %}-{% endif %}</td>
+			<td>{% if v.alts %}<span class="capcode" title="{{ v.alts }} device(s) share a rare signal with this one">{{ v.alts }}</span>{% else %}-{% endif %}</td>
 			<td>{{ v.sightings }} / {{ v.cookies }}c / {{ v.ips }}ip</td>
 			<td>{{ v.first_seen|date('Y-m-d') }}</td>
 			<td>{{ v.last_seen|date('Y-m-d H:i') }}</td>

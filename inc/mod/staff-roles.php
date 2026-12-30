@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798636931;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798637830;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -76,6 +76,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role.',
 			'<b>Device alerts</b> (?/fp-alerts): staff are warned when a poster closely matches a banned device, even after a change of address or cookies, and when many new visitors arrive at once. The post goes up as normal. Open the device page, compare the evidence, then decide.',
 			'A device page starts with a <b>verdict</b> in plain words, followed by a timeline of when each detail first turned up. A privacy browser (Tor Browser, LibreWolf, Brave) is only labelled and is never a reason to act. Trust drops only when a browser contradicts itself or sends faked data.',
+			'An alert can also say that a poster looks like <b>the same computer as a banned device</b> with another browser. That is a hint, not proof: two people in one home can look the same. Nobody is blocked because of it, so compare the posts before you act.',
 			'What happens to a near match is set on the <b>Blocks</b> page: <b>Warn</b> (the default) or <b>Enforce</b>, which also bans the match. Devices that many people share are never matched this way.',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards. Creating, changing or deleting an account asks for your own password.',

@@ -178,7 +178,7 @@ try {
 		// decrypting components). Best-effort; never blocks a report. Not for staff.
 		if (!$is_staff && function_exists('imgboard_fp_sig_index')
 				&& isset($data['components']['precise']['v']) && is_array($data['components']['precise']['v'])) {
-			imgboard_fp_sig_index($stable_hash, $data['components']['precise']['v'], $now);
+			imgboard_fp_sig_index($stable_hash, $data['components']['precise']['v'] + ['machine' => imgboard_fp_machine_key($data['components'])], $now);
 		}
 		if ($is_new && !$is_staff) imgboard_fp_raid_check();
 		imgboard_attack_mode_expire();

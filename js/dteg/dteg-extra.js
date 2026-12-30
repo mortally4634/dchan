@@ -212,7 +212,7 @@
 			for (var i = 0; i < emoji.length; i++) { widths.push(Math.round(ctx.measureText(emoji[i]).width * 10)); }
 			// draw a couple and hash the pixels for the actual rasterization
 			ctx.clearRect(0, 0, 24, 24); ctx.fillText('\ud83e\udd84', 0, 18);
-			var px = safe(function () { return hash(c.toDataURL()); });
+			var px = D.canvasBlocked ? null : safe(function () { return hash(c.toDataURL()); });
 			return { widths: widths.join(','), pixels: px };
 		} catch (e) { return { supported: false }; }
 	});
@@ -267,6 +267,7 @@
 	/* ---- WebGL shader precision + extension fingerprint (webgl2) ----------- */
 	D.register('webglPrecision', function () {
 		try {
+			if (D.canvasBlocked) { return { supported: false }; }
 			var c = document.createElement('canvas');
 			var gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
 			if (!gl) { return { supported: false }; }

@@ -111,6 +111,100 @@ function imgboard_fp_trust_from(array $tells): int {
 	return max(0, 100 - $sum);
 }
 
+/* ---- The computer behind the browser ------------------------------------ */
+
+// A key for the machine rather than the browser: what Firefox and Chrome on one computer both
+// report. Plenty of computers share a key, so it only means something together with a shared
+// network. '' when the report is too thin or the browser gives everyone the same answers.
+function imgboard_fp_machine_key($c): string {
+	if (!is_array($c) || !empty($c['canvas']['skipped']) || !empty($c['timerResolution']['coarse'])) return '';
+	$get = fn(string $g, string $k) => is_scalar($c[$g][$k] ?? null) ? (string)$c[$g][$k] : '';
+	$os = imgboard_fp_ua_brief($get('nav', 'userAgent'))['os'];
+	$w = (int)$get('screen', 'width'); $h = (int)$get('screen', 'height'); $cores = (int)$get('nav', 'hardwareConcurrency');
+	if ($os === 'Unknown system' || $w < 1 || $h < 1 || $cores < 1) return '';
+	// The same place has different names in different browsers (Kolkata / Calcutta): compare its clock.
+	try {
+		$zone = new DateTimeZone($get('locale', 'timezone') ?: '-');
+		$year = date('Y');
+		$clock = $zone->getOffset(new DateTime("$year-01-15 UTC")) . '/' . $zone->getOffset(new DateTime("$year-07-15 UTC"));
+	} catch (\Throwable $e) { return ''; }
+	// Firefox names a similar card, not the exact one, so only the maker is comparable.
+	$gpu = '';
+	$renderer = $get('webgl', 'unmaskedRenderer') ?: $get('webgl', 'renderer');
+	foreach (['software' => 'llvmpipe|swiftshader|softpipe|basic render', 'nvidia' => 'nvidia|geforce|quadro', 'amd' => 'amd|radeon|\bati\b',
+		'intel' => 'intel', 'apple' => 'apple', 'qualcomm' => 'adreno', 'arm' => 'mali', 'powervr' => 'powervr'] as $name => $p) {
+		if (preg_match("~$p~i", $renderer)) { $gpu = $name; break; }
+	}
+	if ($gpu === '') return '';
+	return substr(hash('sha256', implode('|', [$os, $cores, min($w, $h), max($w, $h), (int)$get('nav', 'maxTouchPoints') > 0 ? 1 : 0, $clock, $gpu])), 0, 16);
+}
+
+// The networks a device was seen on.
+function imgboard_fp_device_nets(array $devices): array {
+	global $pdo;
+	$out = [];
+	if (!$devices) return $out;
+	$in = implode(',', array_map([$pdo, 'quote'], $devices));
+	$q = query("SELECT DISTINCT `stable_hash`, `ip` FROM ``imgboard_fp`` WHERE `stable_hash` IN ($in) LIMIT 5000");
+	foreach ($q ? $q->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
+		if (($net = imgboard_net_key((string)$r['ip'])) !== '') $out[$r['stable_hash']][$net] = true;
+	}
+	return $out;
+}
+
+// Devices on the same kind of computer and the same network that use a different browser.
+// 'common' = many computers on record look like this one, so it may well be somebody else.
+function imgboard_fp_same_machine(string $device, string $key, array $nets, int $limit = 20): array {
+	global $pdo;
+	$nets = array_fill_keys(array_filter($nets), true);
+	if ($key === '' || !$nets) return [];
+	imgboard_fp_sig_table();
+	$q = prepare("SELECT `stable_hash` FROM ``imgboard_fp_sig`` WHERE `grp` = 'machine' AND `subhash` = :k ORDER BY `last_seen` DESC LIMIT 500");
+	$q->bindValue(':k', $key);
+	$q->execute();
+	$all = array_map('strval', $q->fetchAll(PDO::FETCH_COLUMN));
+	$found = array_keys(array_filter(imgboard_fp_device_nets(array_values(array_diff($all, [$device]))), fn($n) => (bool)array_intersect_key($n, $nets)));
+	if (!$found) return [];
+	$brief = fn($ua) => imgboard_fp_ua_brief((string)$ua);
+	$in = implode(',', array_map([$pdo, 'quote'], array_map('strval', [...$found, $device])));
+	$info = [];
+	$q = query("SELECT t.`stable_hash`, t.`user_agent`, t.`last_seen`, t.`ip` FROM ``imgboard_fp`` t
+		JOIN (SELECT MAX(`id`) AS `id` FROM ``imgboard_fp`` WHERE `stable_hash` IN ($in) GROUP BY `stable_hash`) m ON m.`id` = t.`id`");
+	foreach ($q ? $q->fetchAll(PDO::FETCH_ASSOC) : [] as $r) $info[$r['stable_hash']] = $r;
+	$own = isset($info[$device]) ? $brief($info[$device]['user_agent'])['browser'] : '';
+	$out = [];
+	foreach ($found as $d) {
+		$d = (string)$d;
+		$b = isset($info[$d]) ? $brief($info[$d]['user_agent']) : null;
+		if (!$b || $b['browser'] === $own) continue; // the same browser is for the near matches to judge
+		$out[] = ['hash' => $d, 'tag' => imgboard_fp_tag($d), 'browser' => trim($b['browser'] . ' ' . $b['version']) . ' on ' . $b['os'],
+			'ip' => $info[$d]['ip'], 'last' => (int)$info[$d]['last_seen'], 'common' => count($all) > IMGBOARD_FP_COMMON_MACHINES];
+	}
+	usort($out, fn($a, $b) => $b['last'] <=> $a['last']);
+	return array_slice($out, 0, $limit);
+}
+const IMGBOARD_FP_COMMON_MACHINES = 12;
+
+// A banned device this one looks like the same computer as, or null. Weak evidence: staff are
+// told, and nothing is ever blocked because of it.
+function imgboard_fp_machine_ban(string $device, string $ip, string $board): ?array {
+	$key = imgboard_fp_sig_vector($device)['machine'] ?? '';
+	$near = array_filter(imgboard_fp_same_machine($device, $key, [imgboard_net_key($ip)], 100), fn($m) => !$m['common']);
+	if (!$near) return null;
+	global $pdo;
+	imgboard_fp_ban_ids_table();
+	$in = implode(',', array_map(fn($m) => $pdo->quote($m['hash']), $near));
+	$q = prepare("SELECT f.`device`, b.`id` FROM ``imgboard_fp_ban_ids`` f INNER JOIN ``bans`` b ON b.`id` = f.`ban_id`
+		WHERE f.`device` IN ($in) AND (b.`expires` IS NULL OR b.`expires` > :now) AND (b.`board` IS NULL OR b.`board` = :board)
+		ORDER BY b.`id` DESC LIMIT 1");
+	$q->bindValue(':now', time(), PDO::PARAM_INT);
+	$q->bindValue(':board', $board);
+	$q->execute();
+	if (!$ban = $q->fetch(PDO::FETCH_ASSOC)) return null;
+	foreach ($near as $m) if ($m['hash'] === (string)$ban['device']) return $m + ['ban_id' => (int)$ban['id']];
+	return null;
+}
+
 /* ---- Verdict ------------------------------------------------------------ */
 
 // One headline and a few sentences from facts already on the page. Callers leave out what
@@ -128,6 +222,8 @@ function imgboard_fp_verdict(array $f): array {
 	if (!empty($f['tells'])) $watch[] = 'The browser contradicts itself in ' . $n(count($f['tells']), 'way', 'ways') . ', which points to faked details.';
 	if (!empty($f['sfs'])) $watch[] = 'One of its addresses is on the StopForumSpam list.';
 	if (!empty($f['alts'])) $watch[] = 'Probably the same person as ' . $n($f['alts'], 'other device', 'other devices') . ' on record.';
+	if (!empty($f['machine_ban'])) $watch[] = 'Looks like the same computer as banned device FP ' . $f['machine_ban']['tag'] . ' (ban #' . $f['machine_ban']['ban_id'] . '), on the same network with another browser.';
+	elseif (!empty($f['browsers'])) $watch[] = 'Probably also uses ' . $n($f['browsers'], 'other browser', 'other browsers') . ' on the same computer.';
 	if (($f['cookies'] ?? 0) > 2) $watch[] = 'Used ' . $f['cookies'] . ' separate cookies, so it clears them or uses private windows.';
 	if (!empty($f['removed']) && $f['removed'] >= 3 && $f['removed'] > ($f['posts'] ?? 0)) $watch[] = 'Most of its posts are gone (deleted, pruned or refused).';
 
@@ -253,6 +349,12 @@ function imgboard_fp_after_post(string $board, int $post, ?string $device): void
 					'detail' => 'Matches banned device FP ' . $m['precise']['tag'] . ' by ' . $m['precise']['score'] . '%.',
 				], 86400);
 				if ($new) imgboard_push_send('Possible ban evasion', 'A poster closely matches a banned device.', '/mod.php?/fp-alerts');
+			} elseif ($m === null && ($m = imgboard_fp_machine_ban($device, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $board))) {
+				$new = imgboard_fp_alert('ban_alt', [
+					'fp_key' => $device, 'ban_id' => $m['ban_id'], 'board' => $board, 'post' => $post,
+					'detail' => 'Looks like the same computer as banned device FP ' . $m['tag'] . ', on the same network with another browser (' . $m['browser'] . ' was banned). This can also be someone in the same home.',
+				], 86400);
+				if ($new) imgboard_push_send('Possible ban evasion', 'A poster looks like a banned visitor using another browser.', '/mod.php?/fp-alerts');
 			}
 		}
 		imgboard_fp_raid_check();

@@ -227,7 +227,7 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 - Tiered identifier visibility: Mediators see only a super-hashed IP token, Janitors a
   hashed IP, Mods the IP, Admins the full fingerprint breakdown. Staff from Janitor up get one
   hash per poster; clicking it lists that fingerprint's posts (plus bans, addresses and reports for Mods).
-- DTEG browser fingerprinting (`js/dteg/`: device and headless checks, extension detection, input-cadence timing without keystroke content, all passive — no permission-prompting probes) with a trust score, an append-only history of every report and its request headers (also recorded for each post, with or without JavaScript), a per-visitor list and bulk export
+- DTEG browser fingerprinting (`js/dteg/`: device and headless checks, traces of extensions, input-cadence timing without keystroke content, all passive — no permission-prompting probes) with a trust score, an append-only history of every report and its request headers (also recorded for each post, with or without JavaScript), a per-visitor list and bulk export
   (Manager+ only), plus VPN/proxy detection (proxycheck.io) beside the IP.
 - **Near-match devices** (`?/fp/<hash>`, Admin): the DTEG "precise" identity vector (one sub-hash
   per signal group) is scored against every other recorded device, so staff can near-pinpoint the
@@ -268,6 +268,11 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   when each address, browser or setting first turned up. Privacy browsers are labelled, not penalised.
 - **Device alerts** (`?/fp-alerts`, Mod+): warns staff about posters who closely match a banned device
   and about raids (many new visitors at once; the limit is set on the page).
+- **Same computer, other browser** (`?/fp/<hash>`, Admin): links two browsers on one computer when system, screen,
+  processor count, clock and graphics maker agree *and* they share a network. Staff are alerted when a poster looks like
+  a banned visitor who switched browsers. It is a hint and never blocks anyone.
+- **Silent**: nothing DTEG does may show the visitor a prompt, an icon or a message. In browsers with fingerprint
+  resistance (Tor Browser, LibreWolf) it never reads a canvas, because that puts a warning icon in the address bar.
 - Next to a post, staff see only the address and the FP hash.
 
 ### Site settings
@@ -356,7 +361,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.5.6 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.5.7 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

@@ -27,5 +27,20 @@ foreach ([[], ['imgboard_uid' => 'short', 'imgboard_fp' => 'xyz'], ['imgboard_ui
 	chk(imgboard_visitor_ids($bad) === ['', ''], 'rejected identifiers: ' . json_encode($bad));
 }
 
+// two browsers on one computer share a machine key; privacy browsers and thin reports have none
+$report = fn(string $ua, string $gpu, string $tz, array $more = []) => $more + ['nav' => ['userAgent' => $ua, 'hardwareConcurrency' => 8, 'maxTouchPoints' => 0],
+	'screen' => ['width' => 1920, 'height' => 1080], 'locale' => ['timezone' => $tz], 'webgl' => ['unmaskedRenderer' => $gpu]];
+$ff = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0';
+$cr = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+$a = imgboard_fp_machine_key($report($ff, 'ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11), or similar', 'Asia/Kolkata'));
+$b = imgboard_fp_machine_key($report($cr, 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Asia/Calcutta'));
+chk($a !== '' && $a === $b, 'Firefox and Chrome on one computer');
+chk($a !== imgboard_fp_machine_key($report($cr, 'ANGLE (Intel, Intel(R) UHD Graphics 630)', 'Asia/Calcutta')), 'another graphics maker is another computer');
+chk($a !== imgboard_fp_machine_key($report($cr, 'NVIDIA GeForce', 'Europe/London')), 'another clock is another computer');
+foreach ([null, [], $report($ff, '', 'UTC'), $report($ff, 'NVIDIA', 'nonsense'), $report($ff, 'NVIDIA', 'UTC', ['canvas' => ['skipped' => true]]),
+		$report($ff, 'NVIDIA', 'UTC', ['timerResolution' => ['coarse' => true]]), ['nav' => 'x', 'screen' => 'y']] as $i => $c) {
+	chk(imgboard_fp_machine_key($c) === '', "no machine key for report $i");
+}
+
 echo $fail ? "FAILED $fail\n" : "all fp-ban checks passed\n";
 exit($fail ? 1 : 0);

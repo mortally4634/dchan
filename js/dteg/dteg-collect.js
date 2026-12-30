@@ -255,8 +255,38 @@
 		return o;
 	}
 
+	// Firefox with fingerprint resistance (Tor Browser, LibreWolf) answers canvas reads with random
+	// noise and shows the visitor a canvas icon in the address bar, so reading tells us nothing and
+	// alarms them. It also rounds the clock to 16.7 ms or more, which shows without touching a canvas.
+	var canvasBlocked = (function () {
+		try {
+			if (!/firefox\//i.test(navigator.userAgent)) { return false; }
+			var next = function (t) { for (var i = 0; i < 1000000; i++) { var n = performance.now(); if (n > t) { return n; } } return Infinity; };
+			var edge = next(performance.now());
+			return next(edge) - edge >= 10 || edge === Infinity;
+		} catch (e) { return false; }
+	})();
+
+	window.DTEG.canvasBlocked = canvasBlocked; // for the other dteg-*.js files
+
+	// Stands in for the canvas hash of those browsers: random like the noise was, so two of them
+	// never look like the same device, but the same for the whole tab session.
+	function sessionRandom() {
+		var key = 'imgboard_fp_cv', v = '';
+		try { v = sessionStorage.getItem(key) || ''; } catch (e) {}
+		if (!/^[a-f0-9]{8}$/.test(v)) {
+			v = shortHash(Math.random() + ':' + Date.now() + ':' + Math.random());
+			try { sessionStorage.setItem(key, v); } catch (e) {}
+		}
+		return v;
+	}
+
 	function canvas2dSignals() {
 		var o = {};
+		if (canvasBlocked) {
+			note('randomises canvas reads');
+			return { hash: sessionRandom(), noise: true, skipped: true };
+		}
 		// The deterministic rendering, factored out so a second, independent canvas
 		// can be drawn identically. Two canvases drawn with identical operations produce
 		// byte-identical output on any genuine browser (this is what makes canvas
@@ -314,6 +344,7 @@
 
 	function webglSignals(which) {
 		var o = {};
+		if (canvasBlocked) { return { unsupported: true }; } // LibreWolf shows a second icon for WebGL
 		try {
 			var c = document.createElement('canvas');
 			var gl = c.getContext(which) || c.getContext('experimental-' + which);

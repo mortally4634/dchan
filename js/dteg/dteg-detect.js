@@ -299,7 +299,7 @@
 	function webglParamSignals() {
 		var o = {};
 		try {
-			var gl = document.createElement('canvas').getContext('webgl');
+			var gl = D.canvasBlocked ? null : document.createElement('canvas').getContext('webgl');
 			if (!gl) { return { supported: false }; }
 			Object.keys(Object.getPrototypeOf(gl)).forEach(function (name) {
 				if (!/^(MAX_|ALIASED_|SUBPIXEL_|SAMPLES$|SAMPLE_BUFFERS$|(RED|GREEN|BLUE|ALPHA|DEPTH|STENCIL)_BITS$|COMPRESSED_)/.test(name)) { return; }

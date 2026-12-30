@@ -1695,7 +1695,7 @@ const IMGBOARD_DEFAULT_PRIVACY = <<<'HTML'
 	<li><b>What you post:</b> the text, name, files, file names and file hashes you submit, and the deletion password you choose.</li>
 	<li><b>Your IP address,</b> stored with each post and used to moderate and stop abuse.</li>
 	<li><b>Cookies:</b> a random ID that is stamped on your posts, a short-lived captcha cookie, and on the Tor and I2P mirrors a random cookie that stands in for an IP address. Staff use a login cookie.</li>
-	<li><b>Device information:</b> the technical headers your browser sends (such as its name, language and the page you came from), recorded when you post and when scripts report back. When scripts are enabled we also collect a detailed browser and device fingerprint: screen, graphics, fonts, audio, media devices, time zone, hardware, battery, network type, permission states, installed browser extensions and desktop apps we test for, timing of typing and mouse movement (never what you type). This is collected when you load pages, whether or not you post, and used to identify visitors who break the rules.</li>
+	<li><b>Device information:</b> the technical headers your browser sends (such as its name, language and the page you came from), recorded when you post and when scripts report back. When scripts are enabled we also collect a detailed browser and device fingerprint: screen, graphics, fonts, audio, time zone, hardware, battery, network type, permission states, traces that browser extensions leave in the page, timing of typing and mouse movement (never what you type). This is collected when you load pages, whether or not you post, and used to identify visitors who break the rules.</li>
 	<li><b>Pass accounts:</b> if you apply for one, the username you choose, your password (stored only as a hash), the reason you give, your email address if you add one, the IP address you applied from and the one you last logged in from, and when you applied and logged in. Logging in sets a cookie. IP addresses of failed logins are recorded to limit password guessing. Applications and accounts are kept until staff delete them.</li>
 </ul>
 <h4>Who can see it</h4>
@@ -4781,15 +4781,14 @@ function imgboard_fp_alt($hash) {
 
 	$res = ['alt' => false, 'cookies' => 0, 'ips' => 0];
 	try {
-		$q = prepare("SELECT COUNT(DISTINCT NULLIF(`cookie_id`, '')) AS c, COUNT(DISTINCT `ip`) AS i
-			FROM ``imgboard_fp`` WHERE `stable_hash` = :h OR `fp_hash` = :h");
+		$q = prepare("SELECT DISTINCT `cookie_id`, `ip` FROM ``imgboard_fp`` WHERE `stable_hash` = :h OR `fp_hash` = :h LIMIT 1000");
 		$q->bindValue(':h', $hash);
 		$q->execute();
-		if ($r = $q->fetch(PDO::FETCH_ASSOC)) {
-			$res['cookies'] = (int)$r['c'];
-			$res['ips']     = (int)$r['i'];
-			$res['alt']     = ($res['cookies'] > 1 || $res['ips'] > 1);
-		}
+		$rows = $q->fetchAll(PDO::FETCH_ASSOC);
+		$res['cookies'] = count(array_unique(array_filter(array_column($rows, 'cookie_id'), 'strlen')));
+		// A home IPv6 connection changes address daily; that is still one network.
+		$res['ips']     = count(array_unique(array_map(fn($r) => imgboard_client_key((string)$r['ip']), $rows)));
+		$res['alt']     = ($res['cookies'] > 1 || $res['ips'] > 1);
 	} catch (Exception $e) { /* table may not exist yet; treat as no data */ }
 	return $cache[$hash] = $res;
 }
@@ -5185,7 +5184,8 @@ function imgboard_fp_uniqueness($vector, array $rarity, int $population): array 
 }
 
 // Quick "possibly linked" counts for list / IP views: how many OTHER devices share at
-// least one STRONG signal with each given device. An index self-join, one query for the
+// least one RARE strong signal with each given device (one that thousands of identical
+// phones or every Chrome on Linux has says nothing about the person). An index self-join, one query for the
 // whole batch -- a cheap indicator; the ?/fp near-match panel does the full weighted
 // scoring. Returns [stable_hash => count].
 function imgboard_fp_signal_alt_counts(array $stables): array {
@@ -5201,6 +5201,11 @@ function imgboard_fp_signal_alt_counts(array $stables): array {
 			FROM ``imgboard_fp_sig`` a
 			JOIN ``imgboard_fp_sig`` b
 				ON a.`grp` = b.`grp` AND a.`subhash` = b.`subhash` AND b.`stable_hash` <> a.`stable_hash`
+			JOIN (SELECT p.`grp`, p.`subhash` FROM
+					(SELECT DISTINCT `grp`, `subhash` FROM ``imgboard_fp_sig`` WHERE `stable_hash` IN ($in) AND `grp` IN ($groups)) p
+					JOIN ``imgboard_fp_sig`` c ON c.`grp` = p.`grp` AND c.`subhash` = p.`subhash`
+					GROUP BY p.`grp`, p.`subhash` HAVING COUNT(*) <= " . IMGBOARD_FP_COMMON_DEVICES . ") r
+				ON r.`grp` = a.`grp` AND r.`subhash` = a.`subhash`
 			WHERE a.`stable_hash` IN ($in) AND a.`grp` IN ($groups)
 			GROUP BY a.`stable_hash`");
 		foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $r) { $out[$r['s']] = (int)$r['n']; }
@@ -5352,7 +5357,7 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 	$self = $self_components['precise']['v'] ?? null;
 	if (!is_array($self) || !$self) { return []; }
 
-	$self_ips     = array_fill_keys($self_ips, true);
+	$self_ips     = array_fill_keys(array_map(fn($a) => imgboard_client_key((string)$a), $self_ips), true);
 	$self_cookies = array_fill_keys(array_filter($self_cookies), true);
 
 	// Rarity of this device's own signals (one pass), so matches can be ranked by how
@@ -5410,9 +5415,11 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 			$sc = imgboard_fp_score_vector($self, $other, $min, $self_rarity);
 			if ($sc === null) { continue; }
 			$r = $meta[$st] ?? [];
-			$hard = (!empty($r['ip']) && isset($self_ips[$r['ip']]))
+			$hard = (!empty($r['ip']) && isset($self_ips[imgboard_client_key((string)$r['ip'])]))
 				|| (!empty($r['cookie_id']) && isset($self_cookies[$r['cookie_id']]));
+			$held = array_filter(array_intersect_key($self_rarity, array_flip($sc['same'])));
 			$out[] = $sc + [
+				'common' => $held && min($held) > IMGBOARD_FP_COMMON_DEVICES,
 				'hash'  => $st,
 				'tag'   => imgboard_fp_tag($st),
 				'ip'    => $r['ip'] ?? null,
@@ -5436,7 +5443,7 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 				if (!is_array($other)) { continue; }
 				$sc = imgboard_fp_score_vector($self, $other, $min);
 				if ($sc === null) { continue; }
-				$hard = (!empty($r['ip']) && isset($self_ips[$r['ip']]))
+				$hard = (!empty($r['ip']) && isset($self_ips[imgboard_client_key((string)$r['ip'])]))
 					|| (!empty($r['cookie_id']) && isset($self_cookies[$r['cookie_id']]));
 				$out[] = $sc + [
 					'hash'  => $st,
@@ -5811,12 +5818,15 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 
 	// Near-pinpoint: other devices whose precise identity vector closely matches this
 	// one (same user across cookies/IPs/a spoofed signal). Admin-gated (raw signals).
-	$near_matches = []; $rarity = []; $uniqueness = null; $cluster = null;
+	$near_matches = []; $rarity = []; $uniqueness = null; $cluster = null; $same_machine = [];
 	if ($can_raw && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
 		$vector = $components['precise']['v'];
 		// Backfill this device into the signal index (devices seen before the index, or
 		// whose beacon never reached fp.php, still get indexed when a mod opens the page).
-		imgboard_fp_sig_index($latest['stable_hash'] ?? $hash, $vector);
+		$machine = imgboard_fp_machine_key($components);
+		imgboard_fp_sig_index($latest['stable_hash'] ?? $hash, $vector + ['machine' => $machine]);
+		$same_machine = imgboard_fp_same_machine((string)($latest['stable_hash'] ?? $hash), $machine,
+			array_map(fn($a) => imgboard_net_key((string)$a), array_keys($ips)));
 
 		$near_matches = imgboard_fp_precise_match($hash, $components, array_keys($ips), array_keys($cookie_ids));
 
@@ -5831,9 +5841,9 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		usort($rarity, fn($a, $b) => [$a['count'], $b['weight']] <=> [$b['count'], $a['weight']]);
 
 		// Alt cluster: the group of devices that hang together with this one. A strong
-		// match (>=75%) or a hard-linked (shared IP/cookie) match is treated as the same
-		// person; weaker matches are "possible". Gives staff a headline "suspected alts".
-		$strong = array_filter($near_matches, fn($m) => ($m['confidence'] ?? $m['score']) >= 75 || $m['score'] >= 75 || !empty($m['hard']));
+		// match (>=75%) on something rare, or a hard-linked (shared network/cookie) match, is
+		// treated as the same person; the rest are "possible" (two identical phones match too). Gives staff a headline "suspected alts".
+		$strong = array_filter($near_matches, fn($m) => !empty($m['hard']) || (empty($m['common']) && max($m['confidence'], $m['score']) >= 75));
 		$cluster = [
 			'size'     => count($strong) + 1, // + this device
 			'strong'   => count($strong),
@@ -5864,14 +5874,18 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 
 	$can_bans = hasPermission($config['mod']['view_banlist']);
 	$privacy = is_string($components['privacy']['label'] ?? null) ? $components['privacy']['label'] : '';
+	// A home IPv6 connection changes address daily, so count networks, not addresses.
+	$nets = array_unique(array_map(fn($a) => imgboard_client_key((string)$a), array_keys($ips)));
 	$verdict = imgboard_fp_verdict([
 		'active_bans' => $can_bans ? $activity['counts']['active_bans'] : 0,
 		'ban_near'    => $can_bans ? $ban_near : null,
 		'tells'       => $lies,
 		'sfs'         => $sfs && $sfs['listed'],
 		'alts'        => $cluster['strong'] ?? 0,
+		'browsers'    => count(array_filter($same_machine, fn($m) => !$m['common'])),
+		'machine_ban' => $can_bans && $can_raw && $latest ? imgboard_fp_machine_ban((string)$latest['stable_hash'], (string)$latest['ip'], '') : null,
 		'cookies'     => $can_ip ? count($cookie_ids) : 0,
-		'networks'    => $can_ip ? count(array_unique(array_filter(array_map(fn($a) => imgboard_net_key((string)$a), array_keys($ips))))) : 0,
+		'networks'    => $can_ip ? count($nets) : 0,
 		'removed'     => $activity['counts']['removed'],
 		'posts'       => $activity['counts']['posts'],
 		'privacy'     => $can_ip ? $privacy : '',
@@ -5880,6 +5894,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 
 	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
 		'verdict'     => $verdict,
+		'same_machine' => $same_machine,
 		'timeline'    => $can_ip ? imgboard_fp_timeline($hash, $can_raw) : [],
 		'privacy'     => $can_ip ? $privacy : '',
 		'privacy_notes' => $can_raw && is_array($components['privacy']['notes'] ?? null) ? array_filter($components['privacy']['notes'], 'is_string') : [],
@@ -5900,7 +5915,8 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'can_ip'      => $can_ip,
 		'can_raw'     => $can_raw,
 		'can_bans'    => $can_bans,
-		'alt'         => count($cookie_ids) > 1 || count($ips) > 1,
+		'alt'         => count($cookie_ids) > 1 || count($nets) > 1,
+		'net_count'   => count($nets),
 		'cookie_ids'  => array_keys($cookie_ids),
 		'ips'         => $can_ip ? array_keys($ips) : [],
 		'ip_count'    => count($ips),
@@ -6085,7 +6101,7 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	$alt_count = imgboard_fp_signal_alt_count($latest['stable_hash'] ?? $hash);
 	$L[] = '';
 	$L[] = '--- Suspected alts ' . str_repeat('-', 45);
-	$L[] = sprintf('%-17s: %s', 'Signal-linked', $alt_count . ' other device(s) share a strong signal');
+	$L[] = sprintf('%-17s: %s', 'Signal-linked', $alt_count . ' other device(s) share a rare signal');
 	if ($with_matches && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
 		$matches = imgboard_fp_precise_match($hash, $components, array_keys($ips), array_keys($cookie_ids), 15);
 		if ($matches) {
@@ -6098,6 +6114,13 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 			}
 		} else {
 			$L[] = '  (no close vector matches)';
+		}
+	}
+
+	if ($with_matches && isset($components['nav'])) {
+		foreach (imgboard_fp_same_machine((string)($latest['stable_hash'] ?? $hash), imgboard_fp_machine_key($components),
+			array_map(fn($a) => imgboard_net_key((string)$a), array_keys($ips))) as $m) {
+			$L[] = sprintf('%-17s: %s  %s%s', 'Same computer', $m['tag'], $m['browser'], $m['common'] ? '  (a common kind of computer)' : '');
 		}
 	}
 
@@ -6284,6 +6307,8 @@ function mod_imgboard_fp_intel(Context $ctx) {
 		$q = query("SELECT a.`stable_hash` AS s, COUNT(DISTINCT b.`stable_hash`) AS n
 			FROM ``imgboard_fp_sig`` a
 			JOIN ``imgboard_fp_sig`` b ON a.`grp` = b.`grp` AND a.`subhash` = b.`subhash` AND b.`stable_hash` <> a.`stable_hash`
+			JOIN (SELECT `grp`, `subhash` FROM ``imgboard_fp_sig`` WHERE `grp` IN ($strong)
+				GROUP BY `grp`, `subhash` HAVING COUNT(*) BETWEEN 2 AND " . IMGBOARD_FP_COMMON_DEVICES . ") r ON r.`grp` = a.`grp` AND r.`subhash` = a.`subhash`
 			WHERE a.`grp` IN ($strong) AND a.`last_seen` > $since
 			GROUP BY a.`stable_hash` ORDER BY n DESC LIMIT 20");
 		foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $r) {
