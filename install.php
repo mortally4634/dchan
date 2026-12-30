@@ -48,7 +48,7 @@ class SaltGen {
 	}
 }
 
-$step = isset($_GET['step']) ? round($_GET['step']) : 0;
+$step = isset($_GET['step']) && is_string($_GET['step']) ? (int)$_GET['step'] : 0;
 $page = array(
 	'config' => $config,
 	'title' => 'Install',

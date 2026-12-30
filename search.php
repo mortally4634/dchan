@@ -57,7 +57,7 @@
 		$query->bindValue(':time', time() - ($queries_per_minutes_all[1] * 60));
                 $query->execute() or error(db_error($query));
 		
-		openBoard($_GET['board']);
+		if (!openBoard($_GET['board'])) error($config['error']['noboard']);
 		
 		$filters = Array();
 		

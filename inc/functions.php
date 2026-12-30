@@ -454,6 +454,9 @@ function openBoard($uri) {
 function getBoardInfo($uri) {
 	global $config;
 
+	// The column cannot hold emoji or broken text, and MySQL refuses to compare them.
+	if (preg_match('/[\x{10000}-\x{10FFFF}]/u', (string)$uri) !== 0) return false;
+
 	if ($config['cache']['enabled'] && ($board = cache::get('board_' . $uri))) {
 		return $board;
 	}

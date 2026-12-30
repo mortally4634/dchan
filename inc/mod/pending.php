@@ -1395,6 +1395,8 @@ function mod_blocklist(Context $ctx, $type) {
 		foreach (preg_split('/\r\n|\r|\n/', $_POST['content']) as $line) {
 			$v = trim($line);
 			if ($v === '') continue;
+			// Checked before the old list is cleared, or a failed save would lose it.
+			if (mb_strlen($v) > 255) error('Nothing was saved. This line is longer than 255 characters: ' . htmlspecialchars(mb_substr($v, 0, 60)) . '...');
 			$k = mb_strtolower($v);
 			if (isset($seen[$k])) continue;   // de-dupe, case-insensitively
 			$seen[$k] = true;

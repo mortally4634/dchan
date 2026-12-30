@@ -41,6 +41,7 @@
 					continue;
 				$query .= sprintf("SELECT *, '%s' AS `board` FROM ``posts_%s`` WHERE `thread` IS NULL UNION ALL ", $_board['uri'], $_board['uri']);
 			}
+			if ($query === '') $query = 'SELECT 0 AS `bump` FROM ``boards`` WHERE 0 UNION ALL '; // no boards yet
 			$query = preg_replace('/UNION ALL $/', 'ORDER BY `bump` DESC', $query);
 			$query = query($query) or error(db_error());
 

@@ -335,7 +335,9 @@ function mod_search(Context $ctx, $type, $search_query_escaped, $page_no = 1) {
 		$phrase = preg_replace('/^\'(.+)\'$/', '\'%$1%\'', $phrase);
 		if (is_array($sql_field)) {
 			$sql_like .= '(';
-			foreach ($sql_field as $field) {
+			// These columns are ASCII only, and MySQL refuses to compare other text with them.
+			$fields = preg_match('/[^\x00-\x7F]/', $phrase) ? array_diff($sql_field, ['filehash', 'ip', 'hwid', 'cookie_id', 'fp_hash']) : $sql_field;
+			foreach ($fields as $field) {
 				$sql_like .= '`' . $field . '` LIKE ' . $phrase . ' ESCAPE \'!\' OR';
 			}
 			$sql_like = preg_replace('/ OR$/', '', $sql_like);
@@ -2023,13 +2025,16 @@ function mod_edit_post(Context $ctx, $board, $edit_raw_html, $postID) {
 
 		// Name is the display name column (stored raw, escaped at display); cap to its width.
 		$edit_name = mb_substr((string)$_POST['name'], 0, 35);
+		$edit_email = htmlspecialchars($_POST['email'], ENT_QUOTES, 'UTF-8', false);
+		if (mb_strlen($edit_email) > 30) error(sprintf($config['error']['toolong'], 'email'));
+		if (mb_strlen($_POST['subject']) > 100) error(sprintf($config['error']['toolong'], 'subject'));
 
 		if ($edit_raw_html)
 			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `email` = :email, `subject` = :subject, `name` = :name, `body` = :body, `body_nomarkup` = :body_nomarkup WHERE `id` = :id', $board));
 		else
 			$query = prepare(sprintf('UPDATE ``posts_%s`` SET `email` = :email, `subject` = :subject, `name` = :name, `body_nomarkup` = :body WHERE `id` = :id', $board));
 		$query->bindValue(':id', $postID);
-		$query->bindValue(':email', htmlspecialchars($_POST['email'], ENT_QUOTES, 'UTF-8', false));
+		$query->bindValue(':email', $edit_email);
 		$query->bindValue(':subject', $_POST['subject']);
 		$query->bindValue(':name', $edit_name);
 		$query->bindValue(':body', $_POST['body']);
@@ -2998,6 +3003,9 @@ function mod_recent_posts(Context $ctx, $lim) {
 	} else {
 		$mod_boards = $boards;
 	}
+
+	if (!$mod_boards)
+		error($config['error']['noboard']);
 
 	// Manually build an SQL query
 	$query = 'SELECT * FROM (';

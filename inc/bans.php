@@ -481,6 +481,8 @@ class Bans {
 			$query->bindValue(':expires', null, PDO::PARAM_NULL);
 		}
 
+		if ($ban_board && !getBoardInfo($ban_board))
+			error('There is no board with that name.');
 		if ($ban_board)
 			$query->bindValue(':board', $ban_board);
 		else

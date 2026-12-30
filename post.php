@@ -636,7 +636,7 @@ if (isset($_POST['delete'])) {
 
 	if (isset($_POST['thread'])) {
 		$post['op'] = false;
-		$post['thread'] = round($_POST['thread']);
+		$post['thread'] = (int)$_POST['thread'];
 	} else
 		$post['op'] = true;
 
@@ -1140,8 +1140,10 @@ if (isset($_POST['delete'])) {
 		// Check string lengths
 		if (mb_strlen($post['name']) > 35)
 			error(sprintf($config['error']['toolong'], 'name'));
-		if (mb_strlen($post['email']) > 40)
+		if (mb_strlen($post['email']) > 30)
 			error(sprintf($config['error']['toolong'], 'email'));
+		if (mb_strlen($post['unhashed_password']) > 64)
+			error(sprintf($config['error']['toolong'], 'password'));
 		if (mb_strlen($post['subject']) > 100)
 			error(sprintf($config['error']['toolong'], 'subject'));
 		if (!$mod && mb_strlen($post['body']) > $config['max_body'])
