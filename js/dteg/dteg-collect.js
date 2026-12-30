@@ -701,6 +701,17 @@
 			JSON.stringify(components.voices && components.voices.hash)
 		];
 		var stable = hash(stableParts.join('~'));
+
+		// Precise identity vector (dteg-precision.js): a per-group sub-hash map the
+		// server scores for similarity, so the same device near-matches across
+		// sightings even when one signal drifts. Lives inside `components` only --
+		// NOT in stableParts above, so the stable hash / existing identities are
+		// untouched.
+		if (window.DTEG && typeof window.DTEG.precise === 'function') {
+			var pr = window.DTEG.precise(components);
+			if (pr) { components.precise = pr; }
+		}
+
 		var fp = hash(JSON.stringify(components));
 		var trust = Math.max(0, 100 - LIES.length * 20);
 		return { fp: fp, stable: stable, trust: trust, lies: LIES.slice(), components: components };

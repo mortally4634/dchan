@@ -125,6 +125,29 @@
 	</details>
 	{% endif %}
 
+	{% if near_matches is defined and near_matches %}
+	<h3 id="near">Near-match devices <span class="unimportant">(same hardware profile &mdash; likely the same user)</span></h3>
+	<p class="unimportant" style="margin-top:0">
+		Scored on the DTEG precise identity vector (per-signal sub-hashes). A high score with a
+		different cookie/IP is a strong ban-evasion / alt tell; <b>shares ID</b> means it also
+		shares an IP or cookie with this device (confirmed), not just the signal profile.
+	</p>
+	<table class="modlog">
+		<tr><th>Match</th><th>Fingerprint</th><th>Shares ID</th><th>Differs on</th>{% if can_ip %}<th>Last IP</th>{% endif %}<th>Last seen</th><th>Trust</th></tr>
+		{% for m in near_matches %}
+		<tr>
+			<td class="k"><b>{{ m.score }}%</b>{% if m.exact %} <span class="capcode">[exact]</span>{% endif %} <span class="unimportant">({{ m.shared }} grp)</span></td>
+			<td class="k"><a href="?/fp/{{ m.hash|e }}">{{ m.tag|e }}</a></td>
+			<td class="k">{% if m.hard %}<span class="capcode">yes</span>{% else %}<span class="unimportant">signal only</span>{% endif %}</td>
+			<td>{% for d in m.diff %}<span class="quote">{{ d|e }}</span>{% if not loop.last %} {% endif %}{% else %}<span class="unimportant">nothing</span>{% endfor %}</td>
+			{% if can_ip %}<td class="k">{% if m.ip %}<a href="?/IP/{{ m.ip|e }}">{{ m.ip|e }}</a>{% endif %}</td>{% endif %}
+			<td class="k">{{ m.last|date('Y-m-d H:i') }}</td>
+			<td class="k">{{ m.trust is null ? '?' : m.trust }}</td>
+		</tr>
+		{% endfor %}
+	</table>
+	{% endif %}
+
 	<h3>Activity{% if activity.total > activity.events|length %} <span class="unimportant">(newest {{ activity.events|length }} of {{ activity.total }})</span>{% endif %}</h3>
 	<table class="modlog">
 		<tr><th>Time</th><th>What</th><th>Board</th>{% if can_ip %}<th>IP</th>{% endif %}<th>Details</th></tr>

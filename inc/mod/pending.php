@@ -5055,6 +5055,95 @@ function imgboard_fp_staff(string $key): array {
 	return $staff;
 }
 
+/* ----------------------------------------------------------------------- *
+ *  Near-pinpoint matcher (DTEG "precise" identity vectors)
+ *
+ *  Given the viewed device's precise identity vector (components.precise.v, built
+ *  client-side by js/dteg/dteg-precision.js as one sub-hash per signal group),
+ *  score how closely OTHER recorded devices match it group-by-group. This is what
+ *  lets staff near-pinpoint the SAME user across different cookies / IPs / even a
+ *  spoofed single signal (ban evasion), when no hard identifier is shared.
+ *
+ *  Works entirely over the existing encrypted `components` column -> no schema
+ *  change, no ALTER. Bounded for cost: one (latest) row per device, over a recent
+ *  window; Admin-gated by the caller (needs raw signal access anyway).
+ * ----------------------------------------------------------------------- */
+
+// Relative weight of each precise group. Strong, physically-rooted signals
+// (GPU raster, audio stack, font set, display) dominate; soft/OS-shared ones
+// count less so a coincidental match on them alone never reads as "same device".
+const IMGBOARD_FP_PRECISE_WEIGHTS = [
+	'canvas' => 20, 'webgl' => 18, 'audio' => 16, 'fonts' => 14, 'screen' => 10,
+	'media' => 8, 'hw' => 8, 'text' => 8, 'emoji' => 8, 'voices' => 8,
+	'intl' => 6, 'css' => 6, 'math' => 6,
+];
+
+function imgboard_fp_precise_match(string $hash, array $self_components, array $self_ips = [], array $self_cookies = []): array {
+	$self = $self_components['precise']['v'] ?? null;
+	if (!is_array($self) || !$self) { return []; }
+
+	$W = IMGBOARD_FP_PRECISE_WEIGHTS;
+	$self_ips    = array_fill_keys($self_ips, true);
+	$self_cookies = array_fill_keys(array_filter($self_cookies), true);
+
+	// Candidate devices: the latest sighting per stable_hash across a recent window.
+	$rows = [];
+	try {
+		$q = query("SELECT t.`stable_hash`, t.`cookie_id`, t.`ip`, t.`components`, t.`last_seen`, t.`trust`
+			FROM ``imgboard_fp`` t
+			JOIN (SELECT MAX(`id`) AS mid FROM ``imgboard_fp`` GROUP BY `stable_hash`
+				ORDER BY MAX(`last_seen`) DESC LIMIT 300) m ON m.mid = t.`id`");
+		if ($q) { $rows = $q->fetchAll(PDO::FETCH_ASSOC); }
+	} catch (\Throwable $e) { return []; }
+
+	// Staff devices are left out of the user-linkage view, as elsewhere.
+	$staff_stable = [];
+	try {
+		if ($q = query("SELECT DISTINCT `stable_hash` FROM ``imgboard_staff_fp``")) {
+			foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $s) { $staff_stable[$s] = true; }
+		}
+	} catch (\Throwable $e) { /* table may not exist yet */ }
+
+	$out = [];
+	foreach ($rows as $r) {
+		$st = (string)$r['stable_hash'];
+		if ($st === $hash || isset($staff_stable[$st])) { continue; }
+		$comp  = json_decode((string)imgboard_fp_decrypt($r['components'] ?? ''), true);
+		$other = is_array($comp) ? ($comp['precise']['v'] ?? null) : null;
+		if (!is_array($other) || !$other) { continue; }
+
+		$matchedW = 0; $sharedW = 0; $shared = 0; $diff = [];
+		foreach ($W as $g => $w) {
+			$a = $self[$g] ?? ''; $b = $other[$g] ?? '';
+			if ($a === '' || $b === '') { continue; }
+			$sharedW += $w; $shared++;
+			if ($a === $b) { $matchedW += $w; } else { $diff[] = $g; }
+		}
+		// Need enough overlapping weight to judge, or a coincidence reads as a match.
+		if ($sharedW < 24 || $shared < 3) { continue; }
+		$score = (int)round(100 * $matchedW / $sharedW);
+		if ($score < 55) { continue; }
+
+		$hard = (!empty($r['ip']) && isset($self_ips[$r['ip']]))
+			|| (!empty($r['cookie_id']) && isset($self_cookies[$r['cookie_id']]));
+
+		$out[] = [
+			'hash'   => $st,
+			'tag'    => imgboard_fp_tag($st),
+			'score'  => $score,
+			'shared' => $shared,
+			'diff'   => $diff,
+			'ip'     => $r['ip'],
+			'last'   => (int)$r['last_seen'],
+			'trust'  => $r['trust'] === null ? null : (int)$r['trust'],
+			'exact'  => $matchedW === $sharedW,
+			'hard'   => $hard, // also shares an IP or cookie -> confirmed, not just signal-matched
+		];
+	}
+	usort($out, fn($x, $y) => [$y['score'], $y['shared']] <=> [$x['score'], $x['shared']]);
+	return array_slice($out, 0, 25);
+}
+
 function imgboard_fp_notes_table(): void {
 	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_fp_notes`` (
 		`id` int(10) unsigned NOT NULL AUTO_INCREMENT,
@@ -5317,6 +5406,13 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		usort($fp_bans, fn($a, $b) => (int)$b['created'] <=> (int)$a['created']);
 	}
 
+	// Near-pinpoint: other devices whose precise identity vector closely matches this
+	// one (same user across cookies/IPs/a spoofed signal). Admin-gated (raw signals).
+	$near_matches = [];
+	if ($can_raw && isset($components['precise'])) {
+		$near_matches = imgboard_fp_precise_match($hash, $components, array_keys($ips), array_keys($cookie_ids));
+	}
+
 	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
 		'found'       => $rows || $activity['total'] || $activity['visits'],
 		'notes'       => $notes,
@@ -5353,6 +5449,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'report_text' => $report_text,
 		'fp_label'    => imgboard_setting_get('fp_label', 'DTEG'),
 		'staff'       => hasPermission($config['mod']['fp_staff']) ? imgboard_fp_staff($hash) : null,
+		'near_matches' => $near_matches,
 	], $mod);
 }
 
