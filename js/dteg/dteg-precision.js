@@ -76,6 +76,13 @@
 		v.voices = sub([pick(c, 'voices', 'hash')]);
 		v.math   = sub([JSON.stringify(c.math || '')]);
 		v.intl   = sub([pick(c, 'intlDeep', null), pick(c, 'locale', 'timezone')]);
+		// ICU/CLDR data build (Intl.supportedValuesOf) -- a new, additive group; absent on
+		// older sightings, so it only ever adds matching power, never breaks existing ones.
+		v.intlx  = sub([
+			pick(c, 'intlSupported', 'timeZoneHash'), pick(c, 'intlSupported', 'currencyHash'),
+			pick(c, 'intlSupported', 'calendarHash'), pick(c, 'intlSupported', 'numberingSystemHash'),
+			pick(c, 'intlSupported', 'unitHash')
+		]);
 		v.media  = sub([pick(c, 'media', null), pick(c, 'mediaCaps', null)]);
 		v.css    = sub([pick(c, 'cssEnv', null), pick(c, 'cssMedia', null)]);
 

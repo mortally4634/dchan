@@ -304,4 +304,47 @@
 			} catch (e) { resolve({ supported: false }); }
 		});
 	});
+
+	/* ---- Intl.supportedValuesOf: the installed ICU/CLDR data ---------------- *
+	 * The set and ordering of supported time zones, calendars, collations,
+	 * numbering systems, currencies and units is a strong, OS/runtime-version
+	 * signal (which ICU/CLDR build shipped with the OS/browser). A pure read of a
+	 * standard API -- no probe, no prompt. */
+	D.register('intlSupported', function () {
+		var o = {};
+		if (!(window.Intl && typeof Intl.supportedValuesOf === 'function')) { return { supported: false }; }
+		['calendar', 'collation', 'currency', 'numberingSystem', 'timeZone', 'unit'].forEach(function (k) {
+			try {
+				var v = Intl.supportedValuesOf(k) || [];
+				o[k + 'Count'] = v.length;
+				o[k + 'Hash'] = hash(v.join(','));
+			} catch (e) { o[k + 'Count'] = -1; }
+		});
+		return o;
+	});
+
+	/* ---- Timer resolution: hardware/engine clock granularity + RFP tell ----- *
+	 * The smallest non-zero gap performance.now() reports reflects the engine's
+	 * timer clamping. A coarse clamp (e.g. 100ms / 1ms) is the fingerprint of
+	 * privacy.resistFingerprinting (Tor Browser / LibreWolf RFP) or cross-origin
+	 * isolation off -- itself an identifying trait and an anti-spoof tell. Pure
+	 * timing reads, nothing observable to the page's origin. */
+	D.register('timerResolution', function () {
+		var o = {};
+		try {
+			var min = Infinity, prev = performance.now(), n = 0, t;
+			for (var i = 0; i < 50000 && n < 30; i++) {
+				t = performance.now();
+				if (t > prev) { var d = t - prev; if (d < min) { min = d; } prev = t; n++; }
+			}
+			o.performanceNow = (min === Infinity) ? null : Math.round(min * 1e6) / 1e6; // ms, up to ns
+			// Date resolution (ms) for comparison with the high-res clock.
+			var dmin = Infinity, dp = Date.now(), dc, m = 0;
+			for (var j = 0; j < 500000 && m < 5; j++) { dc = Date.now(); if (dc > dp) { if (dc - dp < dmin) { dmin = dc - dp; } dp = dc; m++; } }
+			o.dateNow = (dmin === Infinity) ? null : dmin;
+			o.coarse = (o.performanceNow !== null && o.performanceNow >= 1); // >=1ms clamp => RFP-style
+			if (o.coarse && D.lie) { D.lie('coarse timer resolution (resist-fingerprinting / clamped clock)'); }
+		} catch (e) { return { supported: false }; }
+		return o;
+	});
 })();

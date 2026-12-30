@@ -5105,7 +5105,7 @@ function imgboard_fp_staff(string $key): array {
 const IMGBOARD_FP_PRECISE_WEIGHTS = [
 	'canvas' => 20, 'webgl' => 18, 'audio' => 16, 'fonts' => 14, 'screen' => 10,
 	'media' => 8, 'hw' => 8, 'text' => 8, 'emoji' => 8, 'voices' => 8,
-	'intl' => 6, 'css' => 6, 'math' => 6,
+	'intl' => 6, 'intlx' => 7, 'css' => 6, 'math' => 6,
 ];
 
 // The high-entropy, hardware-rooted groups used to SELECT match candidates from the

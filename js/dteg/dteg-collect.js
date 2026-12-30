@@ -697,6 +697,20 @@
 			return ok;
 		});
 
+		// The Intl-resolved locale should share a language with navigator.language.
+		// A clean split (e.g. navigator says fr-FR but Intl resolves to en-US) is a
+		// locale-spoofing tell. Only flags a clear base-language mismatch.
+		probe(o, 'localeMatch', function () {
+			var navLang = ((nav.language || (nav.languages && nav.languages[0]) || '') + '').toLowerCase().split('-')[0];
+			if (!navLang) { return null; }
+			var resolved = '';
+			try { resolved = (Intl.DateTimeFormat().resolvedOptions().locale || '').toLowerCase().split('-')[0]; } catch (e) { return null; }
+			if (!resolved) { return null; }
+			var ok = (navLang === resolved);
+			if (!ok) { lie('navigator.language (' + navLang + ') contradicts Intl locale (' + resolved + ')'); }
+			return ok;
+		});
+
 		var fails = 0, checked = 0;
 		for (var k in o) { if (o[k] === false) { fails++; checked++; } else if (o[k] === true) { checked++; } }
 		o.checked = checked;
