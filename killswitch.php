@@ -25,15 +25,15 @@ if ($mode === 'jsid') {
 	exit;
 }
 
-// Temp-JSID: message + down-since timestamps + a live elapsed timer.
+// Maintenance: message + down-since timestamps + a live elapsed timer.
 $since_hms   = gmdate('H:i:s', $since);
 $since_human = gmdate('l, j F Y \a\t H:i:s', $since) . ' UTC';
 ?>
 <!doctype html>
 <html>
-<head><meta charset="utf-8"><title>Temp-JSID</title></head>
+<head><meta charset="utf-8"><title>Maintenance</title></head>
 <body>
-Temp-JSID, the site will be right back up. :)
+Under maintenance, the site will be right back up. :)
 <br><br>
 Site has been down since: <?php echo $since_hms; ?>
 

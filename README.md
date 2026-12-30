@@ -232,7 +232,7 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   at once.
 
 ### Emergency controls
-- **JSID** (permanent, Root only) and **Temp-JSID** (temporary, any admin) killswitch with
+- **JSID** (permanent, Root only) and **Maintenance** (temporary, any admin) killswitch with
   a down-since timer.
 - **Schizo**: nuclear reset that deletes every board except `meta`, wipes it down to its
   stickied and locked threads, and fires all mods. Manager and Root only.
@@ -296,7 +296,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.3.7 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.3.8 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

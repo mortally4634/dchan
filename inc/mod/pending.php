@@ -124,9 +124,9 @@ $config['mod']['edit_board_names'] = 30;  // Admins only
 $config['mod']['custom_pages']['/boards'] = 'secure_POST boards';
 $config['mod']['custom_pages']['/nameroll']     = 'secure_POST nameroll';  // same permission as board names
 
-// Site killswitch: JSID (permanent, Owner only) and Temp-JSID (temporary, any
+// Site killswitch: JSID (permanent, Owner only) and Maintenance (temporary, any
 // admin). GET renders the control screen; POST (CSRF-checked) toggles it.
-$config['mod']['killswitch_temp'] = 30;  // Temp-JSID: any Admin
+$config['mod']['killswitch_temp'] = 30;  // Maintenance: any Admin
 $config['mod']['custom_pages']['/jsid']      = 'secure_POST jsid';
 $config['mod']['custom_pages']['/temp-jsid'] = 'secure_POST temp_jsid';
 
@@ -1992,7 +1992,7 @@ function imgboard_visible_boards($mod): array {
 }
 
 /* ----------------------------------------------------------------------- *
- *  Site killswitch (JSID / Temp-JSID)
+ *  Site killswitch (JSID / Maintenance)
  *
  *  State lives in imgboard_settings; a flag file in the web root lets nginx gate
  *  public pages (see docker/nginx/vichan.conf + killswitch.php). mod.php and
@@ -2126,7 +2126,7 @@ function imgboard_killswitch_set(string $mode, ?string $by): void {
 // Render the control screen for a killswitch kind ('jsid' or 'temp').
 function imgboard_killswitch_page(string $kind, $token) {
 	global $mod, $config;
-	echo mod_page($kind === 'jsid' ? 'JSID' : 'Temp-JSID', 'mod/killswitch.html', [
+	echo mod_page($kind === 'jsid' ? 'JSID' : 'Maintenance', 'mod/killswitch.html', [
 		'kind'  => $kind,
 		'mode'  => imgboard_killswitch_mode(),
 		'since' => imgboard_killswitch_since(),
@@ -2159,7 +2159,7 @@ function mod_temp_jsid(Context $ctx) {
 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		$new = imgboard_killswitch_mode() === 'temp' ? 'none' : 'temp';
 		imgboard_killswitch_set($new, $mod['username']);
-		modLog($new === 'temp' ? 'Activated Temp-JSID (site down)' : 'Deactivated Temp-JSID (site restored)');
+		modLog($new === 'temp' ? 'Activated Maintenance (site down)' : 'Deactivated Maintenance (site restored)');
 		header('Location: ?/' . imgboard_mod_ext('temp-jsid'), true, $config['redirect_http']);
 		return;
 	}
