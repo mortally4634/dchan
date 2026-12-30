@@ -99,6 +99,7 @@ try {
 	// The score is worked out here from the tells: a browser does not get to grade itself.
 	$tells = array_values(array_unique(array_merge(
 		imgboard_fp_server_tells($stable_hash, $data['components'] ?? null, $_SERVER),
+		imgboard_fp_is_copy($fp_hash, $cookie_id, $ip, $data['components'] ?? null) ? ['forged report: an exact copy of one another visitor sent'] : [],
 		imgboard_fp_clean_tells($data['lies'] ?? null)
 	)));
 	$trust = imgboard_fp_trust_from($tells);

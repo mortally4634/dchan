@@ -82,9 +82,76 @@ function imgboard_fp_server_tells(string $stable, $components, array $server): a
 	if ($hint !== '' && imgboard_fp_ua_brief($sent)['browser'] === 'Firefox') {
 		$tells[] = 'browser contradiction: says Firefox but sends Chrome-only headers';
 	}
+	// Browsers add these headers themselves and a page cannot change them.
+	$site = (string)($server['HTTP_SEC_FETCH_SITE'] ?? '');
+	if ($site !== '' && $site !== 'same-origin') {
+		$tells[] = 'forged report: it was not sent from one of our pages';
+	} elseif ($site === '' && ($server['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') {
+		$a = imgboard_fp_ua_brief($sent);
+		if (($a['browser'] === 'Chrome' && $a['os'] !== 'iPhone' && $a['os'] !== 'iPad' && $a['version'] >= 80) || ($a['browser'] === 'Firefox' && $a['os'] !== 'iPhone' && $a['os'] !== 'iPad' && $a['version'] >= 90)) {
+			$tells[] = "automation: says {$a['browser']} {$a['version']} but lacks headers that browser always sends";
+		}
+	}
 	$b = imgboard_browser_identify($components);
 	if ($b['tested'] && $b['fake']) $tells[] = "browser contradiction: says {$b['claim']}, but is really " . trim($b['name'] . ' ' . $b['version']);
 	return $tells;
+}
+
+// Did another visitor on another network already send exactly this report? A full report holds
+// timings that never repeat, so the same one twice means somebody recorded and replayed it.
+function imgboard_fp_is_copy(string $fp_hash, string $cookie_id, string $ip, $components): bool {
+	if (!is_array($components) || empty($components['clock']) || empty($components['collectMs']) || !empty($components['timerResolution']['coarse'])) return false;
+	imgboard_fp_log_table();
+	$q = prepare("SELECT DISTINCT `ip` FROM ``imgboard_fp_log`` WHERE `fp_hash` = :f AND `source` = 'fp' AND `cookie_id` <> :c LIMIT 20");
+	$q->bindValue(':f', $fp_hash);
+	$q->bindValue(':c', $cookie_id);
+	$q->execute();
+	foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $other) {
+		if (imgboard_client_key((string)$other) !== imgboard_client_key($ip) && imgboard_net_key((string)$other) !== imgboard_net_key($ip)) return true;
+	}
+	return false;
+}
+
+/* ---- Hints: worth knowing, never a penalty ------------------------------ */
+
+// Winter and summer offset of a time zone, or '' if it is unknown.
+function imgboard_fp_zone_clock(string $zone): string {
+	try {
+		$z = new DateTimeZone($zone ?: '-');
+		$year = date('Y');
+		return $z->getOffset(new DateTime("$year-01-15 UTC")) . '/' . $z->getOffset(new DateTime("$year-07-15 UTC"));
+	} catch (\Throwable $e) { return ''; }
+}
+
+// True when no place in this country (two letters) uses the browser's clock.
+function imgboard_fp_clock_abroad(string $zone, string $country): bool {
+	if (!preg_match('/\A[A-Z]{2}\z/', $country) || $country === 'XX' || preg_match('~^(UTC|GMT|Etc/|$)~', $zone)) return false;
+	$clock = imgboard_fp_zone_clock($zone);
+	$there = @DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, $country) ?: [];
+	if ($clock === '' || !$there) return false;
+	foreach ($there as $z) if (imgboard_fp_zone_clock($z) === $clock) return false;
+	return true;
+}
+
+// Plain sentences for the verdict: ['watch' => [...], 'info' => [...]].
+function imgboard_fp_hints(array $c, array $headers): array {
+	$get = fn(string $g, string $k) => is_scalar($c[$g][$k] ?? null) ? (string)$c[$g][$k] : '';
+	$watch = []; $info = [];
+	$fixed = !empty($c['timerResolution']['coarse']); // Tor Browser and LibreWolf give everyone the same answers
+	$country = (string)($headers['cf-ipcountry'] ?? '');
+	if (!$fixed && imgboard_fp_clock_abroad($get('locale', 'timezone'), $country)) {
+		$name = class_exists('Locale') ? Locale::getDisplayRegion('-' . $country, 'en') : $country;
+		$info[] = "Connects from $name, but its clock is set to " . $get('locale', 'timezone') . '. That usually means a VPN, or someone travelling.';
+	}
+	$first = fn(string $list) => strtolower(preg_split('/[-_,;]/', trim($list))[0] ?? '');
+	$sent = $first((string)($headers['accept-language'] ?? '')); $told = $first($get('nav', 'languages') ?: $get('nav', 'language'));
+	if ($sent !== '' && $sent !== '*' && $told !== '' && $sent !== $told) {
+		$info[] = 'Asks for pages in one language (' . mb_substr($sent, 0, 8) . ') but tells scripts another (' . mb_substr($told, 0, 8) . ').';
+	}
+	if (!$fixed && !empty($c['behavior']['rigidRhythm'])) {
+		$watch[] = 'Types with the exact rhythm of a machine: a script, or a password manager that types for the user.';
+	}
+	return ['watch' => $watch, 'info' => $info];
 }
 
 // Tells from a report, bounded, without the ones that only mean "privacy browser". Pages
@@ -125,11 +192,8 @@ function imgboard_fp_machine_key($c): string {
 	$w = (int)$get('screen', 'width'); $h = (int)$get('screen', 'height'); $cores = (int)$get('nav', 'hardwareConcurrency');
 	if ($os === 'Unknown system' || $w < 1 || $h < 1 || $cores < 1) return '';
 	// The same place has different names in different browsers (Kolkata / Calcutta): compare its clock.
-	try {
-		$zone = new DateTimeZone($get('locale', 'timezone') ?: '-');
-		$year = date('Y');
-		$clock = $zone->getOffset(new DateTime("$year-01-15 UTC")) . '/' . $zone->getOffset(new DateTime("$year-07-15 UTC"));
-	} catch (\Throwable $e) { return ''; }
+	$clock = imgboard_fp_zone_clock($get('locale', 'timezone'));
+	if ($clock === '') return '';
 	// Firefox names a similar card, not the exact one, so only the maker is comparable.
 	$gpu = '';
 	$renderer = $get('webgl', 'unmaskedRenderer') ?: $get('webgl', 'renderer');
@@ -234,6 +298,8 @@ function imgboard_fp_verdict(array $f): array {
 	if (!empty($f['machine_ban'])) $watch[] = 'Looks like the same computer as banned device FP ' . $f['machine_ban']['tag'] . ' (ban #' . $f['machine_ban']['ban_id'] . '), on the same network with another browser.';
 	elseif (!empty($f['browsers'])) $watch[] = 'Probably also uses ' . $n($f['browsers'], 'other browser', 'other browsers') . ' on the same computer.';
 	if (($f['cookies'] ?? 0) > 2) $watch[] = 'Used ' . $f['cookies'] . ' separate cookies, so it clears them or uses private windows.';
+	if (($f['networks_today'] ?? 0) > 4) $watch[] = 'Changes address quickly: ' . $f['networks_today'] . ' networks in the last 24 hours.';
+	foreach ($f['hints']['watch'] ?? [] as $line) $watch[] = $line;
 	if (!empty($f['removed']) && $f['removed'] >= 3 && $f['removed'] > ($f['posts'] ?? 0)) $watch[] = 'Most of its posts are gone (deleted, pruned or refused).';
 
 	if (!empty($f['browser']) && $f['browser']['tested']) {
@@ -241,6 +307,7 @@ function imgboard_fp_verdict(array $f): array {
 		$info[] = 'Browser: ' . $b['label'] . ' (' . $b['sure_text'] . ')' . ($b['fake'] && $b['claim'] !== '' ? ', although it says ' . $b['claim'] : '') . '.';
 	}
 	if (!empty($f['privacy'])) $info[] = 'Privacy protection: ' . $f['privacy'] . '. This is not suspicious by itself.';
+	foreach ($f['hints']['info'] ?? [] as $line) $info[] = $line;
 	if (($f['networks'] ?? 0) > 1) $info[] = 'Seen on ' . $f['networks'] . ' networks.';
 	$age = !empty($f['first']) ? time() - (int)$f['first'] : 0;
 	$new = $age < 86400;
@@ -347,6 +414,7 @@ function imgboard_fp_alerts_allowed(): bool {
 function imgboard_fp_alerts_count(): int {
 	if (!imgboard_fp_alerts_allowed()) return 0;
 	try {
+		imgboard_flood_alert();
 		imgboard_fp_alerts_table();
 		$q = query("SELECT COUNT(*) FROM ``imgboard_fp_alerts`` WHERE `seen` = 0");
 		return $q ? (int)$q->fetchColumn() : 0;

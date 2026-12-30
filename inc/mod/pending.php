@@ -1989,6 +1989,24 @@ function imgboard_pow_on(): bool {
 	return file_exists(imgboard_pow_flag());
 }
 
+// The flood guard (docker/nginx/guard.sh) makes flood.flag during a flood. While flood-off.flag
+// exists it does nothing.
+function imgboard_flood_on(): bool {
+	return file_exists(dirname(imgboard_pow_flag()) . '/flood.flag');
+}
+
+function imgboard_flood_guard_off_flag(): string {
+	return dirname(imgboard_pow_flag()) . '/flood-off.flag';
+}
+
+// Tell staff once per flood. Called wherever the alert count is shown.
+function imgboard_flood_alert(): void {
+	if (!imgboard_flood_on()) return;
+	if (imgboard_fp_alert('flood', ['detail' => 'The site is being flooded, so every visitor now gets the proof-of-work check and the public search is closed. Both end by themselves ten minutes after it calms down.'], 3600)) {
+		imgboard_push_send('Flood', 'The proof-of-work check turned itself on.', '/mod.php?/pow-check');
+	}
+}
+
 // Proof-of-work settings page (Turnstile-style on/off). The flag file is the source of truth
 // (nginx reads it). Shown as its own dashboard link next to Cloudflare Turnstile.
 function mod_pow_settings(Context $ctx) {
@@ -2013,12 +2031,20 @@ function mod_pow_settings(Context $ctx) {
 			}
 			modLog($want ? 'Turned the proof-of-work check on' : 'Turned the proof-of-work check off');
 		}
+		$guard = !empty($_POST['guard']);
+		$off = imgboard_flood_guard_off_flag();
+		if ($guard === file_exists($off)) {
+			if (!($guard ? @unlink($off) : @touch($off))) error('Could not change the flood guard.');
+			modLog($guard ? 'Turned the flood guard on' : 'Turned the flood guard off');
+		}
 		header('Location: ?/' . imgboard_mod_ext('pow-check'), true, $config['redirect_http']);
 		return;
 	}
 
 	echo mod_page('Proof-of-work check', 'mod/pow_check.html', [
 		'enabled' => imgboard_pow_on(),
+		'flood'   => imgboard_flood_on(),
+		'guard'   => !file_exists(imgboard_flood_guard_off_flag()),
 		'token'   => make_secure_link_token('pow-check'),
 	], $mod);
 }
@@ -4032,21 +4058,26 @@ function imgboard_fp_encrypt(?string $plain): ?string {
 	try {
 		if (!in_array('aes-256-gcm', openssl_get_cipher_methods(), true)) return $plain;
 		$iv = random_bytes(12); $tag = '';
-		$ct = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
+		// Device reports are repetitive JSON: compressed they take about a sixth of the space.
+		$small = strlen($plain) > 512 ? gzdeflate($plain, 6) : false;
+		$ct = openssl_encrypt($small === false ? $plain : $small, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
 		if ($ct === false || $tag === '') return $plain;
-		return 'FPE1:' . base64_encode($iv . $tag . $ct);
+		return ($small === false ? 'FPE1:' : 'FPZ1:') . base64_encode($iv . $tag . $ct);
 	} catch (\Throwable $e) { return $plain; }
 }
 
 // Inverse of imgboard_fp_encrypt. Non-"FPE1:" input is treated as legacy plaintext and
 // returned as-is; a tampered/undecryptable token returns '' (never partial plaintext).
 function imgboard_fp_decrypt(?string $stored): ?string {
-	if ($stored === null || $stored === '' || strncmp($stored, 'FPE1:', 5) !== 0) return $stored;
+	if ($stored === null || $stored === '') return $stored;
+	$packed = strncmp($stored, 'FPZ1:', 5) === 0;
+	if (!$packed && strncmp($stored, 'FPE1:', 5) !== 0) return $stored;
 	$key = imgboard_fp_crypt_key();
 	if ($key === '') return '';
 	$blob = base64_decode(substr($stored, 5), true);
 	if ($blob === false || strlen($blob) < 29) return '';
 	$plain = openssl_decrypt(substr($blob, 28), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($blob, 0, 12), substr($blob, 12, 16));
+	if ($packed && $plain !== false) $plain = @gzinflate($plain, 8 * IMGBOARD_FP_MAX_BYTES);
 	return $plain === false ? '' : $plain;
 }
 
@@ -4720,7 +4751,8 @@ function imgboard_fp_group_label(string $name): string {
 		'emojiRender' => 'Emoji / glyph rendering', 'cssHoudini' => 'Houdini / modern CSS',
 		'layoutMetrics' => 'Scrollbar / layout metrics', 'dateDeep' => 'Date / timezone transitions',
 		'webglPrecision' => 'WebGL shader precision', 'permsMatrix' => 'Permissions matrix',
-		'speechDetail' => 'Speech voices (detail)',
+		'speechDetail' => 'Speech voices (detail)', 'systemLook' => 'System fonts, controls and colours',
+		'glyphs' => 'Text sizes on the page', 'addedFonts' => 'Fonts added by other software',
 	];
 	return $map[$name] ?? $name;
 }
@@ -5067,15 +5099,16 @@ function imgboard_fp_staff(string $key): array {
 // count less so a coincidental match on them alone never reads as "same device".
 const IMGBOARD_FP_PRECISE_WEIGHTS = [
 	'canvas' => 20, 'webgl' => 18, 'audio' => 16, 'fonts' => 14, 'screen' => 10,
-	'media' => 8, 'hw' => 8, 'text' => 8, 'emoji' => 8, 'voices' => 8,
+	'media' => 8, 'codecs' => 8, 'hw' => 8, 'text' => 8, 'emoji' => 8, 'voices' => 8,
 	'intl' => 6, 'intlx' => 7, 'css' => 6, 'math' => 6,
+	'look' => 8, 'glyphs' => 10, 'added' => 10,
 ];
 
 // The high-entropy, hardware-rooted groups used to SELECT match candidates from the
 // signal index (two devices that share one of these are worth scoring in full). Soft,
 // OS-shared groups (css/intl/math/hw/screen) are great for scoring but too common to
 // seed a candidate search on their own.
-const IMGBOARD_FP_STRONG_GROUPS = ['canvas', 'webgl', 'audio', 'fonts', 'voices', 'text', 'emoji', 'media'];
+const IMGBOARD_FP_STRONG_GROUPS = ['canvas', 'webgl', 'audio', 'fonts', 'voices', 'text', 'emoji', 'media', 'codecs', 'glyphs', 'added'];
 
 /* ----------------------------------------------------------------------- *
  *  Signal index (imgboard_fp_sig)
@@ -5892,6 +5925,9 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'machine_ban' => $can_bans && $can_raw && $latest ? imgboard_fp_machine_ban((string)$latest['stable_hash'], (string)$latest['ip'], '') : null,
 		'cookies'     => $can_ip ? count($cookie_ids) : 0,
 		'networks'    => $can_ip ? count($nets) : 0,
+		'networks_today' => $can_ip ? count(array_unique(array_map(fn($r) => imgboard_client_key((string)$r['ip']),
+			array_filter($rows, fn($r) => (int)$r['last_seen'] > time() - 86400)))) : 0,
+		'hints'       => $can_ip ? imgboard_fp_hints($components, $server_headers) : [],
 		'removed'     => $activity['counts']['removed'],
 		'posts'       => $activity['counts']['posts'],
 		'privacy'     => $can_ip ? $privacy : '',

@@ -1919,9 +1919,6 @@ function buildIndex($global_api = "yes") {
 			$content['pages'] = $pages;
 			$content['pages'][$page-1]['selected'] = true;
 			$content['btn'] = getPageButtons($content['pages']);
-			if ($mod) {
-				$content['pm'] = create_pm_header();
-			}
 
 			file_write($filename, Element($config['file_board_index'], $content));
 		}

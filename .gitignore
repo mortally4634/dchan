@@ -1,5 +1,6 @@
 ﻿# static html and json
 /*/*.html
+!/static/busy.html
 /*/*.json
 /.claude/
 /*/res

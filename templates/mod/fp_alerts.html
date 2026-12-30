@@ -5,14 +5,14 @@
 		.fp-alerts tr.unseen { font-weight: bold; }
 	</style>
 
-	<p>Detegrity raises an alert when a poster closely matches a banned device, or when many new visitors arrive at once. Nobody is banned automatically: check the evidence, then decide.</p>
+	<p>Detegrity raises an alert when a poster closely matches a banned device, or when many new visitors arrive at once. It also says when the site is being flooded. Nobody is banned automatically: check the evidence, then decide.</p>
 
 	<table class="modlog">
 		<tr><th>Time</th><th>Alert</th><th>Details</th></tr>
 		{% for a in alerts %}
 		<tr{% if not a.seen %} class="unseen"{% endif %}>
 			<td class="k">{{ a.time|date('Y-m-d H:i') }}</td>
-			<td class="k">{% if a.type == 'raid' %}Possible raid{% elseif a.type == 'attack' %}Attack mode{% else %}Possible ban evasion{% endif %}</td>
+			<td class="k">{% if a.type == 'raid' %}Possible raid{% elseif a.type == 'attack' %}Attack mode{% elseif a.type == 'flood' %}Flood{% else %}Possible ban evasion{% endif %}</td>
 			<td>
 				{% if a.fp_key %}<a href="?/fp/{{ a.fp_key|e }}">FP {{ a.fp_key|fp_tag }}</a>: {% endif %}{{ a.text|e }}
 				{% if a.ban_id %}<a href="?/edit_ban/{{ a.ban_id }}">Ban #{{ a.ban_id }}</a>.{% endif %}

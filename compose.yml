@@ -1,3 +1,8 @@
+# Container logs are capped, or a flood could fill the disk with access log lines.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
 services:
   web:
     build:
@@ -5,6 +10,8 @@ services:
       dockerfile: ./docker/nginx/Dockerfile
     container_name: vichan_web
     restart: unless-stopped
+    logging: *logs
+    mem_limit: 192m
     security_opt: ["no-new-privileges:true"]
     volumes:
       - ./local-instances/${INSTANCE:-0}/www:/var/www/html
@@ -24,6 +31,11 @@ services:
       - anubis
     links:
       - php
+    environment:
+      # The flood guard (docker/nginx/guard.sh) needs a host here before it turns the check on.
+      VICHAN_ANUBIS_DOMAINS: ${VICHAN_ANUBIS_DOMAINS:-example.com}
+      # Requests a second, for 15 seconds, that count as a flood. 0 turns the guard off.
+      VICHAN_FLOOD_RPS: ${VICHAN_FLOOD_RPS:-100}
     networks:
       - default
       - hs
@@ -34,6 +46,8 @@ services:
     image: ghcr.io/techarohq/anubis:v1.29.0
     container_name: vichan_anubis
     restart: unless-stopped
+    logging: *logs
+    mem_limit: 192m
     read_only: true
     cap_drop:
       - ALL
@@ -54,6 +68,11 @@ services:
       dockerfile: ./docker/php/Dockerfile
     container_name: vichan_php
     restart: unless-stopped
+    logging: *logs
+    # Under memory pressure a PHP request is stopped before the database is (see db below).
+    mem_limit: 1200m
+    pids_limit: 300
+    oom_score_adj: 500
     security_opt: ["no-new-privileges:true"]
     # Give up on a name lookup after 2 seconds, so a dead resolver cannot tie up every worker.
     dns_opt: ["timeout:2", "attempts:2"]
@@ -117,8 +136,15 @@ services:
   db:
     image: mysql:9.7.4
     # image: mariadb:lts # optional for more higher performance
+    # Sized for a small server: no replication log (the nightly dump is the backup) and no
+    # performance statistics, which together cost about 150 MB of memory and 1 GB of disk.
+    command: >-
+      mysqld --skip-log-bin --performance-schema=OFF --max-connections=80
+      --table-open-cache=400 --table-definition-cache=400 --innodb-log-buffer-size=8M
     container_name: vichan_db
     restart: unless-stopped
+    logging: *logs
+    oom_score_adj: -500
     security_opt: ["no-new-privileges:true"]
     volumes:
       - ./local-instances/${INSTANCE:-0}/db:/var/lib/mysql
@@ -137,12 +163,14 @@ services:
     image: redis:8.10.5
     container_name: vichan_redis
     restart: unless-stopped
+    logging: *logs
+    mem_limit: 128m
     security_opt: ["no-new-privileges:true"]
     volumes:
       - ./local-instances/${INSTANCE:-0}/redis:/data
     environment:
       REDIS_PASSWORD: ${VICHAN_CACHE_PASSWORD}
-    command: redis-server --requirepass ${VICHAN_CACHE_PASSWORD}
+    command: redis-server --requirepass ${VICHAN_CACHE_PASSWORD} --maxmemory 64mb --maxmemory-policy allkeys-lru
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${VICHAN_CACHE_PASSWORD}", "ping"]
       interval: 10s
@@ -158,6 +186,8 @@ services:
     image: cloudflare/cloudflared:2026.12.0
     container_name: vichan_cloudflared
     restart: unless-stopped
+    logging: *logs
+    mem_limit: 192m
     security_opt: ["no-new-privileges:true"]
     command: tunnel --no-autoupdate run
     environment:

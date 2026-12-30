@@ -345,4 +345,85 @@
 		} catch (e) { return { supported: false }; }
 		return o;
 	});
+
+	/* ---- The system's own look: menu fonts, form controls, theme colours ---- *
+	 * Read inside a shadow root, so the board's stylesheet cannot change them. They come from
+	 * the desktop (GTK, KDE, Windows, macOS) and stay the same when canvas reads are randomised. */
+	D.register('systemLook', function () {
+		var host = document.createElement('div');
+		try {
+			if (!host.attachShadow) { return { supported: false }; }
+			host.style.cssText = 'position:absolute;left:-9999px;top:0;width:600px;visibility:hidden';
+			var root = host.attachShadow({ mode: 'closed' }), box = document.createElement('div');
+			box.style.cssText = 'all:initial;display:block';
+			root.appendChild(box);
+			(document.body || document.documentElement).appendChild(host);
+			var out = {}, i, el, cs, fonts = [], colors = [], sizes = [];
+			el = document.createElement('span'); el.textContent = 'x'; box.appendChild(el);
+			['caption', 'icon', 'menu', 'message-box', 'small-caption', 'status-bar'].forEach(function (f) {
+				el.style.font = f; cs = getComputedStyle(el);
+				fonts.push([cs.fontFamily, cs.fontSize, cs.fontWeight].join(' '));
+			});
+			el.style.font = '';
+			['AccentColor', 'AccentColorText', 'ButtonFace', 'ButtonBorder', 'ButtonText', 'Canvas', 'CanvasText', 'Field', 'FieldText',
+				'GrayText', 'Highlight', 'HighlightText', 'LinkText', 'Mark', 'SelectedItem', 'VisitedText'].forEach(function (c) {
+				el.style.color = 'rgb(1, 2, 3)'; el.style.color = c; colors.push(getComputedStyle(el).color);
+			});
+			[['input', 'text'], ['input', 'checkbox'], ['input', 'radio'], ['input', 'range'], ['input', 'date'], ['input', 'file'],
+				['button'], ['select'], ['textarea'], ['progress'], ['meter']].forEach(function (c) {
+				var e = document.createElement(c[0]); if (c[1]) { e.type = c[1]; } if (c[0] === 'button') { e.textContent = 'Reply'; }
+				box.appendChild(e); var r = e.getBoundingClientRect();
+				sizes.push(Math.round(r.width) + 'x' + Math.round(r.height)); // whole pixels: page zoom moves the decimals
+			});
+			out.fonts = fonts.join('|'); out.colors = colors.join('|'); out.controls = sizes.join('|');
+			return out;
+		} catch (e) { return { supported: false }; }
+		finally { if (host.parentNode) { host.parentNode.removeChild(host); } }
+	});
+
+	/* ---- Text widths measured in the page instead of on a canvas ------------ *
+	 * Depends on the installed fonts, their versions and the text renderer. */
+	D.register('glyphs', function () {
+		var host = document.createElement('div');
+		try {
+			if (!host.attachShadow) { return { supported: false }; }
+			host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden';
+			var root = host.attachShadow({ mode: 'closed' }), out = [];
+			(document.body || document.documentElement).appendChild(host);
+			var texts = ['\ud83e\udd84\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\ud83c\udff3\ufe0f', '\u4e2d\u6587\u3042\ud55c\uae00', '\u0627\u0644\u0639\u0631\u0628\u064a\u0629',
+				'\u0939\u093f\u0928\u094d\u0926\u0940', '\u0e44\u0e17\u0e22', '\u05e2\u05d1\u05e8\u05d9\u05ea', '\u1200\u1218', '\u2654\u26a1\u2192\u221e\u222e', '\ud835\udd38\ud835\udcd0', 'AVA fi WAVE 0O1l'];
+			var made = texts.map(function (t) {
+				var e = document.createElement('span'); e.style.cssText = 'all:initial;position:absolute;white-space:nowrap;font:40px sans-serif'; e.textContent = t; root.appendChild(e); return e;
+			});
+			made.forEach(function (e) { var r = e.getBoundingClientRect(); out.push(Math.round(r.width) + 'x' + Math.round(r.height)); });
+			return { sizes: out.join('|') };
+		} catch (e) { return { supported: false }; }
+		finally { if (host.parentNode) { host.parentNode.removeChild(host); } }
+	});
+
+	/* ---- Fonts that come with other software, not with the system ----------- *
+	 * Kept apart from the core font list, which is part of the stable id. */
+	D.register('addedFonts', function () {
+		var host = document.createElement('div');
+		try {
+			if (!host.attachShadow) { return { supported: false }; }
+			var list = ['Aptos', 'Agency FB', 'Algerian', 'Bauhaus 93', 'Bodoni MT', 'Book Antiqua', 'Bookman Old Style', 'Century Gothic', 'Century Schoolbook', 'Garamond', 'Haettenschweiler',
+				'MS Reference Sans Serif', 'Monotype Corsiva', 'Rockwell', 'Tw Cen MT', 'Wingdings 2', 'Adobe Garamond Pro', 'Minion Pro', 'Myriad Pro', 'Source Sans Pro', 'Source Code Pro',
+				'Acumin Pro', 'Cascadia Code', 'Cascadia Mono', 'Fira Code', 'Fira Sans', 'Hack', 'Inconsolata', 'Iosevka', 'JetBrains Mono', 'Victor Mono', 'IBM Plex Sans', 'IBM Plex Mono',
+				'Inter', 'Lato', 'Montserrat', 'Open Sans', 'Oswald', 'Poppins', 'Raleway', 'Adwaita Sans', 'Bitstream Vera Sans', 'Carlito', 'Caladea', 'Comic Neue', 'EB Garamond', 'Gentium',
+				'Linux Libertine O', 'Libertinus Serif', 'Nimbus Sans', 'Noto Sans CJK JP', 'Noto Serif', 'Noto Sans Mono', 'Oxygen', 'Quicksand', 'Sarasa Gothic J', 'Source Han Sans', 'Symbola',
+				'Terminus', 'Twemoji Mozilla', 'URW Gothic', 'WenQuanYi Micro Hei', 'WenQuanYi Zen Hei', 'IPAexGothic', 'Meiryo', 'MS Mincho', 'NanumGothic', 'Yu Mincho', 'KaiTi', 'FangSong',
+				'Unifont', 'Dina', 'Proggy', 'OpenSymbol', 'Marlett', 'Lucida Bright', 'SF Pro Text', 'SF Mono', 'New York', 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo'];
+			host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden';
+			var root = host.attachShadow({ mode: 'closed' }), bases = ['monospace', 'serif'], cells = [];
+			var cell = function (family) { var e = document.createElement('span'); e.style.cssText = 'all:initial;position:absolute;white-space:nowrap;font-size:60px'; e.style.fontFamily = family; e.textContent = 'mmmWlli10@'; root.appendChild(e); return e; };
+			var base = bases.map(cell);
+			list.forEach(function (f) { cells.push(bases.map(function (b) { return cell('"' + f + '",' + b); })); });
+			(document.body || document.documentElement).appendChild(host); // laid out once for all of them
+			var w = base.map(function (e) { return e.offsetWidth; });
+			var found = list.filter(function (f, i) { return cells[i][0].offsetWidth !== w[0] || cells[i][1].offsetWidth !== w[1]; });
+			return { installed: found.join(','), count: found.length };
+		} catch (e) { return { supported: false }; }
+		finally { if (host.parentNode) { host.parentNode.removeChild(host); } }
+	});
 })();

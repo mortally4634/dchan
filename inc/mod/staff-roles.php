@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798639989;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798648463;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -77,6 +77,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>Device alerts</b> (?/fp-alerts): staff are warned when a poster closely matches a banned device, even after a change of address or cookies, and when many new visitors arrive at once. The post goes up as normal. Open the device page, compare the evidence, then decide.',
 			'A device page starts with a <b>verdict</b> in plain words, followed by a timeline of when each detail first turned up. A privacy browser (Tor Browser, LibreWolf, Brave) is only labelled and is never a reason to act. Trust drops only when a browser contradicts itself or sends faked data.',
 			'The device page now <b>names the exact browser</b>, for example <i>LibreWolf 162 on Linux</i>, with how sure it is and the reasons under <b>How we know</b>. It goes by what the browser can do, not by the name it gives, so a browser that pretends to be another one is marked <b>not true</b>. The browser alone is no reason to act: many people use the same one.',
+			'<b>New on device pages:</b> the verdict points out a clock that does not fit the country the visitor connects from (usually a VPN, or someone travelling), two different languages, typing with a machine\'s rhythm, and more than four networks in a day. These are hints and cost no trust. Two new spoof tells do cost trust: a report that is <b>an exact copy</b> of another visitor\'s, and a script that <b>only claims to be a browser</b>.',
+			'An alert of the type <b>Flood</b> means the site noticed far more requests than usual and is checking new visitors by itself. Search is closed until it is over. You do not have to do anything.',
 			'An alert can also say that a poster looks like <b>the same computer as a banned device</b> with another browser. That is a hint, not proof: two people in one home can look the same. Nobody is blocked because of it, so compare the posts before you act.',
 			'What happens to a near match is set on the <b>Blocks</b> page: <b>Warn</b> (the default) or <b>Enforce</b>, which also bans the match. Devices that many people share are never matched this way.',
 			'Post on the noticeboard.' ],
@@ -85,7 +87,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
 			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard. Each has its own settings page.',
-			'During a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. A Manager has to add the Cloudflare keys once.',
+			'<b>Automatic flood protection</b> is new: when far too many requests arrive, the site checks every new visitor with the proof-of-work check, closes search and puts everything back when it is over. It is on by default; the switch is on the Proof-of-work page.',
+			'If that is not enough during a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. A Manager has to add the Cloudflare keys once.',
 			'Turn <b>VPN / proxy blocking</b> on or off from the <b>Blocks</b> page (its own "panic mode" section, off by default): two switches &mdash; block VPN/proxy users from posting, refuse them the whole site, or both. The blocklist now covers commercial VPNs plus datacenter / hosting ranges (where most open proxies live), so it is a blunt instrument &mdash; enabling it can also catch cloud/CDN traffic. A nightly cron keeps the list current via <code>tools/update-vpn-lists.php</code>.',
 			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Maintenance).' ],
 		35 => [ 'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you, and staff below you only ever see their own inbox.',

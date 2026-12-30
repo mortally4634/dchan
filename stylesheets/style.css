@@ -1702,7 +1702,7 @@ span.pln {
 
 /* File selector */
 .dropzone {
-  color: #000;
+  color: inherit;
   cursor: default;
   margin: auto;
   padding: 0px 4px;
@@ -1710,7 +1710,7 @@ span.pln {
   min-height: 50px;
   max-height: 140px;
   transition: 0.2s;
-  background-color: rgba(200, 200, 200, 0.5);
+  background-color: rgba(127, 127, 127, 0.15);
   overflow-y: auto;
 }
 
@@ -1719,7 +1719,8 @@ span.pln {
 }
 
 .dropzone .file-hint {
-  color: rgba(0, 0, 0, 0.5);
+  color: inherit;
+  opacity: 0.75;
   cursor: pointer;
   position: relative;
   margin-bottom: 5px;
@@ -1730,12 +1731,12 @@ span.pln {
 }
 
 .file-hint:hover, .dropzone.dragover .file-hint {
-  color: rgba(0, 0, 0, 1);
+  opacity: 1;
   border-color: rgba(125, 125, 125, 0.8);
 }
 
 .dropzone.dragover {
-  background-color: rgba(200, 200, 200, 1);
+  background-color: rgba(127, 127, 127, 0.35);
 }
 
 .dropzone .file-thumbs {
@@ -1981,6 +1982,111 @@ iframe.poll {
 }
 #poll_integration .center { display: inline-block; margin: 0 8px; }
 #poll_integration a { color: #34538c; }
+
+/* === SMALL COMFORTS === Spacing and sizes only; colours stay with the themes. */
+div.boardlist:not(.bottom) {
+  padding: 3px 8px;
+}
+
+img.banner,
+img.board_image {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 6px;
+}
+
+/* A linked post must not land under the sticky board list. */
+.post_anchor,
+div.post {
+  scroll-margin-top: 2.6em;
+}
+
+a:focus-visible,
+input[type="submit"]:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid;
+  outline-offset: 1px;
+}
+
+.catalog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 6px 0;
+}
+
+/* Long catalog text fades out instead of being cut through a line; a click still opens it. */
+.theme-catalog div.thread:not([style*="overflow-y: auto"]) {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+}
+
+table.modlog tr:hover > td {
+  background-color: rgba(127, 127, 127, 0.1);
+}
+
+@media screen and (max-width: 768px) {
+  /* Beside the thumbnail it looked lost, so it sits in the thread's corner. */
+  .hide-thread-link {
+    float: right !important;
+    margin: 0 4px 0 8px !important;
+    padding: 0 4px;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  body {
+    margin: 0 1px;
+  }
+
+  div.boardlist:not(.bottom) {
+    line-height: 1.7;
+  }
+
+  div.post.op {
+    margin-right: 0;
+    padding-left: 8px;
+  }
+
+  p.fileinfo {
+    margin-left: 8px;
+  }
+
+  div.post.reply {
+    box-sizing: border-box;
+    max-width: 100% !important;
+    margin: 0.3em 0;
+  }
+
+  div.post.reply div.body {
+    margin-left: 0.4em;
+    padding-right: 0.4em;
+  }
+
+  .post-image {
+    margin-left: 8px;
+  }
+
+  /* Phones zoom the page when a smaller field gets the focus. */
+  input[type="text"],
+  input[type="password"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate,
+  .bounce-container *,
+  .firework,
+  .firework::before,
+  .firework::after {
+    animation: none !important;
+  }
+}
 
 /* News / Rules / content-page header bar; themes may recolour it. */
 .imgboard-box-head { background: #98E; color: #000; }

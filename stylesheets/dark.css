@@ -200,3 +200,7 @@ span.heading {
 }
 
 .imgboard-box-head { background: #32DD72; color: #000; }
+
+/* Native controls and scroll bars follow the theme; embedded pages keep their own. */
+:root { color-scheme: dark; }
+iframe { color-scheme: light; }

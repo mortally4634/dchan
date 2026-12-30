@@ -194,3 +194,11 @@ body {
     transform: translateY(calc(100vh - 100px));
   }
 }
+
+/* Text that had the same colour as what is behind it */
+a, a:visited { color: #ffffff; }
+div.ban, td#upload_selection, div.dropzone-wrap, div#news, div.pages, div.files, #options_div, #alert_div { color: #000000; }
+:where(div.post.reply, div.files, div.pages, div.ban, div.subtitle, td#upload_selection, div#news, div.dropzone-wrap, #options_div, #alert_div) a,
+:where(div.post.reply, div.files, div.pages, div.ban, div.subtitle, td#upload_selection, div#news, div.dropzone-wrap, #options_div, #alert_div) a:visited { color: #0A3161; }
+div.post.op .intro span.subject { color: #ffffff; }
+.post.reply.highlighted a, .post.reply.highlighted a:visited { color: #ffffff; }

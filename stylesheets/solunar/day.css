@@ -214,7 +214,7 @@ img.banner, img.board_image {
 textarea, input {
     background-color: #FFF554; 
     border: 2px solid #ffcd00 !important;
-    color: #60DCEA;
+    color: #006400;
 }
 td#upload_selection {
     background: linear-gradient(180deg, rgba(255, 245, 84, 1) 0%, rgba(255, 205, 0, 1) 100%);

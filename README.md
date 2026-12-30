@@ -275,6 +275,12 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   Mullvad Browser, Zen, Waterfox, Brave, Vivaldi, Edge, Opera and plain Chromium are told apart, with the version, how sure
   it is and why. It goes by which web features exist (`js/dteg/dteg-engine.js`), so a browser with a false name is marked as
   such. Floorp and other exact copies of Firefox cannot be told from Firefox, and the page says so.
+- **Hints and forged reports** (`tools/selfcheck-dteg.php`): the verdict mentions a clock that does not fit the
+  country of the connection, a language mismatch, machine-like typing and quick address changes, all without
+  touching trust. An exact copy of another visitor's report, a report not sent from a page of the site, and a
+  script that only claims to be a browser are spoof tells.
+- Stored reports are compressed. After updating from before 2.5.9, run `php tools/compact-fingerprints.php` once in
+  the PHP container to shrink the old ones.
 - **Silent**: nothing DTEG does may show the visitor a prompt, an icon or a message. In browsers with fingerprint
   resistance (Tor Browser, LibreWolf) it never reads a canvas, because that puts a warning icon in the address bar. LibreWolf
   shows one for WebGL too, so WebGL is skipped there.
@@ -304,6 +310,19 @@ published IP ranges, so a spoofed User-Agent gains nothing; add another archive 
 Rules: `docker/anubis/policy.yaml`. The switch refuses
 until the host you are on is listed in `VICHAN_ANUBIS_DOMAINS`. If the check ever keeps staff
 out, `docker compose exec php rm /var/www/anubis-on.flag` turns it off.
+
+### Flood protection
+Works without an outside service (`docker/nginx/guard.sh`, `nginx.conf`, `vichan.conf`):
+- The web container counts requests every 5 seconds. More than `VICHAN_FLOOD_RPS` (100 a second) for
+  15 seconds is a flood: new visitors get the proof-of-work check, search closes, staff get an alert,
+  and everything goes back to normal after ten calm minutes. It needs `VICHAN_ANUBIS_DOMAINS`. Admins
+  can switch it off at `?/pow-check`.
+- Staff pages have their own PHP workers, so the mod panel stays usable while the site is busy.
+- Each visitor has limits on page requests, files, search and requests at the same time. Someone over
+  a limit sees `static/busy.html`.
+- Request sizes, run times, memory and log files are all capped, so a flood cannot fill the server.
+
+This handles floods of requests. It cannot help when an attack fills the internet connection itself.
 
 ### Search engines
 Canonical and link-preview tags, `DiscussionForumPosting` data on threads, `sitemap.xml` and
@@ -366,7 +385,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.5.8 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.5.9 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

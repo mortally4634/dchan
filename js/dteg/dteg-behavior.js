@@ -25,6 +25,7 @@
 	var lastDown = null;
 
 	function onKeyDown(e) {
+		if (e.repeat) { return; } // a held key repeats like a machine
 		var t = performance.now();
 		B.keydowns++;
 		if (lastDown !== null) { B.flights.push(t - lastDown); }
@@ -85,7 +86,7 @@
 		}
 		o.clicks = B.clicks; o.scrolls = B.scrolls; o.pastes = B.paste;
 		o.noMouse = (B.keydowns > 3 && B.mouseMoves === 0);        // typed with zero pointer motion
-		o.rigidRhythm = (o.flight.n > 6 && o.flight.sd < 2);       // near-perfectly regular keystrokes
+		o.rigidRhythm = (o.flight.n > 14 && o.flight.sd < 2);      // near-perfectly regular keystrokes
 		return o;
 	});
 })();

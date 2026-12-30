@@ -16,28 +16,20 @@
 		{# When filenames aren't stripped the public link shows the real filename; when they are,
 		   it stays the server name and the original is revealed in the (…) only to staff below. #}
 		{% set link_name = (config.show_filename and not stripped and file.filename and file.thumb != 'spoiler') ? file.filename : file.file %}
-		<p class="fileinfo"><span>File: <a href="{{ config.uri_img }}{{ file.file }}"{% if link_name|length > config.max_filename_display %} title="{{ link_name|e|bidi_cleanup }}"{% endif %}>{% if link_name|length > config.max_filename_display %}{{ link_name|truncate_filename(config.max_filename_display)|e|bidi_cleanup }}{% else %}{{ link_name|e|bidi_cleanup }}{% endif %}</a> <a class="file-download" href="{{ config.uri_img }}{{ file.file }}" {% if file.thumb == 'spoiler' or not file.filename or not show_name %}download{% else %}download="{{ file.filename|e|bidi_cleanup }}"{% endif %} title="Download">[&#128229;&#xFE0E;]</a></span><span class="unimportant">
-		(
-			{% if file.thumb == 'spoiler' %}
-				{% trans %}Spoiler Image{% endtrans %},
-			{% endif %}
-			{{ file.size|filesize }}
-			{% if file.width and file.height %}
-				, {{ file.width}}x{{ file.height }}
-				{% if config.show_ratio %}
-					, {{ ratio(file.width, file.height) }}
-				{% endif %}
-			{% endif %}
-			{% if stripped and staff_name and config.show_filename and file.filename %}
-				<span class="filename-wrap">,
+		<p class="fileinfo"><span>File: <a href="{{ config.uri_img }}{{ file.file }}"{% if link_name|length > config.max_filename_display %} title="{{ link_name|e|bidi_cleanup }}"{% endif %}>{% if link_name|length > config.max_filename_display %}{{ link_name|truncate_filename(config.max_filename_display)|e|bidi_cleanup }}{% else %}{{ link_name|e|bidi_cleanup }}{% endif %}</a> <a class="file-download" href="{{ config.uri_img }}{{ file.file }}" {% if file.thumb == 'spoiler' or not file.filename or not show_name %}download{% else %}download="{{ file.filename|e|bidi_cleanup }}"{% endif %} title="Download">[&#128229;&#xFE0E;]</a></span> <span class="unimportant">
+		({% if file.thumb == 'spoiler' %}{% trans %}Spoiler Image{% endtrans %}, {% endif %}
+			{{- file.size|filesize }}
+			{%- if file.width and file.height %}, {{ file.width}}x{{ file.height }}
+				{%- if config.show_ratio %}, {{ ratio(file.width, file.height) }}{% endif %}
+			{%- endif %}
+			{%- if stripped and staff_name and config.show_filename and file.filename %}<span class="filename-wrap">,
 				{% if file.filename|length > config.max_filename_display %}
 					<span class="postfilename" title="{{ file.filename|e|bidi_cleanup }}">{{ file.filename|truncate_filename(config.max_filename_display)|e|bidi_cleanup }}</span>
 				{% else %}
 					<span class="postfilename">{{ file.filename|e|bidi_cleanup }}</span>
-				{% endif %}
+				{%- endif -%}
 				</span>
-			{% endif %}
-)
+			{%- endif %})
 		</span>
 		{% include "post/image_identification.html" %}
 		{% include "post/file_controls.html" %}

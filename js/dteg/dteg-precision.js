@@ -86,7 +86,11 @@
 			pick(c, 'intlSupported', 'calendarHash'), pick(c, 'intlSupported', 'numberingSystemHash'),
 			pick(c, 'intlSupported', 'unitHash')
 		]);
-		v.media  = sub([pick(c, 'media', null), pick(c, 'mediaCaps', null)]);
+		// Fixed order and without "smooth", which browsers change with what was played lately.
+		var caps = c.mediaCaps || {};
+		v.codecs = sub([pick(c, 'media', null)].concat(['v0', 'v1', 'v2', 'v3', 'a0', 'a1'].map(function (k) {
+			return caps[k] ? String(caps[k]).charAt(0) + String(caps[k]).charAt(2) : '';
+		})));
 		v.css    = sub([pick(c, 'cssEnv', null), pick(c, 'cssMedia', null)]);
 
 		// --- hardware/display geometry: coarse but very sticky per machine ---
@@ -99,6 +103,13 @@
 			pick(c, 'nav', 'platform'), pick(c, 'nav', 'hardwareConcurrency'),
 			pick(c, 'nav', 'deviceMemory'), pick(c, 'nav', 'maxTouchPoints')
 		]);
+
+		// --- read from the page itself, so they survive randomised canvas and audio ---
+		// (2.5.9; a device last seen before that simply has none of them yet)
+		var fixed = !!(c.timerResolution && c.timerResolution.coarse); // Tor Browser, LibreWolf: made-up answers, same for all
+		v.look   = fixed ? '' : sub([pick(c, 'systemLook', 'fonts'), pick(c, 'systemLook', 'colors'), pick(c, 'systemLook', 'controls')]);
+		v.glyphs = fixed ? '' : sub([pick(c, 'glyphs', 'sizes')]);
+		v.added  = fixed ? '' : sub([pick(c, 'addedFonts', 'installed')]);
 
 		// drop empty groups so the server only compares what this device actually has
 		var out = {};
