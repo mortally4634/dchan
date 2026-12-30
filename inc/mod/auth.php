@@ -157,12 +157,23 @@ function login(string $username, string $password) {
 		if ($ok) {
 			if ($config['password_crypt_version'] > $version) {
 				// It's time to upgrade the password hashing method!
-				list ($user['version'], $user['password']) = crypt_password($password);
-				$query = prepare("UPDATE ``mods`` SET `password` = :password, `version` = :version WHERE `id` = :id");
-				$query->bindValue(':password', $user['password']);
-				$query->bindValue(':version', $user['version']);
+				list($new_version, $new_hash) = crypt_password($password);
+				$query = prepare("UPDATE ``mods`` SET `password` = :password, `version` = :version WHERE `id` = :id AND `password` = :old");
+				$query->bindValue(':password', $new_hash);
+				$query->bindValue(':version', $new_version);
 				$query->bindValue(':id', $user['id']);
+				$query->bindValue(':old', $user['password']);
 				$query->execute() or error(db_error($query));
+				if ($query->rowCount()) {
+					$user['password'] = $new_hash;
+				} else {
+					// Another login upgraded it first. Use that hash, or its session would end.
+					$query = prepare("SELECT `password` FROM ``mods`` WHERE `id` = :id");
+					$query->bindValue(':id', $user['id']);
+					$query->execute() or error(db_error($query));
+					$user['password'] = (string)$query->fetchColumn();
+					if (!test_password($user['password'], $new_version, $password)[1]) return false;
+				}
 			}
 
 			// example.com JSID: while JSID is active only the owner (Root, 40) may log in.
