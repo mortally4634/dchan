@@ -267,7 +267,7 @@
 	/* ---- WebGL shader precision + extension fingerprint (webgl2) ----------- */
 	D.register('webglPrecision', function () {
 		try {
-			if (D.canvasBlocked) { return { supported: false }; }
+			if (D.webglBlocked) { return { supported: false }; }
 			var c = document.createElement('canvas');
 			var gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
 			if (!gl) { return { supported: false }; }

@@ -271,8 +271,13 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 - **Same computer, other browser** (`?/fp/<hash>`, Admin): links two browsers on one computer when system, screen,
   processor count, clock and graphics maker agree *and* they share a network. Staff are alerted when a poster looks like
   a banned visitor who switched browsers. It is a hint and never blocks anyone.
+- **Exact browser** (`?/fp/<hash>`, Mod and up): names the browser itself, not the name it gives. LibreWolf, Tor Browser,
+  Mullvad Browser, Zen, Waterfox, Brave, Vivaldi, Edge, Opera and plain Chromium are told apart, with the version, how sure
+  it is and why. It goes by which web features exist (`js/dteg/dteg-engine.js`), so a browser with a false name is marked as
+  such. Floorp and other exact copies of Firefox cannot be told from Firefox, and the page says so.
 - **Silent**: nothing DTEG does may show the visitor a prompt, an icon or a message. In browsers with fingerprint
-  resistance (Tor Browser, LibreWolf) it never reads a canvas, because that puts a warning icon in the address bar.
+  resistance (Tor Browser, LibreWolf) it never reads a canvas, because that puts a warning icon in the address bar. LibreWolf
+  shows one for WebGL too, so WebGL is skipped there.
 - Next to a post, staff see only the address and the FP hash.
 
 ### Site settings
@@ -361,7 +366,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.5.7 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.5.8 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

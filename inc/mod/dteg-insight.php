@@ -82,6 +82,8 @@ function imgboard_fp_server_tells(string $stable, $components, array $server): a
 	if ($hint !== '' && imgboard_fp_ua_brief($sent)['browser'] === 'Firefox') {
 		$tells[] = 'browser contradiction: says Firefox but sends Chrome-only headers';
 	}
+	$b = imgboard_browser_identify($components);
+	if ($b['tested'] && $b['fake']) $tells[] = "browser contradiction: says {$b['claim']}, but is really " . trim($b['name'] . ' ' . $b['version']);
 	return $tells;
 }
 
@@ -168,16 +170,23 @@ function imgboard_fp_same_machine(string $device, string $key, array $nets, int 
 	$brief = fn($ua) => imgboard_fp_ua_brief((string)$ua);
 	$in = implode(',', array_map([$pdo, 'quote'], array_map('strval', [...$found, $device])));
 	$info = [];
-	$q = query("SELECT t.`stable_hash`, t.`user_agent`, t.`last_seen`, t.`ip` FROM ``imgboard_fp`` t
+	$q = query("SELECT t.`stable_hash`, t.`user_agent`, t.`components`, t.`last_seen`, t.`ip` FROM ``imgboard_fp`` t
 		JOIN (SELECT MAX(`id`) AS `id` FROM ``imgboard_fp`` WHERE `stable_hash` IN ($in) GROUP BY `stable_hash`) m ON m.`id` = t.`id`");
 	foreach ($q ? $q->fetchAll(PDO::FETCH_ASSOC) : [] as $r) $info[$r['stable_hash']] = $r;
+	$name = function (string $d) use ($info) {
+		static $names = [];
+		return $names[$d] ??= imgboard_browser_identify((array)json_decode((string)imgboard_fp_decrypt($info[$d]['components']), true), [], (string)$info[$d]['user_agent']);
+	};
 	$own = isset($info[$device]) ? $brief($info[$device]['user_agent'])['browser'] : '';
 	$out = [];
 	foreach ($found as $d) {
 		$d = (string)$d;
 		$b = isset($info[$d]) ? $brief($info[$d]['user_agent']) : null;
-		if (!$b || $b['browser'] === $own) continue; // the same browser is for the near matches to judge
-		$out[] = ['hash' => $d, 'tag' => imgboard_fp_tag($d), 'browser' => trim($b['browser'] . ' ' . $b['version']) . ' on ' . $b['os'],
+		if (!$b) continue;
+		// The same browser is for the near matches to judge. LibreWolf and Firefox both say Firefox,
+		// so look closer, but only when both reports are new enough to be sure.
+		if ($b['browser'] === $own && !($name($device)['tested'] && $name($d)['tested'] && $name($device)['name'] !== $name($d)['name'])) continue;
+		$out[] = ['hash' => $d, 'tag' => imgboard_fp_tag($d), 'browser' => $name($d)['label'],
 			'ip' => $info[$d]['ip'], 'last' => (int)$info[$d]['last_seen'], 'common' => count($all) > IMGBOARD_FP_COMMON_MACHINES];
 	}
 	usort($out, fn($a, $b) => $b['last'] <=> $a['last']);
@@ -227,6 +236,10 @@ function imgboard_fp_verdict(array $f): array {
 	if (($f['cookies'] ?? 0) > 2) $watch[] = 'Used ' . $f['cookies'] . ' separate cookies, so it clears them or uses private windows.';
 	if (!empty($f['removed']) && $f['removed'] >= 3 && $f['removed'] > ($f['posts'] ?? 0)) $watch[] = 'Most of its posts are gone (deleted, pruned or refused).';
 
+	if (!empty($f['browser']) && $f['browser']['tested']) {
+		$b = $f['browser'];
+		$info[] = 'Browser: ' . $b['label'] . ' (' . $b['sure_text'] . ')' . ($b['fake'] && $b['claim'] !== '' ? ', although it says ' . $b['claim'] : '') . '.';
+	}
 	if (!empty($f['privacy'])) $info[] = 'Privacy protection: ' . $f['privacy'] . '. This is not suspicious by itself.';
 	if (($f['networks'] ?? 0) > 1) $info[] = 'Seen on ' . $f['networks'] . ' networks.';
 	$age = !empty($f['first']) ? time() - (int)$f['first'] : 0;
@@ -264,6 +277,8 @@ function imgboard_fp_timeline(string $hash, bool $raw): array {
 				$now['Screen'] = $get('screen', 'width') !== '' ? $get('screen', 'width') . ' x ' . $get('screen', 'height') : '';
 				$now['Graphics'] = $get('webgl', 'unmaskedRenderer') ?: $get('webgl', 'renderer');
 				$now['Privacy'] = $get('privacy', 'label');
+				$id = imgboard_browser_identify($c, $headers, $ua);
+				$now['Identified browser'] = $id['tested'] && $id['label'] !== ($now['Browser'] ?? '') ? $id['label'] : '';
 			}
 		}
 		$fresh = [];

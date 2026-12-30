@@ -65,6 +65,14 @@
 				{% endfor %}
 			</td></tr>
 		{% endif %}
+		{% if browser %}
+		<tr id="browser"><td class="k">Browser</td><td>
+			<b style="font-size:1.15em">{{ browser.label|e }}</b> <span class="unimportant">({{ browser.sure_text|e }})</span>
+			{% if browser.build %}<br>Exact build: <code>{{ browser.build|e }}</code>{% endif %}
+			{% if browser.claim %}<br>Calls itself: {{ browser.claim|e }}{% if browser.fake %} <strong class="quote">&#9888; not true</strong>{% endif %}{% endif %}
+			<details><summary>How we know</summary><ul style="margin:2px 0 4px">{% for w in browser.why %}<li>{{ w|e }}</li>{% endfor %}</ul></details>
+		</td></tr>
+		{% endif %}
 		<tr><td class="k">SHA-256</td><td><code>{{ sha256 }}</code></td></tr>
 		<tr><td class="k">First seen</td><td>{{ first ? first|date('Y-m-d H:i') : '-' }}</td></tr>
 		<tr><td class="k">Last seen</td><td>{{ last ? last|date('Y-m-d H:i') : '-' }}</td></tr>

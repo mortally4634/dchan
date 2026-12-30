@@ -21,6 +21,7 @@
 use Vichan\Context;
 
 defined('TINYBOARD') or exit;
+require_once __DIR__ . '/dteg-browser.php';
 require_once __DIR__ . '/dteg-insight.php';
 require_once __DIR__ . '/site-settings.php';
 require_once dirname(__DIR__) . '/sanitize.php';
@@ -4714,7 +4715,7 @@ function imgboard_fp_group_label(string $name): string {
 		// Detegrity extra signal groups (dteg-extra.js)
 		'cssEnv' => 'CSS environment (gamut / prefs)', 'mediaCaps' => 'Media Capabilities (decode)',
 		'intlDeep' => 'Intl deep (formatters)', 'clock' => 'Clock resolution & jitter',
-		'jsEngine' => 'JS engine quirks', 'storageApis' => 'Storage APIs present',
+		'jsEngine' => 'JS engine quirks', 'engine' => 'Browser engine and version check', 'storageApis' => 'Storage APIs present',
 		'inputEnv' => 'Pointer / input environment', 'textMetrics' => 'Text metrics',
 		'emojiRender' => 'Emoji / glyph rendering', 'cssHoudini' => 'Houdini / modern CSS',
 		'layoutMetrics' => 'Scrollbar / layout metrics', 'dateDeep' => 'Date / timezone transitions',
@@ -5763,6 +5764,8 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		if (empty($device['Platform']) && $hv('sec-ch-ua-platform') !== '') $device['Platform'] = $hv('sec-ch-ua-platform');
 	}
 	foreach ($rows as &$r) { $r['network'] = imgboard_fp_network($r['ip'] ?? ''); } unset($r);
+	$browser = $can_ip && ($latest || $server_headers)
+		? imgboard_browser_identify($components, $server_headers, (string)($latest['user_agent'] ?? '')) : null;
 
 	$tag = imgboard_fp_tag($hash);
 	$notes = [];
@@ -5874,6 +5877,9 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 
 	$can_bans = hasPermission($config['mod']['view_banlist']);
 	$privacy = is_string($components['privacy']['label'] ?? null) ? $components['privacy']['label'] : '';
+	if ($browser && $browser['tested'] && preg_match('/^(Firefox with|Tor Browser or)/', $privacy)) { // the label is a guess, the browser is now known
+		$privacy = strpos($privacy, 'protection') !== false ? 'fingerprint protection is on' : 'fingerprint resistance is on';
+	}
 	// A home IPv6 connection changes address daily, so count networks, not addresses.
 	$nets = array_unique(array_map(fn($a) => imgboard_client_key((string)$a), array_keys($ips)));
 	$verdict = imgboard_fp_verdict([
@@ -5889,11 +5895,13 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'removed'     => $activity['counts']['removed'],
 		'posts'       => $activity['counts']['posts'],
 		'privacy'     => $can_ip ? $privacy : '',
+		'browser'     => $browser,
 		'first'       => $first,
 	]);
 
 	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
 		'verdict'     => $verdict,
+		'browser'     => $browser,
 		'same_machine' => $same_machine,
 		'timeline'    => $can_ip ? imgboard_fp_timeline($hash, $can_raw) : [],
 		'privacy'     => $can_ip ? $privacy : '',
@@ -6016,6 +6024,7 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	$lies = json_decode($latest['lies'] ?? '', true);
 	if (!is_array($lies)) $lies = [];
 	$alt = (count($cookie_ids) > 1 || count($ips) > 1);
+	$browser = imgboard_browser_identify($components, [], (string)$latest['user_agent']);
 	$first_seen = $latest['first_seen']; $last_seen = $latest['last_seen'];
 	foreach ($rows as $r) { $first_seen = min($first_seen, $r['first_seen']); $last_seen = max($last_seen, $r['last_seen']); }
 
@@ -6039,6 +6048,9 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 
 	$highlights = array_values(array_filter([
 		['label' => 'Trust',         'value' => $trust_shown],
+		['label' => 'Browser',       'value' => $browser['label'] . ' (' . $browser['sure_text'] . ')'],
+		$browser['build'] !== '' ? ['label' => 'Exact build', 'value' => $browser['build']] : null,
+		['label' => 'Calls itself',  'value' => ($browser['claim'] ?: 'nothing known') . ($browser['fake'] ? ' (NOT TRUE)' : '')],
 		['label' => 'Alt / evasion', 'value' => $alt ? ('YES - ' . count($cookie_ids) . ' cookies, ' . count($ips) . ' IPs') : 'no'],
 		$sfs_on ? ['label' => 'StopForumSpam', 'value' => $sfs['listed']
 			? ('LISTED' . ($sfs['confidence'] !== null ? ' (confidence ' . $sfs['confidence'] . '%)' : '') . ($sfs['frequency'] ? ', seen ' . $sfs['frequency'] . 'x' : '') . ($sfs['ip'] ? ' [' . $sfs['ip'] . ']' : ''))
@@ -6073,6 +6085,9 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	$L[] = '--- Summary ' . str_repeat('-', 52);
 	foreach ($highlights as $h) { $L[] = sprintf('%-17s: %s', $h['label'], $h['value']); }
 	$L[] = sprintf('%-17s: %s', 'Last user agent', $latest['user_agent']);
+	$L[] = '';
+	$L[] = '--- How the browser was identified ' . str_repeat('-', 29);
+	foreach ($browser['why'] as $w) { $L[] = '- ' . $w; }
 	$L[] = '';
 	$L[] = '--- Sightings ' . str_repeat('-', 50);
 	$L[] = sprintf('%-3s %-16s %-16s %-5s %-5s %-39s %-10s %-13s %s', '#', 'Last seen', 'First seen', 'Hits', 'Trust', 'IP', 'Network', 'Cookie', 'HWID');

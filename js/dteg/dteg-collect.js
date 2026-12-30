@@ -267,7 +267,16 @@
 		} catch (e) { return false; }
 	})();
 
+	// LibreWolf shows an icon for WebGL even with that resistance switched off. It says it is
+	// Firefox, but lacks the serial-port and speech features Firefox has had since 151 and 162.
+	var webglBlocked = canvasBlocked || (function () {
+		var m = /firefox\/(\d+)/i.exec(navigator.userAgent);
+		return !!m && +m[1] >= 151 && window.isSecureContext === true && !/android|mobile/i.test(navigator.userAgent) &&
+			!('serial' in navigator) && (+m[1] < 162 || !('SpeechRecognition' in window));
+	})();
+
 	window.DTEG.canvasBlocked = canvasBlocked; // for the other dteg-*.js files
+	window.DTEG.webglBlocked = webglBlocked;
 
 	// Stands in for the canvas hash of those browsers: random like the noise was, so two of them
 	// never look like the same device, but the same for the whole tab session.
@@ -344,7 +353,7 @@
 
 	function webglSignals(which) {
 		var o = {};
-		if (canvasBlocked) { return { unsupported: true }; } // LibreWolf shows a second icon for WebGL
+		if (webglBlocked) { return { unsupported: true }; } // LibreWolf shows an icon for WebGL
 		try {
 			var c = document.createElement('canvas');
 			var gl = c.getContext(which) || c.getContext('experimental-' + which);
