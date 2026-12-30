@@ -155,6 +155,13 @@ $config['mod']['custom_pages']['/ip-block'] = 'secure_POST ip_block';
 $config['mod']['edit_turnstile'] = 35;  // Manager + Root
 $config['mod']['custom_pages']['/turnstile'] = 'secure_POST turnstile';
 
+// APIs & integrations dashboard (?/apis): one place for Manager/Root to configure the
+// external services this board uses - Cloudflare Turnstile (captcha), StopForumSpam and
+// proxycheck.io (VPN/proxy). Toggles + keys live in imgboard_settings and override the env
+// defaults at load; no code change. Shares the Turnstile permission level.
+$config['mod']['edit_apis'] = 35;  // Manager + Root
+$config['mod']['custom_pages']['/apis'] = 'secure_POST apis';
+
 // Predefined ban reasons + curated visitor-facing messages, Admin-editable from
 // ?/reasons (gated on edit_pages_content, the same permission as edit-rules/news).
 $config['mod']['custom_pages']['/reasons'] = 'secure_POST reasons';
@@ -3092,6 +3099,61 @@ function mod_turnstile(Context $ctx) {
 		'sitekey'    => imgboard_setting_get('turnstile_sitekey', ''),
 		'has_secret' => imgboard_setting_get('turnstile_secret', '') !== '',
 		'token'      => make_secure_link_token('turnstile'),
+	], $mod);
+}
+
+/* -----------------------------------------------------------------------
+ *  APIs & integrations (?/apis)  - Manager/Root (config.mod.edit_apis)
+ *
+ *  One dashboard for every external service this board talks to: Cloudflare
+ *  Turnstile (captcha), StopForumSpam and proxycheck.io (VPN/proxy). Toggles and
+ *  keys are stored in imgboard_settings and override the env defaults at load
+ *  (see inc/instance-config.php), so nothing here needs a code change or restart.
+ *  Supersedes the Turnstile-only ?/turnstile page, which still works for old links.
+ * ----------------------------------------------------------------------- */
+function mod_apis(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['edit_apis']))
+		error($config['error']['noaccess']);
+
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		// Turnstile.
+		imgboard_setting_set('turnstile_enabled', !empty($_POST['ts_enabled']) ? '1' : '0');
+		imgboard_setting_set('turnstile_sitekey', mb_substr(trim((string)($_POST['ts_sitekey'] ?? '')), 0, 128));
+		$ts_secret = trim((string)($_POST['ts_secret'] ?? ''));
+		if ($ts_secret !== '')  // blank leaves the stored secret intact
+			imgboard_setting_set('turnstile_secret', mb_substr($ts_secret, 0, 128));
+
+		// StopForumSpam.
+		imgboard_setting_set('sfs_enabled', !empty($_POST['sfs_enabled']) ? '1' : '0');
+		imgboard_setting_set('sfs_reject',  !empty($_POST['sfs_reject'])  ? '1' : '0');
+
+		// proxycheck.io (VPN/proxy).
+		imgboard_setting_set('vpn_enabled', !empty($_POST['vpn_enabled']) ? '1' : '0');
+		$vpn_key = trim((string)($_POST['vpn_key'] ?? ''));
+		if ($vpn_key !== '')    // blank leaves the stored key intact
+			imgboard_setting_set('vpn_key', mb_substr($vpn_key, 0, 128));
+
+		modLog('Updated API / integration settings');
+		header('Location: ?/' . imgboard_mod_ext('apis'), true, $config['redirect_http']);
+		return;
+	}
+
+	// Checkbox state: the stored toggle when set, otherwise the effective (env) default.
+	$toggle = function (string $name, bool $fallback): bool {
+		$v = imgboard_setting_get($name, '');
+		return $v === '' ? $fallback : ($v === '1');
+	};
+
+	echo mod_page('APIs & integrations', 'mod/apis.html', [
+		'ts_enabled'    => $toggle('turnstile_enabled', false),
+		'ts_sitekey'    => imgboard_setting_get('turnstile_sitekey', ''),
+		'ts_has_secret' => imgboard_setting_get('turnstile_secret', '') !== '',
+		'sfs_enabled'   => $toggle('sfs_enabled', !empty($config['imgboard_sfs']['enabled'])),
+		'sfs_reject'    => $toggle('sfs_reject',  !empty($config['imgboard_sfs']['reject'])),
+		'vpn_enabled'   => $toggle('vpn_enabled', !empty($config['imgboard_vpn']['enabled'])),
+		'vpn_has_key'   => imgboard_setting_get('vpn_key', '') !== '' || !empty($config['imgboard_vpn']['api_key']),
+		'token'         => make_secure_link_token('apis'),
 	], $mod);
 }
 

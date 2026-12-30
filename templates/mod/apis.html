@@ -1,0 +1,82 @@
+<div class="apis-settings">
+	<style>
+		.apis-settings fieldset { margin: 0 0 18px; padding: 8px 12px 12px; }
+		.apis-settings legend { font-weight: bold; }
+		.apis-settings table { margin: 4px 0; }
+		.apis-settings th { text-align: left; padding: 4px 8px; white-space: nowrap; vertical-align: top; }
+		.apis-settings td { padding: 4px 8px; }
+		.apis-settings .status { font-weight: bold; }
+		.apis-settings .on  { color: #080; }
+		.apis-settings .off { color: #b00; }
+		.apis-settings .hint { margin: 2px 0 0; }
+	</style>
+
+	<p>
+		Configure the external services this board talks to. Toggles and keys are stored in the
+		database and take effect immediately &mdash; no code change or restart. A toggle left as a
+		site default here follows whatever the host environment (<code>.env</code>) sets.
+	</p>
+
+	<form method="post" action="?/apis">
+		<input type="hidden" name="token" value="{{ token }}">
+
+		<fieldset>
+			<legend>Cloudflare Turnstile &mdash; captcha</legend>
+			<p class="unimportant">
+				A privacy-friendly captcha shown when starting a new thread. Create a free widget at
+				<a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener">Cloudflare &rarr; Turnstile</a>,
+				then paste both keys and tick <em>Enabled</em>. While Turnstile is on, the built-in no-JS
+				image captcha is disabled so only one challenge shows.
+			</p>
+			<p class="hint">Status:
+				{% if ts_enabled and ts_sitekey and ts_has_secret %}<span class="status on">on</span>
+				{% elseif ts_enabled %}<span class="status off">enabled but keys incomplete</span>
+				{% else %}<span class="status off">off</span>{% endif %}</p>
+			<table>
+				<tr><th><label for="ts-enabled">Enabled</label></th>
+					<td><input type="checkbox" id="ts-enabled" name="ts_enabled" value="1"{% if ts_enabled %} checked{% endif %}></td></tr>
+				<tr><th><label for="ts-sitekey">Site key</label></th>
+					<td><input type="text" id="ts-sitekey" name="ts_sitekey" size="40" maxlength="128" autocomplete="off" value="{{ ts_sitekey|e }}"></td></tr>
+				<tr><th><label for="ts-secret">Secret key</label></th>
+					<td><input type="password" id="ts-secret" name="ts_secret" size="40" maxlength="128" autocomplete="off" placeholder="{% if ts_has_secret %}(stored &mdash; leave blank to keep){% else %}paste secret key{% endif %}">
+						<div class="unimportant">Stored write-only and never shown again. Leave blank to keep the current one.</div></td></tr>
+			</table>
+		</fieldset>
+
+		<fieldset>
+			<legend>StopForumSpam &mdash; known-spammer check</legend>
+			<p class="unimportant">
+				Checks poster IPs against the free <a href="https://www.stopforumspam.com/" target="_blank" rel="noopener">StopForumSpam</a>
+				abuser list (no key needed). A hit is shown as a flag on the mod IP / fingerprint pages and
+				docks the device's trust score. Optionally auto-reject new posts from listed IPs.
+			</p>
+			<p class="hint">Status: {% if sfs_enabled %}<span class="status on">on</span>{% else %}<span class="status off">off</span>{% endif %}{% if sfs_enabled and sfs_reject %} &middot; auto-reject <span class="status on">on</span>{% endif %}</p>
+			<table>
+				<tr><th><label for="sfs-enabled">Enabled</label></th>
+					<td><input type="checkbox" id="sfs-enabled" name="sfs_enabled" value="1"{% if sfs_enabled %} checked{% endif %}> <span class="unimportant">show flags &amp; dock trust</span></td></tr>
+				<tr><th><label for="sfs-reject">Auto-reject</label></th>
+					<td><input type="checkbox" id="sfs-reject" name="sfs_reject" value="1"{% if sfs_reject %} checked{% endif %}> <span class="unimportant">block new posts from listed IPs (needs Enabled)</span></td></tr>
+			</table>
+		</fieldset>
+
+		<fieldset>
+			<legend>proxycheck.io &mdash; VPN / proxy detection</legend>
+			<p class="unimportant">
+				Flags poster IPs that are VPNs or proxies on the mod pages, via
+				<a href="https://proxycheck.io/" target="_blank" rel="noopener">proxycheck.io</a>. Works without a
+				key at a low free quota; paste an API key to raise it. Display-only &mdash; it never blocks posting
+				on its own (that is the separate VPN panic switch under Blocks).
+			</p>
+			<p class="hint">Status: {% if vpn_enabled %}<span class="status on">on</span>{% else %}<span class="status off">off</span>{% endif %}{% if vpn_has_key %} &middot; API key stored{% endif %}</p>
+			<table>
+				<tr><th><label for="vpn-enabled">Enabled</label></th>
+					<td><input type="checkbox" id="vpn-enabled" name="vpn_enabled" value="1"{% if vpn_enabled %} checked{% endif %}></td></tr>
+				<tr><th><label for="vpn-key">API key</label></th>
+					<td><input type="password" id="vpn-key" name="vpn_key" size="40" maxlength="128" autocomplete="off" placeholder="{% if vpn_has_key %}(stored &mdash; leave blank to keep){% else %}optional &mdash; paste proxycheck.io key{% endif %}">
+						<div class="unimportant">Stored write-only. Leave blank to keep the current one.</div></td></tr>
+			</table>
+		</fieldset>
+
+		<p><input type="submit" value="Save"></p>
+	</form>
+</div>

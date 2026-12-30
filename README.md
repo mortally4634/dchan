@@ -145,9 +145,12 @@ new fingerprint details to it yourself (`?/edit-privacy`).
    every one of them (`inc/mod/pending.php`, `templates/footer.html`, `SECURITY.md`).
    The home page is `templates/imgboard_home.html`.
 7. Set the optional keys you want (Turnstile site/secret, `VICHAN_PROXYCHECK_KEY`); features
-   with no key simply stay off.
+   with no key simply stay off. The installer (`install.php`) also has an **APIs & integrations**
+   section for these, and Manager/Root can set them any time from **?/apis** on the mod dashboard
+   (stored in the DB, takes effect live, overrides the env defaults — no code change).
 8. Optional extra components (all off by default):
-   - **StopForumSpam** IP checks on the mod IP page: set `VICHAN_SFS_CHECK=1` (free, no key).
+   - **StopForumSpam** IP checks: set `VICHAN_SFS_CHECK=1` (free, no key) or flip it on at
+     **?/apis**. Flags listed IPs on the mod IP / fingerprint pages and docks their trust score.
    - **Offline staff push notifications**: in the `php` container run
      `php tools/gen-vapid.php`, put the printed VAPID keys in `inc/secrets.php` (or the `VICHAN_VAPID_*` env vars), and serve
      over HTTPS. Online notifications (the bell on `?/pending`) work without this.
@@ -296,7 +299,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.4.0 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.4.1 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

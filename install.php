@@ -973,6 +973,21 @@ if ($step == 0) {
 		$_SESSION['more'] .= "\n\$config['cookies']['secure_login_only'] = $secure_login_only;";
 	}
 
+	// APIs & integrations: prefill the installer form from the environment. These can all be
+	// changed later from the mod dashboard (?/apis). Written into inc/secrets.php on step 3.
+	$config['imgboard_turnstile'] = array(
+		'sitekey' => getenv('VICHAN_TURNSTILE_SITEKEY') !== false ? getenv('VICHAN_TURNSTILE_SITEKEY') : '',
+		'secret'  => getenv('VICHAN_TURNSTILE_SECRET') !== false ? getenv('VICHAN_TURNSTILE_SECRET') : '',
+	);
+	$config['imgboard_sfs'] = array(
+		'enabled' => getenv('VICHAN_SFS_CHECK') === '1',
+		'reject'  => getenv('VICHAN_SFS_REJECT') === '1',
+	);
+	$config['imgboard_vpn'] = array(
+		'enabled' => getenv('VICHAN_VPN_CHECK') !== '0',
+		'api_key' => getenv('VICHAN_PROXYCHECK_KEY') !== false ? getenv('VICHAN_PROXYCHECK_KEY') : '',
+	);
+
 	// Configuration notice at the top
 	$page['body'] = '<div class="ban"><h2>Configuration Note</h2>' .
 					'<p style="text-align:center;">The following settings can still be configured later. For more customization options, <a href="https://github.com/vichan-devel/vichan/wiki/config" target="_blank" rel="noopener noreferrer">check the Vichan configuration wiki.</a></p></div>';

@@ -112,8 +112,28 @@
 	</fieldset>
 
 	<fieldset>
+	<legend>APIs &amp; integrations</legend>
+		<p style="margin:0 0 8px">Optional external services. All can be changed later from the mod dashboard (<code>?/apis</code>).</p>
+
+		<label for="ts_sitekey">Cloudflare Turnstile &mdash; site key:</label>
+		<input type="text" id="ts_sitekey" name="imgboard_turnstile[sitekey]" value="{{ config.imgboard_turnstile.sitekey }}" size="40" autocomplete="off">
+
+		<label for="ts_secret">Cloudflare Turnstile &mdash; secret key:</label>
+		<input type="text" id="ts_secret" name="imgboard_turnstile[secret]" value="{{ config.imgboard_turnstile.secret }}" size="40" autocomplete="off">
+
+		<label for="sfs_enabled"><input type="checkbox" id="sfs_enabled" name="imgboard_sfs[enabled]" value="1"{% if config.imgboard_sfs.enabled %} checked{% endif %}> StopForumSpam &mdash; flag known-spammer IPs (no key needed)</label>
+
+		<label for="sfs_reject"><input type="checkbox" id="sfs_reject" name="imgboard_sfs[reject]" value="1"{% if config.imgboard_sfs.reject %} checked{% endif %}> StopForumSpam &mdash; also auto-reject posts from listed IPs</label>
+
+		<label for="vpn_enabled"><input type="checkbox" id="vpn_enabled" name="imgboard_vpn[enabled]" value="1"{% if config.imgboard_vpn.enabled %} checked{% endif %}> proxycheck.io &mdash; flag VPN / proxy IPs</label>
+
+		<label for="vpn_key">proxycheck.io &mdash; API key (optional, raises the free quota):</label>
+		<input type="text" id="vpn_key" name="imgboard_vpn[api_key]" value="{{ config.imgboard_vpn.api_key }}" size="40" autocomplete="off">
+	</fieldset>
+
+	<fieldset>
 	<legend>Miscellaneous</legend>
-		<label for="secure_trip_salt">Secure trip (##) salt:</label> 
+		<label for="secure_trip_salt">Secure trip (##) salt:</label>
 		<input type="text" id="secure_trip_salt" name="secure_trip_salt" value="{{ config.secure_trip_salt }}" size="40">
 
 		<label for="secure_password_salt">Poster password salt:</label>

@@ -274,7 +274,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.4.0';
+	$config['imgboard_dchan_version']     = '2.4.1';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -351,6 +351,27 @@
 		// affected (that is the separate proxycheck signal, left as display-only).
 		'reject'  => getenv('VICHAN_SFS_REJECT') === '1',
 	];
+
+	// Manager/Root can turn StopForumSpam and proxycheck.io on/off and paste the proxycheck
+	// key from the APIs dashboard (?/apis) with no code change: stored settings win over the
+	// env defaults above, exactly like the Turnstile keys. An unset setting leaves the env
+	// default in place. (SFS needs no key; proxycheck works keyless but a key raises the quota.)
+	if (function_exists('imgboard_setting_get')) {
+		try {
+			$sfs_state = imgboard_setting_get('sfs_enabled', '');
+			if     ($sfs_state === '1') $config['imgboard_sfs']['enabled'] = true;
+			elseif ($sfs_state === '0') $config['imgboard_sfs']['enabled'] = false;
+			$sfs_rej = imgboard_setting_get('sfs_reject', '');
+			if     ($sfs_rej === '1')   $config['imgboard_sfs']['reject'] = true;
+			elseif ($sfs_rej === '0')   $config['imgboard_sfs']['reject'] = false;
+
+			$vpn_state = imgboard_setting_get('vpn_enabled', '');
+			if     ($vpn_state === '1') $config['imgboard_vpn']['enabled'] = true;
+			elseif ($vpn_state === '0') $config['imgboard_vpn']['enabled'] = false;
+			$vpn_key = imgboard_setting_get('vpn_key', '');
+			if ($vpn_key !== '')        $config['imgboard_vpn']['api_key'] = $vpn_key;
+		} catch (\Throwable $e) { /* settings table not ready yet */ }
+	}
 
 	// Load the handlers for the pages above.
 	require_once __DIR__ . '/mod/pending.php';

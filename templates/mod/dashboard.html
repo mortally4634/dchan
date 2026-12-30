@@ -147,8 +147,8 @@
 		{% if mod|hasPermission(config.mod.view_banlist) %}
 			<li><a href="?/bans">{% trans 'Ban list' %}</a></li>
 		{% endif %}
-		{% if mod|hasPermission(config.mod.edit_turnstile) %}
-			<li><a href="?/turnstile">Cloudflare Turnstile</a></li>
+		{% if mod|hasPermission(config.mod.edit_apis) %}
+			<li><a href="?/apis" title="Configure Turnstile (captcha), StopForumSpam and proxycheck.io (VPN/proxy)">APIs &amp; integrations</a></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.pow_check) %}
 			<li><a href="?/pow-check">Proof-of-work check</a></li>
