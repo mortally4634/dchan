@@ -3651,6 +3651,60 @@ function imgboard_sfs_lookup(string $ip): array {
 	return $out;
 }
 
+// Cache-only StopForumSpam read for one IP: the stored row if there is one (stale or not),
+// otherwise not-listed. Never fires a live lookup, so bulk callers (the whole-table export)
+// never flood the API. Mirrors imgboard_fp_network's cache-only approach.
+function imgboard_ip_sfs_cache(string $ip): array {
+	$out = ['listed' => false, 'confidence' => null, 'frequency' => 0];
+	if ($ip === '') return $out;
+	try {
+		imgboard_sfs_cache_table();
+		$q = prepare("SELECT `listed`,`confidence`,`frequency` FROM ``imgboard_sfs_cache`` WHERE `ip` = :ip");
+		$q->bindValue(':ip', $ip);
+		if ($q->execute() && ($r = $q->fetch(PDO::FETCH_ASSOC))) {
+			return ['listed' => (bool)$r['listed'], 'confidence' => $r['confidence'] !== null ? (float)$r['confidence'] : null, 'frequency' => (int)$r['frequency']];
+		}
+	} catch (\Throwable $e) { /* cache table may not exist yet */ }
+	return $out;
+}
+
+// The worst StopForumSpam result across a set of IPs, for the fingerprint page (a device
+// may have several addresses). Any listed address makes the set listed; `confidence` and
+// `frequency` take the strongest hit and `ip` names the address that scored it. Leans on
+// imgboard_ip_sfs's per-IP cache; live lookups are capped so a device with many addresses
+// never floods the API or stalls the page. Pass $live=false (bulk exports) to read only the
+// cache and never fire a live lookup. Returns listed=false when disabled.
+function imgboard_sfs_for_ips(array $ips, bool $live = true): array {
+	global $config;
+	$out = ['listed' => false, 'confidence' => null, 'frequency' => 0, 'ip' => null, 'listed_count' => 0];
+	if (empty($config['imgboard_sfs']['enabled'])) return $out;
+	$checked = 0;
+	foreach ($ips as $ip) {
+		$ip = (string)$ip;
+		if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) continue;
+		if ($live && ++$checked > 12) break; // bound live lookups for devices with many addresses
+		$r = $live ? imgboard_ip_sfs($ip) : imgboard_ip_sfs_cache($ip);
+		if (empty($r['listed'])) continue;
+		$out['listed'] = true;
+		$out['listed_count']++;
+		$out['frequency'] = max($out['frequency'], (int)$r['frequency']);
+		$better = $out['ip'] === null
+			|| ($r['confidence'] !== null && ($out['confidence'] === null || $r['confidence'] > $out['confidence']));
+		if ($better) { $out['confidence'] = $r['confidence']; $out['ip'] = $ip; }
+	}
+	return $out;
+}
+
+// Trust penalty for a StopForumSpam hit: a listed address is a strong external abuse
+// signal, so it drags the device's trust down. Scaled by confidence when known
+// (0-100% -> 20-50 points), a flat 30 otherwise. Not listed -> no penalty.
+function imgboard_sfs_trust_penalty(array $sfs): int {
+	if (empty($sfs['listed'])) return 0;
+	$c = $sfs['confidence'] ?? null;
+	if ($c === null) return 30;
+	return max(20, min(50, (int)round((float)$c * 0.5)));
+}
+
 // Live lookup against proxycheck.io. Returns true if the IP is a proxy/VPN.
 function imgboard_vpn_lookup(string $ip): bool {
 	global $config;
@@ -5040,6 +5094,16 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	$components = json_decode((string)imgboard_fp_decrypt($latest['components'] ?? ''), true);
 	if (!is_array($components)) $components = [];
 
+	// StopForumSpam: this device's addresses checked against the known-abuser list. A hit is
+	// a strong external abuse signal, so it is surfaced as a flag AND docked from the trust
+	// score shown here (the stored, client-reported trust is left untouched). Staff who can
+	// see addresses only, and only when the integration is enabled.
+	$sfs = ($can_ip && !empty($config['imgboard_sfs']['enabled']))
+		? imgboard_sfs_for_ips(array_keys($ips)) : null;
+	$sfs_penalty = ($sfs && $sfs['listed']) ? imgboard_sfs_trust_penalty($sfs) : 0;
+	$trust_raw   = $latest['trust'] ?? null;
+	$trust_shown = ($trust_raw === null) ? null : max(0, (int)$trust_raw - $sfs_penalty);
+
 	$groups = []; $device = [];
 	if ($can_raw) {
 		foreach ($components as $group => $vals) {
@@ -5181,7 +5245,10 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'first'       => $first,
 		'last'        => $last,
 		'activity'    => $activity,
-		'trust'       => $latest['trust'] ?? null,
+		'trust'       => $trust_shown,
+		'trust_raw'   => $trust_raw,
+		'sfs'         => $sfs,
+		'sfs_penalty' => $sfs_penalty,
 		'user_agent'  => $can_ip ? ($latest['user_agent'] ?? '') : '',
 		'lies'        => $lies,
 		'device'      => $device,
@@ -5240,7 +5307,7 @@ function imgboard_fp_network(?string $ip): string {
 	return $cache[$ip] = $net;
 }
 
-function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name): ?string {
+function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name, bool $live_sfs = true): ?string {
 	$hash = preg_replace('/[^a-f0-9]/', '', $hash);
 	if ($hash === '') return null;
 
@@ -5265,14 +5332,25 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name)
 	$first_seen = $latest['first_seen']; $last_seen = $latest['last_seen'];
 	foreach ($rows as $r) { $first_seen = min($first_seen, $r['first_seen']); $last_seen = max($last_seen, $r['last_seen']); }
 
-	$highlights = [
-		['label' => 'Trust',         'value' => ($latest['trust'] === null ? '?' : $latest['trust'] . '/100')],
+	global $config;
+	$sfs_on = !empty($config['imgboard_sfs']['enabled']);
+	$sfs = $sfs_on ? imgboard_sfs_for_ips(array_keys($ips), $live_sfs) : ['listed' => false, 'confidence' => null, 'frequency' => 0, 'ip' => null];
+	$sfs_penalty = $sfs['listed'] ? imgboard_sfs_trust_penalty($sfs) : 0;
+	$trust_raw = $latest['trust'];
+	$trust_shown = ($trust_raw === null ? '?' : max(0, (int)$trust_raw - $sfs_penalty) . '/100'
+		. ($sfs_penalty ? ' (' . $trust_raw . ' -' . $sfs_penalty . ' StopForumSpam)' : ''));
+
+	$highlights = array_values(array_filter([
+		['label' => 'Trust',         'value' => $trust_shown],
 		['label' => 'Alt / evasion', 'value' => $alt ? ('YES - ' . count($cookie_ids) . ' cookies, ' . count($ips) . ' IPs') : 'no'],
+		$sfs_on ? ['label' => 'StopForumSpam', 'value' => $sfs['listed']
+			? ('LISTED' . ($sfs['confidence'] !== null ? ' (confidence ' . $sfs['confidence'] . '%)' : '') . ($sfs['frequency'] ? ', seen ' . $sfs['frequency'] . 'x' : '') . ($sfs['ip'] ? ' [' . $sfs['ip'] . ']' : ''))
+			: 'not listed'] : null,
 		['label' => 'Spoof tells',   'value' => count($lies) ? (count($lies) . ' (' . implode(', ', array_slice($lies, 0, 4)) . ')') : 'none'],
 		['label' => 'Sightings',     'value' => count($rows) . ' (' . count($cookie_ids) . ' cookies, ' . count($hwids) . ' hwids, ' . count($ips) . ' IPs)'],
 		['label' => 'First seen',    'value' => date('Y-m-d H:i', (int)$first_seen)],
 		['label' => 'Last seen',     'value' => date('Y-m-d H:i', (int)$last_seen)],
-	];
+	]));
 
 	$groups = [];
 	if ($can_raw) {
@@ -5501,7 +5579,7 @@ function imgboard_fp_zip_emit(bool $staff_only): void {
 	}
 	$count = 0;
 	foreach ($hashes as $h) {
-		$txt = imgboard_fp_report_text((string)$h, $can_raw, $role_name);
+		$txt = imgboard_fp_report_text((string)$h, $can_raw, $role_name, false);
 		if ($txt !== null) {
 			$zip->addFromString('fingerprint-' . preg_replace('/[^a-f0-9]/', '', (string)$h) . '.txt', $txt);
 			$count++;

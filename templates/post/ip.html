@@ -11,7 +11,7 @@
 		{% if post.mod and post.mod|hasPermission(config.mod.show_sensitive, board.uri) and post.unhashed_tripcode %}
 		 [<font color=#2e97c3 title="Raw tripcode entered by the poster">{{ post.unhashed_tripcode|escape('html') }}</font>]
 		{% endif %}
-		{% set fpk = post.fp_hash|fp_key(post.cookie_id) %}{% if fpk %} <span class="poster-fp" title="Fingerprint - click for everything it has done" style="margin:0px;">[<a class="ip-link" style="margin:0;" href="?/fp/{{ fpk }}">{{ fpk|fp_tag }}</a>]</span>{% set fpa = fpk|fp_alt %}{% if fpa.alt %}<a class="ip-link poster-alt" style="margin-left:4px;color:#fff;background:#b00;padding:0 4px;border-radius:3px;font-weight:bold;" title="Likely alt / ban evasion: {{ fpa.cookies }} cookie id(s) and {{ fpa.ips }} IP(s) share this fingerprint" href="?/fp/{{ fpk }}">&#9888; ALT</a>{% endif %}{% endif %}
+		{% set fpk = post.fp_hash|fp_key(post.cookie_id) %}{% if fpk %} <span class="poster-fp" title="Fingerprint - click for everything it has done" style="margin:0px;">[<a class="ip-link" style="margin:0;" href="?/fp/{{ fpk }}">{{ fpk|fp_tag }}</a>]</span>{% endif %}
 	{% elseif post.mod|hasPermission(config.mod.fp_hashed, board.uri) %}
 		{# Janitor: the hashed IP + fingerprint, shown in the same spot and style as the real
 		   IP is to higher ranks - just hashed (never a link, so the real address can't leak). #}

@@ -37,6 +37,11 @@
 		<span class="unimportant">Identical devices can share a fingerprint, so check the posts before acting.</span></p>
 	{% endif %}
 
+	{% if sfs and sfs.listed %}
+		<p><strong class="quote">&#9888; StopForumSpam:</strong> listed as abusive{% if sfs.confidence is not null %} (confidence {{ sfs.confidence }}%){% endif %}{% if sfs.frequency %}, seen {{ sfs.frequency }}&times;{% endif %}{% if sfs.ip %} &middot; <a href="?/IP/{{ sfs.ip|e }}">{{ sfs.ip|e }}</a>{% endif %}.
+		<span class="unimportant">Known spam source{% if sfs_penalty and trust is not null %} &mdash; trust docked {{ sfs_penalty }}{% endif %}.</span></p>
+	{% endif %}
+
 	<table class="modlog">
 		{% if staff is not null %}
 			<tr><td class="k">Staff</td><td>
@@ -62,7 +67,7 @@
 			<tr><td class="k">Cookies</td><td>{% for c in cookie_ids %}<a href="?/search/posts/{{ c|e }}"><code>{{ c[:12]|e }}</code></a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
 		{% endif %}
 		{% if trust is not null %}
-			<tr><td class="k">Trust</td><td>{{ trust }}/100 <span class="unimportant">(higher = fewer spoof tells)</span></td></tr>
+			<tr><td class="k">Trust</td><td>{{ trust }}/100 <span class="unimportant">(higher = fewer spoof tells)</span>{% if sfs_penalty %} <span class="quote" title="StopForumSpam listing docked {{ sfs_penalty }} from a reported {{ trust_raw }}/100">&minus;{{ sfs_penalty }} StopForumSpam</span>{% endif %}</td></tr>
 			<tr><td class="k">Spoof tells</td><td>{% for l in lies %}<span class="quote">{{ l|e }}</span>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</td></tr>
 		{% endif %}
 		{% for label, value in device %}

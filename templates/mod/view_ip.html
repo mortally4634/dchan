@@ -1,15 +1,14 @@
 {% if config.imgboard_sfs.enabled and sfs %}
 	<p class="imgboard-sfs" style="margin:4px 0;">
-		StopForumSpam:
-		{% if sfs.listed %}<strong style="color:#b00;">listed as abusive</strong>{% if sfs.confidence is not null %} (confidence {{ sfs.confidence }}%){% endif %}{% if sfs.frequency %}, seen {{ sfs.frequency }}x{% endif %}
-		{% else %}<span class="unimportant">not listed</span>{% endif %}
+		{% if sfs.listed %}<span class="poster-sfs" style="color:#fff;background:#b00;padding:0 4px;border-radius:3px;font-weight:bold;" title="Listed as a known spam source on stopforumspam.com; docks trust on linked device pages">&#9888; StopForumSpam: listed as abusive</span>{% if sfs.confidence is not null %} (confidence {{ sfs.confidence }}%){% endif %}{% if sfs.frequency %}, seen {{ sfs.frequency }}&times;{% endif %}
+		{% else %}StopForumSpam: <span class="unimportant">not listed</span>{% endif %}
 	</p>
 {% endif %}
 
 {% if fp_keys|length %}
 	<p class="unimportant" style="margin:4px 0;">
 		{% trans 'FPs associated with this IP' %}:
-		{% for k in fp_keys %}<a href="?/fp/{{ k.key|e }}">{{ k.tag|e }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+		{% for k in fp_keys %}<a href="?/fp/{{ k.key|e }}">{{ k.tag|e }}</a>{% if k.alt %}<a href="?/fp/{{ k.key|e }}" class="poster-alt" style="margin-left:3px;color:#fff;background:#b00;padding:0 3px;border-radius:3px;font-weight:bold;" title="Likely alt / ban evasion: this fingerprint spans several cookies/IPs">&#9888; ALT</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
 	</p>
 {% endif %}
 

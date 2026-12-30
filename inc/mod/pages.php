@@ -1036,7 +1036,11 @@ function mod_ip(Context $ctx, $cip) {
 	if (hasPermission($config['mod']['fp_hashed']) && function_exists('imgboard_fp_keys_at')) {
 		try {
 			foreach (imgboard_fp_keys_at($ip) as $k) {
-				$args['fp_keys'][] = [ 'key' => $k, 'tag' => function_exists('imgboard_fp_tag') ? imgboard_fp_tag($k) : substr($k, 0, 12) ];
+				$args['fp_keys'][] = [
+					'key' => $k,
+					'tag' => function_exists('imgboard_fp_tag') ? imgboard_fp_tag($k) : substr($k, 0, 12),
+					'alt' => function_exists('imgboard_fp_alt') ? !empty(imgboard_fp_alt($k)['alt']) : false,
+				];
 			}
 		} catch (\Throwable $e) { /* fp tables may not exist yet */ }
 	}
