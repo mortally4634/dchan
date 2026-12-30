@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798619940;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798626057;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -72,6 +72,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
 			'A post caught by the word or link blocklist is now quietly refused: the poster only sees the ordinary "Flood detected" message, is never banned and is never told a filter fired. A copy is kept in the deleted-posts archive (?/deleted) so you can see what was posted, with a moderation-log entry linking to it &mdash; a blocked link is stripped from that copy first (it may point at illegal content), while blocked words are kept as written. Repeats of the same blocked post are deduped so they cannot flood the archive.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role.',
+			'<b>Precise-match ban enforcement</b> (Blocks page, fingerprint section, off by default): the fingerprinting system can now catch an evader who rotated cookies/IP and even changed one signal but kept the same hardware &mdash; their device identity vector still near-matches a banned device. Start in <b>Warn</b> (staff just see a "near-matches a banned device" flag on the ?/fp page); switch to <b>Enforce</b> only once you trust it, and tune the match threshold up if it catches lookalikes. The fingerprint page also shows suspected alts, a near-match device list and a per-signal rarity / uniqueness readout.',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',

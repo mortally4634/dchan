@@ -82,6 +82,7 @@ $config['mod']['custom_pages']['/Blocks']                              = 'secure
 $config['mod']['custom_pages']['/vpn-block']                           = 'secure_POST vpn_block';
 $config['mod']['custom_pages']['/fp-bans']                             = 'fp_bans';
 $config['mod']['custom_pages']['/fp-bans/delete/(\d+)']                = 'secure fp_ban_delete';
+$config['mod']['custom_pages']['/fp-precise']                          = 'secure_POST fp_precise';
 $config['mod']['custom_pages']['/upgrade-db']                         = 'upgrade_db';
 $config['mod']['upgrade_db'] = 30;  // Admins only
 
@@ -3077,6 +3078,12 @@ function mod_blocks(Context $ctx) {
 	}
 	if ($can_fp) {
 		$args['fp_bans'] = imgboard_fp_bans_view();
+		$args['fp_precise'] = [
+			'can'       => hasPermission($config['mod']['ban'], '*') && hasPermission($config['mod']['show_ip'], '*'),
+			'mode'      => imgboard_fp_precise_ban_mode(),
+			'threshold' => (int)imgboard_setting_get('fp_precise_ban_threshold', '85'),
+			'token'     => make_secure_link_token('fp-precise'),
+		];
 	}
 
 	echo mod_page(_('Blocks'), 'mod/blocks.html', $args, $mod);
@@ -4377,7 +4384,17 @@ function imgboard_fp_ban_match(string $cookie_id, string $device, string $ip, $b
 	if ($board !== false) $q->bindValue(':board', (string)$board);
 	if ($ban_id !== null) $q->bindValue(':id', $ban_id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
-	if (!$ban = $q->fetch(PDO::FETCH_ASSOC)) return null;
+	if (!$ban = $q->fetch(PDO::FETCH_ASSOC)) {
+		// Opt-in: no exact fingerprint ban, but does this device's identity vector
+		// near-match a BANNED device's? (enforce mode only; default off.)
+		if ($device !== '' && imgboard_fp_precise_ban_mode() === 'enforce') {
+			$pm = imgboard_fp_precise_ban_match($device);
+			if ($pm !== null && ($board === false || empty($pm['board']) || (string)$pm['board'] === (string)$board)) {
+				return $pm;
+			}
+		}
+		return null;
+	}
 	$learn = (int)$ban['creator'] !== -1 ? '*' : $net; // -1 = automatic
 	if ($ban['by_cookie'] && $device !== '' && $learn !== '') {
 		$c = prepare("SELECT COUNT(*) FROM ``imgboard_fp_ban_ids`` WHERE `ban_id` = :b AND `device` <> ''");
@@ -4587,6 +4604,19 @@ function imgboard_fp_bans_view(): array {
 	}
 	unset($b);
 	return $bans;
+}
+
+// Precise-match ban mode + threshold. Cross-board matcher, so it needs an all-boards account.
+function mod_fp_precise(Context $ctx) {
+	global $config;
+	if (!hasPermission($config['mod']['ban'], '*') || !hasPermission($config['mod']['show_ip'], '*')) error($config['error']['noaccess']);
+	$mode = (string)($_POST['precise_mode'] ?? 'off');
+	if (!in_array($mode, ['off', 'warn', 'enforce'], true)) $mode = 'off';
+	$thr = max(55, min(100, (int)($_POST['precise_threshold'] ?? 85)));
+	imgboard_setting_set('fp_precise_ban', $mode);
+	imgboard_setting_set('fp_precise_ban_threshold', (string)$thr);
+	modLog('Set precise-match ban mode to ' . $mode . ' (threshold ' . $thr . '%)');
+	header('Location: ?/Blocks#fp', true, $config['redirect_http']);
 }
 
 // Lifting reaches across boards, so it needs an all-boards account.
@@ -5217,6 +5247,83 @@ function imgboard_fp_signal_alt_count(string $stable): int {
 	return imgboard_fp_signal_alt_counts([$k])[$k] ?? 0;
 }
 
+// A device's precise vector [grp => subhash] straight from the index (no decrypt).
+function imgboard_fp_sig_vector(string $stable_hash): array {
+	$stable_hash = preg_replace('/[^a-f0-9]/', '', $stable_hash);
+	if ($stable_hash === '') { return []; }
+	imgboard_fp_sig_table();
+	$out = [];
+	try {
+		$q = prepare("SELECT `grp`, `subhash` FROM ``imgboard_fp_sig`` WHERE `stable_hash` = :s");
+		$q->bindValue(':s', $stable_hash);
+		if ($q->execute()) { foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) { $out[$r['grp']] = $r['subhash']; } }
+	} catch (\Throwable $e) { /* index may be cold */ }
+	return $out;
+}
+
+/* ----------------------------------------------------------------------- *
+ *  Precise-match-aware bans  (opt-in, tunable)
+ *
+ *  Catches an evader who rotated cookies/IP and even changed a stable signal but
+ *  kept the same hardware profile: their identity vector still near-matches a
+ *  BANNED device's. Modes (imgboard_setting 'fp_precise_ban'):
+ *    off     - nothing (default).
+ *    warn    - staff see a "near-matches banned device" flag on ?/fp; NOT enforced.
+ *    enforce - imgboard_fp_ban_match() also returns a ban on a close vector match.
+ *  Threshold (imgboard_setting 'fp_precise_ban_threshold', default 85) tunes how
+ *  close the match must be. Default OFF + a high threshold + the warn-first workflow
+ *  keep false positives from silently banning innocent, similar devices.
+ * ----------------------------------------------------------------------- */
+
+function imgboard_fp_precise_ban_mode(): string {
+	$m = imgboard_setting_get('fp_precise_ban', 'off');
+	return in_array($m, ['off', 'warn', 'enforce'], true) ? $m : 'off';
+}
+
+function imgboard_fp_precise_ban_match(string $device, ?array $vector = null, ?int $threshold = null): ?array {
+	global $pdo;
+	$device = preg_replace('/[^a-f0-9]/', '', $device);
+	if ($device === '') { return null; }
+	$threshold ??= (int)imgboard_setting_get('fp_precise_ban_threshold', '85');
+	$threshold = max(55, min(100, $threshold));
+	if (!is_array($vector) || !$vector) { $vector = imgboard_fp_sig_vector($device); }
+	if (!$vector) { return null; }
+
+	imgboard_fp_ban_ids_table();
+	imgboard_fp_sig_table();
+	$rows = [];
+	try {
+		$q = query("SELECT DISTINCT f.`device`, f.`ban_id` FROM ``imgboard_fp_ban_ids`` f
+			INNER JOIN ``bans`` b ON b.`id` = f.`ban_id`
+			WHERE f.`device` <> '' AND (b.`expires` IS NULL OR b.`expires` > " . time() . ") LIMIT 1000");
+		$rows = $q ? $q->fetchAll(PDO::FETCH_ASSOC) : [];
+	} catch (\Throwable $e) { return null; }
+
+	$best = null;
+	foreach ($rows as $r) {
+		$bd = (string)$r['device'];
+		if ($bd === $device) { continue; } // exact match is handled by the normal path
+		$bv = imgboard_fp_sig_vector($bd);
+		if (!$bv) { continue; }
+		$sc = imgboard_fp_score_vector($vector, $bv, $threshold);
+		if ($sc === null) { continue; }
+		if ($best === null || $sc['score'] > $best['score']) {
+			$best = $sc + ['device' => $bd, 'ban_id' => (int)$r['ban_id']];
+		}
+	}
+	if ($best === null) { return null; }
+
+	try {
+		$b = prepare("SELECT `id`, `reason`, `board`, `created`, `expires`, `creator` FROM ``bans`` WHERE `id` = :i");
+		$b->bindValue(':i', $best['ban_id'], PDO::PARAM_INT);
+		$b->execute();
+		$ban = $b->fetch(PDO::FETCH_ASSOC);
+	} catch (\Throwable $e) { return null; }
+	if (!$ban) { return null; }
+	$ban['precise'] = ['score' => $best['score'], 'device' => $best['device'], 'tag' => imgboard_fp_tag($best['device']), 'diff' => $best['diff']];
+	return $ban;
+}
+
 // Score another device's precise vector against the viewed device's. Returns the
 // match row, or null if there is too little overlap / the score is below $min.
 function imgboard_fp_score_vector(array $self, array $other, int $min = 55): ?array {
@@ -5733,6 +5840,26 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		];
 	}
 
+	// Precise-match-aware bans: when the feature is on (warn or enforce), flag that this
+	// device near-matches a BANNED device's identity vector, so staff see the evasion.
+	$ban_near = null; $ban_near_mode = 'off';
+	if ($can_raw && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
+		$ban_near_mode = imgboard_fp_precise_ban_mode();
+		if ($ban_near_mode !== 'off') {
+			$bn = imgboard_fp_precise_ban_match($latest['stable_hash'] ?? $hash, $components['precise']['v']);
+			if ($bn !== null && isset($bn['precise'])) {
+				$ban_near = [
+					'ban_id' => (int)$bn['id'],
+					'score'  => (int)$bn['precise']['score'],
+					'tag'    => $bn['precise']['tag'],
+					'device' => $bn['precise']['device'],
+					'reason' => $bn['reason'],
+					'board'  => $bn['board'],
+				];
+			}
+		}
+	}
+
 	echo mod_page('FP ' . $tag, 'mod/imgboard_fp.html', [
 		'found'       => $rows || $activity['total'] || $activity['visits'],
 		'notes'       => $notes,
@@ -5767,6 +5894,8 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'rarity'            => $rarity,
 		'uniqueness'        => $uniqueness,
 		'cluster'           => $cluster,
+		'ban_near'          => $ban_near,
+		'ban_near_mode'     => $ban_near_mode,
 		'user_agent'  => $can_ip ? ($latest['user_agent'] ?? '') : '',
 		'lies'        => $lies,
 		'device'      => $device,

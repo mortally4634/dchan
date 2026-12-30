@@ -159,6 +159,16 @@
 	</details>
 	{% endif %}
 
+	{% if ban_near is defined and ban_near %}
+	<p style="margin:10px 0;padding:6px 10px;border-radius:4px;background:#b00;color:#fff;font-weight:bold;">
+		&#9888; Near-matches a <b>banned</b> device
+		(<a href="?/fp/{{ ban_near.device|e }}" style="color:#fff;text-decoration:underline;">{{ ban_near.tag|e }}</a>,
+		{{ ban_near.score }}% identity match{% if ban_near.board %} on /{{ ban_near.board|e }}/{% else %} site-wide{% endif %})
+		&mdash; ban #{{ ban_near.ban_id }}: {{ ban_near.reason }}
+		<span style="font-weight:normal">({{ ban_near_mode == 'enforce' ? 'enforced: this device is blocked too' : 'detection only (not enforced)' }})</span>
+	</p>
+	{% endif %}
+
 	{% if uniqueness is defined and uniqueness %}
 	<h3 id="identity">Device identity</h3>
 	<table class="modlog">
