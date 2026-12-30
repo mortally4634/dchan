@@ -3138,6 +3138,9 @@ function mod_apis(Context $ctx) {
 		if ($hc_secret !== '')
 			imgboard_setting_set('hcaptcha_secret', mb_substr($hc_secret, 0, 128));
 
+		// Built-in no-JS dchan captcha style (puzzle vs classic text).
+		imgboard_setting_set('imgboard_captcha_mode', ($_POST['captcha_mode'] ?? '') === 'text' ? 'text' : 'puzzle');
+
 		// StopForumSpam.
 		imgboard_setting_set('sfs_enabled', !empty($_POST['sfs_enabled']) ? '1' : '0');
 		imgboard_setting_set('sfs_reject',  !empty($_POST['sfs_reject'])  ? '1' : '0');
@@ -3168,6 +3171,8 @@ function mod_apis(Context $ctx) {
 		'recaptcha_secret'  => imgboard_setting_get('recaptcha_secret', '') !== '',
 		'hcaptcha_sitekey'  => imgboard_setting_get('hcaptcha_sitekey', ''),
 		'hcaptcha_secret'   => imgboard_setting_get('hcaptcha_secret', '') !== '',
+		'captcha_mode'      => imgboard_setting_get('imgboard_captcha_mode', 'puzzle') === 'text' ? 'text' : 'puzzle',
+		'builtin_captcha_on' => !empty($config['imgboard_captcha']),
 		'sfs_enabled'   => $toggle('sfs_enabled', !empty($config['imgboard_sfs']['enabled'])),
 		'sfs_reject'    => $toggle('sfs_reject',  !empty($config['imgboard_sfs']['reject'])),
 		'vpn_enabled'   => $toggle('vpn_enabled', !empty($config['imgboard_vpn']['enabled'])),

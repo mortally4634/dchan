@@ -274,7 +274,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.4.2';
+	$config['imgboard_dchan_version']     = '2.4.3';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

@@ -21,6 +21,26 @@
 		<input type="hidden" name="token" value="{{ token }}">
 
 		<fieldset>
+			<legend>Built-in dchan captcha &mdash; no JavaScript, no third party</legend>
+			<p class="unimportant">
+				The default new-thread challenge: a rasterised image, so the answer never appears in the page
+				markup and it needs no JavaScript or outside service. <strong>Puzzle</strong> mode varies the
+				task (count the shapes, a small sum, pick the odd word, type a token backwards) &mdash; easy
+				for a person but awkward to automate, since there is no fixed text to read and no off-the-shelf
+				solver targets it. <strong>Classic text</strong> is the older distorted-code style.
+				It is on unless a third-party captcha below is configured (then it steps aside).
+			</p>
+			<p class="hint">Currently: {% if builtin_captcha_on %}<span class="status on">on</span>{% else %}<span class="status off">off</span> <span class="unimportant">(a third-party captcha is active, or it is disabled in config)</span>{% endif %} &middot; style: <strong>{{ captcha_mode == 'text' ? 'Classic text' : 'Puzzle' }}</strong></p>
+			<table>
+				<tr><th><label for="cap-mode">Style</label></th>
+					<td><select id="cap-mode" name="captcha_mode">
+						<option value="puzzle"{% if captcha_mode != 'text' %} selected{% endif %}>Puzzle (recommended)</option>
+						<option value="text"{% if captcha_mode == 'text' %} selected{% endif %}>Classic text code</option>
+					</select></td></tr>
+			</table>
+		</fieldset>
+
+		<fieldset>
 			<legend>Cloudflare Turnstile &mdash; captcha</legend>
 			<p class="unimportant">
 				A privacy-friendly captcha shown when starting a new thread. Create a free widget at

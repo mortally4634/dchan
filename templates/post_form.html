@@ -71,8 +71,8 @@
 			<th>{% trans %}Verification{% endtrans %}</th>
 			<td>
 				<img {% if config.imgboard_captcha %}src{% else %}data-imgboard-src{% endif %}="/captcha.php" alt="{% trans %}captcha{% endtrans %}" style="vertical-align:middle;border:1px solid #ccc;background:#fff;">
-				<input class="captcha_text" type="text" name="captcha_text" size="8" maxlength="8" autocomplete="off" placeholder="{% trans %}type the text{% endtrans %}">
-				<div class="unimportant" style="font-size:11px;">{% trans %}Enter the characters shown. Reload the page for a new image.{% endtrans %}</div>
+				<input class="captcha_text" type="text" name="captcha_text" size="10" maxlength="12" autocomplete="off" placeholder="{% trans %}your answer{% endtrans %}">
+				<div class="unimportant" style="font-size:11px;">{% trans %}Solve the challenge shown. Reload the page for a new one.{% endtrans %}</div>
 			</td>
 		</tr>
 		{% endif %}

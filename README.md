@@ -258,8 +258,9 @@ Canonical and link-preview tags, `DiscussionForumPosting` data on threads, `site
 an Atom feed (`feed.xml`) of recent threads. Staff boards are never listed.
 
 ### Posting
-- Cloudflare Turnstile on new threads, image-captcha fallback, country flags from
-  Cloudflare's header.
+- Built-in no-JS captcha on new threads — a bespoke **puzzle** (count the shapes / small sum /
+  pick the odd word / type a token backwards; Classic distorted-text style also available), plus
+  optional Cloudflare Turnstile / reCAPTCHA / hCaptcha. Country flags from Cloudflare's header.
 - Extra upload types: WebM (with audio) and JPEG XL, AVIF, HEIC/HEIF, TIFF, ICO, PSD, MP4, all validated by ffmpeg or ImageMagick and thumbnailed. Ctrl+Enter submits the post form and quick reply.
 - Animated thumbnails: animated GIF, WebP and PNG (APNG) uploads get a thumbnail that plays on its own without being clicked (`inc/lib/animated.php`, toggle `imgboard_animated_thumbs`); still images and video are unaffected.
 - Admins and up can also attach OpenPGP files (`.asc`, `.gpg`, `.pgp`, `.sig`), offered as downloads.
@@ -301,7 +302,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.4.2 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.4.3 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 
