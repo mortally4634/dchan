@@ -29,6 +29,7 @@
 	imgboard_refuse_array_input();
 	require_once __DIR__ . '/integrations.php';
 	require_once __DIR__ . '/limits.php';
+	require_once __DIR__ . '/server-log.php';
 
 	/* ---------------------------------------------------------------
 	 * Site identity
@@ -222,6 +223,11 @@
 	$config['mod']['attack_mode'] = 30; // ADMIN
 	$config['mod']['custom_pages']['/attack-mode']                         = 'secure_POST attack_mode';
 
+	// The web server's red (attacks) and yellow (errors) log lines, with real addresses.
+	$config['mod']['server_logs'] = 30; // ADMIN
+	$config['mod']['custom_pages']['/server-(red|yellow)-logs']            = 'secure_POST server_log';
+	$config['mod']['custom_pages']['/server-(red|yellow)-logs/(\d+)']      = 'server_log';
+
 	// User fingerprint data: every visitor (posters + lurkers) with their
 	// fingerprint/hwid/cookie/IP, plus a .zip of per-visitor .txt files. The
 	// zip route is registered before the list so it is matched first. Manager+.
@@ -305,7 +311,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.6.6';
+	$config['imgboard_dchan_version']     = '2.6.7';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -373,6 +379,8 @@
 	// VPN/proxy panic mode (?/Blocks -> VPN/proxy, Admin+). Off by default; the whole-site
 	// switch 403s known VPN/proxy IPs here, like the darknet block above.
 	if (function_exists('imgboard_enforce_vpn_block')) imgboard_enforce_vpn_block();
+	// Addresses on StopForumSpam or AbuseIPDB (?/apis, Manager+). Off by default.
+	imgboard_enforce_listed();
 
 	// After secrets.php, so your own salts win and only public ones are replaced.
 	require_once __DIR__ . '/salts.php';

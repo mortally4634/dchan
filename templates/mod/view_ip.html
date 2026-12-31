@@ -9,6 +9,10 @@
 	<p style="margin:4px 0;">AbuseIPDB: {% if abuse is null %}<span class="unimportant">no answer</span>{% elseif abuse.score %}<strong>{{ abuse.score }}% abuse score</strong>, {{ abuse.reports }} report{{ abuse.reports == 1 ? '' : 's' }} in 90 days{% else %}<span class="unimportant">no abuse known</span>{% endif %}</p>
 {% endif %}
 
+{% if listed %}
+	<p style="margin:4px 0;"><strong>{% if listed == 'screamer' %}Gets the Screamer on every page{% else %}Blocked from every page{% endif %}</strong> because of these lists. <span class="unimportant">A Manager can exempt the address under APIs &amp; integrations.</span></p>
+{% endif %}
+
 {% if fp_keys|length %}
 	<p class="unimportant" style="margin:4px 0;">
 		{% trans 'FPs associated with this IP' %}:

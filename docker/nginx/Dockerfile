@@ -4,5 +4,5 @@ COPY . /code
 RUN adduser --system www-data \
   && adduser www-data www-data
 
-CMD [ "sh", "-c", "sh /code/docker/nginx/guard.sh & exec nginx -g 'daemon off;'" ]
+CMD [ "sh", "-c", "mkdir -p /var/www/html/inc; sh /code/docker/nginx/guard.sh & exec nginx -g 'daemon off;'" ]
 EXPOSE 80

@@ -115,6 +115,14 @@
 					<td><input type="checkbox" id="sfs-enabled" name="sfs_enabled" value="1"{% if sfs_enabled %} checked{% endif %}> <span class="unimportant">show flags &amp; dock trust</span></td></tr>
 				<tr><th><label for="sfs-reject">Auto-reject</label></th>
 					<td><input type="checkbox" id="sfs-reject" name="sfs_reject" value="1"{% if sfs_reject %} checked{% endif %}> <span class="unimportant">block new posts from listed IPs (needs Enabled)</span></td></tr>
+				<tr><th><label for="sfs-action">Listed visitors</label></th>
+					<td><select id="sfs-action" name="sfs_action">
+							<option value="">can use the site</option>
+							<option value="block"{% if listed.sfs.0 == 'block' %} selected{% endif %}>are blocked from every page (403)</option>
+							<option value="screamer"{% if listed.sfs.0 == 'screamer' %} selected{% endif %}>get the Screamer on every page</option>
+						</select>
+						from <input type="number" name="sfs_action_from" min="0" max="100" value="{{ listed.sfs.1 }}" style="width:5em" aria-label="lowest confidence"> % confidence
+						<div class="unimportant">0 means every listed address. Needs Enabled.</div></td></tr>
 			</table>
 		</fieldset>
 
@@ -170,6 +178,30 @@
 					<td><input type="password" id="abuse-key" name="abuse_key" size="40" maxlength="200" autocomplete="off" placeholder="{% if abuse_has_key %}(stored &mdash; leave blank to keep){% else %}paste key{% endif %}"></td></tr>
 				<tr><th><label for="abuse-reject">Refuse posts from</label></th>
 					<td><input type="number" id="abuse-reject" name="abuse_reject" min="0" max="100" value="{{ abuse_reject }}" style="width:5em"> <span class="unimportant">% and up. 0 never refuses. The lowest limit is 25.</span></td></tr>
+				<tr><th><label for="abuseipdb-action">Listed visitors</label></th>
+					<td><select id="abuseipdb-action" name="abuseipdb_action">
+							<option value="">can use the site</option>
+							<option value="block"{% if listed.abuseipdb.0 == 'block' %} selected{% endif %}>are blocked from every page (403)</option>
+							<option value="screamer"{% if listed.abuseipdb.0 == 'screamer' %} selected{% endif %}>get the Screamer on every page</option>
+						</select>
+						from <input type="number" name="abuseipdb_action_from" min="1" max="100" value="{{ listed.abuseipdb.1 }}" style="width:5em" aria-label="lowest score"> % score
+						<div class="unimportant">1 means every reported address, even one with a single old report. A free key allows 1,000 lookups a day; visitors after that are not checked until the next day.</div></td></tr>
+			</table>
+		</fieldset>
+
+		<fieldset>
+			<legend>Listed visitors &mdash; who is never blocked</legend>
+			<p class="unimportant">
+				For the "Listed visitors" choices above. While one is on, the address of every new visitor is sent to that service in
+				the background, not only of people who post. Staff are never blocked once they have logged in. A block ends after a week,
+				and the address is checked again. These lists also catch innocent people who share an address, for example on mobile
+				internet or a VPN. The Screamer clip flashes, which can trigger seizures, so use a high score for it.
+			</p>
+			<p class="hint">Right now: {{ listed_counts.block }} blocked, {{ listed_counts.screamer }} with the Screamer.</p>
+			<table>
+				<tr><th><label for="listed-allow">Never block</label></th>
+					<td><textarea id="listed-allow" name="listed_allow" rows="4" cols="42" placeholder="203.0.113.7 # a regular">{{ listed_allow|e }}</textarea>
+						<div class="unimportant">One address or range per line. A note after # is fine.</div></td></tr>
 			</table>
 		</fieldset>
 

@@ -29,6 +29,7 @@ $ctx = Vichan\build_context($config);
 
 check_login($ctx, true);
 if ($mod) imgboard_deliver_role_guide($mod);
+if ($mod) imgboard_listed_staff();
 
 // Mod pagination (Previous/Next) renders as GET <form>s that submit status=301 and
 // r=<?/board/N.html> back to mod.php, because a form can't carry the ?/… path in its

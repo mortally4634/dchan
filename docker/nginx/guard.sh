@@ -9,6 +9,15 @@ limit=${VICHAN_FLOOD_RPS:-100}
 step=${GUARD_STEP:-5}
 calm_needed=${GUARD_CALM:-120}
 
+# Red and yellow log lines for the staff pages (vichan.conf writes them, inc/server-log.php copies
+# them to the database). Emptied when big, so a flood cannot fill the disk.
+log=$root/inc/server.log
+(
+	while sleep 30; do
+		[ "$(wc -c 2>/dev/null < "$log" || echo 0)" -gt 8388608 ] && : > "$log"
+	done
+) &
+
 # The check can only send visitors back to hosts listed for Anubis. Without one, stay out of it.
 case "${VICHAN_ANUBIS_DOMAINS:-}" in ''|example.com) exit 0 ;; esac
 case "$limit" in ''|*[!0-9]*) limit=100 ;; esac

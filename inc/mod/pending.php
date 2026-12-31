@@ -1700,6 +1700,8 @@ const IMGBOARD_DEFAULT_PRIVACY = <<<'HTML'
 <ul>
 	<li>The site is served through <b>Cloudflare</b>, which handles your connection and sees your IP address. New threads may require a Cloudflare Turnstile challenge. Country flags are taken from Cloudflare.</li>
 	<li>IP addresses of people who post may be checked against a VPN and proxy detection service (proxycheck.io).</li>
+	<li>IP addresses of visitors may be checked against lists of addresses reported for spam or abuse (StopForumSpam, AbuseIPDB). A listed address can be blocked.</li>
+	<li>Requests that look like an attack are kept for up to 90 days, and requests that fail or are refused for up to 14 days, with the IP address, browser and visitor cookies that sent them.</li>
 	<li>The Tor and I2P mirrors do not see your real IP address; each visitor is given a stand-in address derived from a cookie.</li>
 </ul>
 <h4>Keeping and sharing</h4>
@@ -2634,10 +2636,14 @@ function mod_capcode_styles(Context $ctx) {
 // Blocklist entries (IPs / CIDRs), one per line; blank lines and #comments dropped.
 function imgboard_ip_blocklist(): array {
 	try {
-		$raw = imgboard_setting_get('ip_blocklist', '');
+		return imgboard_ip_lines(imgboard_setting_get('ip_blocklist', ''));
 	} catch (\Throwable $e) {
 		return [];
 	}
+}
+
+// The addresses and ranges in a list typed by staff, one per line, "# note" allowed.
+function imgboard_ip_lines(string $raw): array {
 	$out = [];
 	foreach (preg_split('/[\r\n]+/', $raw) as $line) {
 		$line = trim($line);
@@ -2701,7 +2707,7 @@ function imgboard_ipblock_sync_flags(): void {
 		if (strpos($e, '/') === false && @inet_pton($e) !== false) $want[$e] = true;
 	}
 	foreach (glob($dir . '/*') ?: [] as $f) {
-		if (!isset($want[basename($f)])) @unlink($f);
+		if (is_file($f) && !isset($want[basename($f)])) @unlink($f);
 	}
 	foreach (array_keys($want) as $ip) {
 		$p = $dir . '/' . $ip;
@@ -2717,6 +2723,9 @@ function imgboard_enforce_ip_block(): void {
 	if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'mod.php') return;
 	$list = imgboard_ip_blocklist();
 	if ($list && imgboard_ip_blocked((string)$_SERVER['REMOTE_ADDR'], $list)) {
+		// Somebody in a blocked range: a flag of their own closes the static pages to them too, until
+		// the list is next saved. IPv4 only, as an IPv6 network has endless addresses to make flags for.
+		if (strpos((string)$_SERVER['REMOTE_ADDR'], ':') === false) @touch(imgboard_ipblock_flag_dir() . '/' . $_SERVER['REMOTE_ADDR']);
 		http_response_code(403);
 		header('Content-Type: text/plain; charset=utf-8');
 		exit('403 Forbidden');
@@ -2965,6 +2974,7 @@ function imgboard_ipblock_view_args(): array {
 		'ban_count' => count($ban_list),
 		'anon_on'   => function_exists('imgboard_anon_block_on') ? imgboard_anon_block_on() : false,
 		'pow_on'    => function_exists('imgboard_pow_on') ? imgboard_pow_on() : false,
+		'listed'    => imgboard_listed_rules() ? imgboard_listed_counts() : null,
 		'token'     => make_secure_link_token('ip-block'),
 	];
 }
@@ -3104,6 +3114,14 @@ function mod_apis(Context $ctx) {
 			if (!preg_match('/\A[\w.\-]{0,200}\z/', $secret)) error('A key has characters it should not have. Nothing was saved.');
 		}
 
+		$allow = str_replace("\r", '', $text('listed_allow'));
+		if (strlen($allow) > 60000) error('The "never block" list is too long. Nothing was saved.');
+		foreach (imgboard_ip_lines($allow) as $line) {
+			if (@inet_pton($line) === false && !imgboard_ip_in_cidr(explode('/', $line)[0], $line)) {
+				error('"' . utf8tohtml($line) . '" is not an IP address or range. Nothing was saved.');
+			}
+		}
+
 		// Turnstile.
 		imgboard_setting_set('turnstile_enabled', !empty($_POST['ts_enabled']) ? '1' : '0');
 		imgboard_setting_set('turnstile_sitekey', mb_substr(trim((string)($_POST['ts_sitekey'] ?? '')), 0, 128));
@@ -3132,6 +3150,15 @@ function mod_apis(Context $ctx) {
 		imgboard_setting_set('sfs_enabled', !empty($_POST['sfs_enabled']) ? '1' : '0');
 		imgboard_setting_set('sfs_reject',  !empty($_POST['sfs_reject'])  ? '1' : '0');
 
+		// What happens to listed addresses (inc/integrations.php).
+		$before = imgboard_listed_rules();
+		foreach (['sfs' => 0, 'abuseipdb' => 1] as $name => $lowest) {
+			$action = (string)($_POST[$name . '_action'] ?? '');
+			imgboard_setting_set($name . '_action', in_array($action, IMGBOARD_LISTED_ACTIONS, true) ? $action : '');
+			imgboard_setting_set($name . '_action_from', (string)max($lowest, min(100, (int)($_POST[$name . '_action_from'] ?? 0))));
+		}
+		imgboard_setting_set('listed_allow', $allow);
+
 		// proxycheck.io (VPN/proxy).
 		imgboard_setting_set('vpn_enabled', !empty($_POST['vpn_enabled']) ? '1' : '0');
 		$vpn_key = trim((string)($_POST['vpn_key'] ?? ''));
@@ -3146,6 +3173,15 @@ function mod_apis(Context $ctx) {
 		imgboard_setting_set('cf_zone', $cf_zone);
 		foreach (['abuseipdb_key' => 'abuse_key', 'cf_token' => 'cf_token'] as $name => $field) {
 			if ($secrets[$field] !== '') imgboard_setting_set($name, $secrets[$field]); // blank keeps the stored one
+		}
+
+		// Whoever saves this must not lock themselves out.
+		imgboard_listed_staff();
+		imgboard_listed_sync();
+		if (imgboard_listed_rules() !== $before) {
+			$said = [];
+			foreach (imgboard_listed_rules() as $name => list($action, $from)) $said[] = ($name === 'sfs' ? 'StopForumSpam' : 'AbuseIPDB') . " from $from%: $action";
+			modLog('Listed addresses: ' . ($said ? implode(', ', $said) : 'no longer blocked'));
 		}
 
 		modLog('Updated API / integration settings');
@@ -3177,6 +3213,10 @@ function mod_apis(Context $ctx) {
 		'abuse_enabled' => imgboard_setting_get('abuseipdb_enabled', '') === '1',
 		'abuse_has_key' => imgboard_setting_get('abuseipdb_key', '') !== '',
 		'abuse_reject'  => (int)imgboard_setting_get('abuseipdb_reject', '0'),
+		'listed'        => ['sfs' => [imgboard_setting_get('sfs_action', ''), (int)imgboard_setting_get('sfs_action_from', '0')],
+			'abuseipdb' => [imgboard_setting_get('abuseipdb_action', ''), (int)imgboard_setting_get('abuseipdb_action_from', '25')]],
+		'listed_allow'  => imgboard_setting_get('listed_allow', ''),
+		'listed_counts' => imgboard_listed_counts(),
 		'cf_zone'       => imgboard_setting_get('cf_zone', ''),
 		'cf_has_token'  => imgboard_setting_get('cf_token', '') !== '',
 		'cf_auto'       => imgboard_setting_get('cf_auto', '') === '1',
@@ -3707,7 +3747,12 @@ function imgboard_ip_sfs(string $ip): array {
 			return ['listed' => (bool)$r['listed'], 'confidence' => $r['confidence'] !== null ? (float)$r['confidence'] : null, 'frequency' => (int)$r['frequency']];
 		}
 	}
+	if (imgboard_service_paused('sfs')) return $out;
 	$res = imgboard_sfs_lookup($ip);
+	if ($res === null) { // no answer: nobody is blocked for it, and it is asked again soon
+		imgboard_service_pause('sfs', 60);
+		return $out;
+	}
 	$ins = prepare("REPLACE INTO ``imgboard_sfs_cache`` (`ip`,`listed`,`confidence`,`frequency`,`time`) VALUES (:ip,:l,:c,:f,:t)");
 	$ins->bindValue(':ip', $ip);
 	$ins->bindValue(':l', $res['listed'] ? 1 : 0, PDO::PARAM_INT);
@@ -3718,14 +3763,14 @@ function imgboard_ip_sfs(string $ip): array {
 	return $res;
 }
 
-function imgboard_sfs_lookup(string $ip): array {
+// Null when the service did not give a usable answer.
+function imgboard_sfs_lookup(string $ip): ?array {
+	global $config;
 	$out = ['listed' => false, 'confidence' => null, 'frequency' => 0];
-	$url = 'https://api.stopforumspam.org/api?ip=' . rawurlencode($ip) . '&json';
-	$ctx = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 4, 'ignore_errors' => true]]);
-	$raw = @file_get_contents($url, false, $ctx);
-	if ($raw === false) return $out; // fail open: never block posting on a lookup failure
+	$api = $config['imgboard_api_urls']['sfs'] ?? 'https://api.stopforumspam.org/api';
+	list(, $raw) = imgboard_api_request('GET', $api . '?ip=' . rawurlencode($ip) . '&json');
 	$data = json_decode($raw, true);
-	if (!is_array($data) || !isset($data['ip']) || !is_array($data['ip'])) return $out;
+	if (!is_array($data) || !isset($data['ip']) || !is_array($data['ip'])) return null;
 	$ipd = $data['ip'];
 	$out['listed']     = !empty($ipd['appears']);
 	$out['frequency']  = (int)($ipd['frequency'] ?? 0);

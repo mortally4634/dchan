@@ -36,6 +36,12 @@
 			<td>{% if pow_on %}<strong style="color:#080">on</strong>{% else %}<span class="unimportant">off</span>{% endif %} &middot; <a href="?/pow-check">Proof-of-work check</a></td>
 		</tr>
 
+		<tr>
+			<td>Addresses on StopForumSpam / AbuseIPDB</td>
+			<td>(listed)</td>
+			<td>{% if listed %}<strong style="color:#080">on</strong> &middot; {{ listed.block }} blocked, {{ listed.screamer }} with the Screamer{% else %}<span class="unimportant">off</span>{% endif %} &middot; <a href="?/apis">APIs &amp; integrations</a></td>
+		</tr>
+
 		{# Active bans with a real IP, derived live #}
 		{% for b in bans %}
 		<tr>

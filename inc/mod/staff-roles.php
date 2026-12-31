@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798699449;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798701079;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -102,6 +102,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard. Each has its own settings page.',
 			'<b>Automatic flood protection</b> is new: when far too many requests arrive, the site checks every new visitor with the proof-of-work check, closes search and puts everything back when it is over. It is on by default; the switch is on the Proof-of-work page.',
 			'If that is not enough during a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. A Manager has to add the Cloudflare keys once.',
+			'<b>New: Server red logs</b> (dashboard, Security &amp; blocks) lists requests that look like an attack, with the address, fingerprints and what they tried. Tick lines to banish who sent them: block the address from every page, ban it (normal, Screamer or Blacklist), ban their devices, or all at once. Read the request first: a trick link can send an innocent visitor there.',
+			'<b>New: Server yellow logs</b> (dashboard, Logs &amp; data) lists errors and refused requests. Look here when someone says a page is broken.',
 			'Turn <b>VPN / proxy blocking</b> on or off from the <b>Blocks</b> page (its own "panic mode" section, off by default): two switches &mdash; block VPN/proxy users from posting, refuse them the whole site, or both. The blocklist now covers commercial VPNs plus datacenter / hosting ranges (where most open proxies live), so it is a blunt instrument &mdash; enabling it can also catch cloud/CDN traffic. A nightly cron keeps the list current via <code>tools/update-vpn-lists.php</code>.',
 			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Maintenance).' ],
 		35 => [ 'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you, and staff below you only ever see their own inbox.',
@@ -112,6 +114,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>New slider in Site settings:</b> <b>Proof-of-work difficulty</b>, from 1 to 6. If new visitors wait too long at the check, move it down one step; if scrapers get through, move it up. Everyone has to pass the check once more after a change.',
 			'If a staff login may have been stolen, use <b>Log out all other staff</b> on the Manage users page.',
 			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (the built-in no-JS dchan captcha, in Puzzle or Classic-text style, plus Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) proxycheck.io (flag VPN / proxy IPs, with an optional key), AbuseIPDB (how often an address was reported), Cloudflare attack mode and a check for leaked staff passwords. Saving asks for your password and takes effect at once.',
+			'<b>New on APIs &amp; integrations:</b> visitors whose address is on StopForumSpam or AbuseIPDB can be blocked from every page (403) or get the Screamer. Both are off until you choose. Pick a high score for the Screamer, because these lists also catch innocent people who share an address. Someone caught by mistake goes on the <b>Never block</b> list there.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],
 		40 => [ 'You own the site: JSID, the config editor, themes and raw HTML are yours alone.',
 			'Only you assign the Manager and Root roles.',

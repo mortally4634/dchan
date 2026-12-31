@@ -437,7 +437,7 @@ class Bans {
 	// can follow them to another address. Pass it only when it is known to be theirs.
 	// Returns the new ban's id.
 	// When a ban of this length ends, or false if it cannot be read.
-	static private function parse_length($length) {
+	static public function parse_length($length) {
 		$end = is_int($length) || ctype_digit($length) ? time() + (int)$length : self::parse_time($length);
 		return $end === false || $end > 4294967295 ? false : $end; // all the column can hold
 	}

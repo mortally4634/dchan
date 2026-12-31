@@ -220,6 +220,20 @@ try {
 	// Never leak anything to an unauthenticated poster.
 }
 
+// Last, because it may ask StopForumSpam and AbuseIPDB about the address.
+try {
+	if ($is_staff) imgboard_listed_staff();
+	elseif (!$banned) $banned = imgboard_listed_visit($ip);
+} catch (\Throwable $e) {
+	error_log('listed address check failed: ' . $e->getMessage());
+}
+
+try {
+	imgboard_server_log_tick();
+} catch (\Throwable $e) {
+	error_log('server log not saved: ' . $e->getMessage());
+}
+
 if ($banned) {
 	header('Content-Type: application/json');
 	echo json_encode([ 'banned' => 1, 'url' => '/banned.php' ]);

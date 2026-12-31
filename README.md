@@ -80,6 +80,11 @@ Notes:
 - Reset the database by stopping the stack and deleting `./local-instances/<INSTANCE>/db`;
   `install.sql` re-seeds on the next boot.
 
+## Upgrading to 2.6.7
+
+Run `docker compose up -d --build` and `docker compose restart web`, then `tools/imgboard-rebuild.php`.
+Without the restart the server log pages stay empty.
+
 ## Upgrading to 2.6.6
 
 Run `docker compose up -d --build`, `docker compose up -d --force-recreate anubis` and `docker compose restart web`,
@@ -172,6 +177,9 @@ new fingerprint details to it yourself (`?/edit-privacy`).
 8. Optional extra components (all off by default):
    - **StopForumSpam** IP checks: set `VICHAN_SFS_CHECK=1` (free, no key) or flip it on at
      **?/apis**. Flags listed IPs on the mod IP / fingerprint pages and docks their trust score.
+   - **Blocking listed visitors**: at **?/apis**, addresses on StopForumSpam or AbuseIPDB can be refused on every page
+     (403) or get the Screamer on every page, from a score you choose. Off by default. While it is on, every new
+     visitor's address is sent to that service. The page has a "Never block" list, and staff are never blocked.
    - **Offline staff push notifications**: in the `php` container run
      `php tools/gen-vapid.php`, put the printed VAPID keys in `inc/secrets.php` (or the `VICHAN_VAPID_*` env vars), and serve
      over HTTPS. Online notifications (the bell on `?/pending`) work without this.
@@ -326,6 +334,14 @@ passes the check once more after a change. After editing `policy.yaml` itself, r
 until the host you are on is listed in `VICHAN_ANUBIS_DOMAINS`. If the check ever keeps staff
 out, `docker compose exec php rm /var/www/anubis-on.flag` turns it off.
 
+### Server red and yellow logs
+Admins and up, on the dashboard (`inc/server-log.php`, rules in `docker/nginx/vichan.conf`):
+- **Server red logs** (`?/server-red-logs`): requests that look like an attack, with address, fingerprints, browser and what was
+  tried. Kept 90 days. Tick lines to banish who sent them: 403 on every page, a normal, Screamer or Blacklist ban, a ban on their
+  devices, the whole network, or all of these at once. Staff and the server's own network are always left alone.
+- **Server yellow logs** (`?/server-yellow-logs`): PHP and web server errors and refused requests. Kept 14 days.
+- Only what reaches this site's web server is covered, not logins to the server itself (SSH).
+
 ### Flood protection
 Works without an outside service (`docker/nginx/guard.sh`, `nginx.conf`, `vichan.conf`):
 - The web container counts requests every 5 seconds. More than `VICHAN_FLOOD_RPS` (100 a second) for
@@ -402,7 +418,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.6.6 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.6.7 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

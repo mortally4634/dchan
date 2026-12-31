@@ -1065,6 +1065,7 @@ function mod_ip(Context $ctx, $cip) {
 	$args['sfs'] = function_exists('imgboard_ip_sfs') ? imgboard_ip_sfs($ip) : null;
 	$args['abuse_on'] = imgboard_abuseipdb_on();
 	$args['abuse'] = imgboard_ip_abuse($ip);
+	$args['listed'] = imgboard_listed_action($ip);
 	$args['posts'] = [];
 
 	// Device fingerprints seen at this address, so the picture is complete from the IP

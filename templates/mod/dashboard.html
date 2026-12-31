@@ -136,7 +136,7 @@
 {% endif %}
 
 {# Security & blocks — blockers, challenges and emergency switches. #}
-{% if mod|hasPermission(config.mod.suggest_blocklists) or mod|hasPermission(config.mod.edit_blocklists) or mod|hasPermission(config.mod.edit_ipblock) or (mod|hasPermission(config.mod.ban) and mod|hasPermission(config.mod.show_ip)) or mod|hasPermission(config.mod.view_banlist) or mod|hasPermission(config.mod.edit_turnstile) or mod|hasPermission(config.mod.pow_check) or mod|hasPermission(config.mod.edit_protection) or mod.type >= 30 %}
+{% if mod|hasPermission(config.mod.suggest_blocklists) or mod|hasPermission(config.mod.edit_blocklists) or mod|hasPermission(config.mod.edit_ipblock) or (mod|hasPermission(config.mod.ban) and mod|hasPermission(config.mod.show_ip)) or mod|hasPermission(config.mod.view_banlist) or mod|hasPermission(config.mod.edit_turnstile) or mod|hasPermission(config.mod.pow_check) or mod|hasPermission(config.mod.edit_protection) or mod|hasPermission(config.mod.server_logs) or mod.type >= 30 %}
 <fieldset>
 	<legend>Security &amp; blocks</legend>
 	<ul>
@@ -150,6 +150,9 @@
 		{% if mod|hasPermission(config.mod.view_banlist, '*') and mod|hasPermission(config.mod.show_ip, '*') %}
 			{% set fp_alerts = imgboard_fp_alerts_count() %}
 			<li>{% if fp_alerts > 0 %}<strong>{% endif %}<a href="?/fp-alerts" title="Suspected ban evasion and raids">Detegrity alerts ({{ fp_alerts }})</a>{% if fp_alerts > 0 %}</strong>{% endif %}</li>
+		{% endif %}
+		{% if mod|hasPermission(config.mod.server_logs) %}
+			<li><a href="?/server-red-logs">Server red logs</a> <span class="unimportant">(attacks on the site, and who to banish)</span></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.view_banlist) %}
 			<li><a href="?/bans">{% trans 'Ban list' %}</a></li>
@@ -207,7 +210,7 @@
 {% endif %}
 
 {# Logs & data. #}
-{% if mod|hasPermission(config.mod.modlog) or mod|hasPermission(config.mod.view_deleted) or mod|hasPermission(config.mod.recent) or mod|hasPermission(config.mod.fp_data) %}
+{% if mod|hasPermission(config.mod.modlog) or mod|hasPermission(config.mod.view_deleted) or mod|hasPermission(config.mod.recent) or mod|hasPermission(config.mod.fp_data) or mod|hasPermission(config.mod.server_logs) %}
 <fieldset>
 	<legend>Logs &amp; data</legend>
 	<ul>
@@ -219,6 +222,9 @@
 		{% endif %}
 		{% if mod|hasPermission(config.mod.recent) %}
 			<li><a href="?/recent/25">{% trans 'Recent posts' %}</a></li>
+		{% endif %}
+		{% if mod|hasPermission(config.mod.server_logs) %}
+			<li><a href="?/server-yellow-logs">Server yellow logs</a> <span class="unimportant">(errors and refused requests)</span></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.fp_data) %}
 			<li><a href="?/fingerprints">User fingerprint data{% if fp_count is defined and fp_count is not null %} ({{ fp_count }}){% endif %}</a> <span class="unimportant">(staff devices/IPs/cookies excluded)</span></li>
