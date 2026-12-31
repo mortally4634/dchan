@@ -6,11 +6,13 @@
  *    php tools/blocks-sync.php merge < other     take over the other site's blocks (its export)
  *    php tools/blocks-sync.php plan < other      only say what merge would do
  *
+ *  Run it from the web root as the web user, e.g.:
+ *     docker compose exec -T -u www-data -w /var/www php php tools/blocks-sync.php export
+ *
  *  Export both sites first, then merge each one with the other's export. A block that was on both
  *  sites after the last sync and has been removed from one of them is removed from the other too.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
-chdir(dirname(__DIR__));
 require 'inc/bootstrap.php';
 require_once 'inc/mod/auth.php';
 
