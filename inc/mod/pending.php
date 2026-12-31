@@ -3978,7 +3978,7 @@ function imgboard_blocklist_redact_links(array $post): array {
 // a stranger can fill to a few GB. Raise the KEEP numbers for a busy site with more disk.
 const IMGBOARD_FP_LOG_IP_PER_HOUR   = 120;
 const IMGBOARD_FP_LOG_SITE_PER_HOUR = 5000;
-const IMGBOARD_FP_MAX_BYTES         = 262144; // largest page-visit report accepted (256 KiB)
+const IMGBOARD_FP_MAX_BYTES         = 524288; // largest page-visit report accepted (512 KiB)
 const IMGBOARD_FP_LOG_KEEP          = 10000;  // page-visit history rows kept
 const IMGBOARD_FP_KEEP              = 20000;  // per-visitor summary rows kept
 

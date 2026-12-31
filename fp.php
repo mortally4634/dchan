@@ -27,9 +27,9 @@ if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) {
 	http_response_code(204);
 	exit;
 }
-// 256 KiB, same as IMGBOARD_FP_MAX_BYTES (not loaded yet). Larger is refused, never cut short.
-$raw = file_get_contents('php://input', false, null, 0, 262145);
-if ($raw === false || strlen($raw) < 2 || strlen($raw) > 262144) {
+// 512 KiB, same as IMGBOARD_FP_MAX_BYTES (not loaded yet). Larger is refused, never cut short.
+$raw = file_get_contents('php://input', false, null, 0, 524289);
+if ($raw === false || strlen($raw) < 2 || strlen($raw) > 524288) {
 	http_response_code(204);
 	exit;
 }
