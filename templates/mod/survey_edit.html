@@ -13,7 +13,6 @@
 		<label>Title <input type="text" name="title" value="{{ survey.title|e }}" maxlength="150" required></label>
 		<label>Introduction (optional) <textarea name="intro" rows="3" maxlength="4000">{{ survey.intro|e }}</textarea></label>
 		<label>Last day (optional) <input type="date" name="closes" value="{{ survey.closes ? (survey.closes - 1)|date('Y-m-d') : '' }}"> <span class="unimportant">It closes when that day ends (UTC).</span></label>
-		<label><input type="checkbox" name="public" value="1"{{ survey.public ? ' checked' : '' }}> Visitors see the results once they have answered, and after it closes. Written answers are never shown to them.</label>
 
 		{% if answers %}
 		<p><strong>{{ answers }} answer{{ answers == 1 ? '' : 's' }} came in, so the questions can no longer be changed.</strong></p>

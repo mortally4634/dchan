@@ -239,10 +239,9 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 ### Surveys and polls
 - Admins make them on `?/surveys` (dashboard, Content): up to 15 questions, each answered by picking one
   choice, picking several, or writing. A poll is a survey with one question. Optional last day.
-- Visitors answer on `/surveys.php`, which works without JavaScript and is linked in the top bar (move or
-  hide the link on `?/topbar`). One answer per connection and per browser.
-- `?/surveys` shows every survey with all its answers on one page. Visitors can see the counts once they
-  have answered, if you allow it. Written answers are only shown to staff.
+- Every survey has its own link, `/survey.php?s=<code>`, copied from `?/surveys`. The code cannot be guessed and nothing lists the
+  surveys for visitors. The page works without JavaScript. One answer per connection and per browser.
+- `?/surveys` shows every survey with all its answers on one page. Only Admins and up see results; visitors never do.
 - Permission: `$config['mod']['manage_surveys']` (Admin). If you have edited your privacy page, mention that
   the address is stored with an answer (`?/edit-privacy`).
 
@@ -436,7 +435,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.6.9 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.7.0 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

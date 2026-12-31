@@ -3,7 +3,7 @@
 // Run: docker compose exec -T -u www-data -w /var/www php php tools/selfcheck-blocks.php
 define('TINYBOARD', 1);
 $inc = is_file(__DIR__ . '/../inc/blocks.php') ? __DIR__ . '/../inc' : '/var/www/inc';
-$config = ['mod' => []];
+$config = ['mod' => [], 'cookies' => ['salt' => 'x']];
 require "$inc/blocks.php";
 require "$inc/mod/surveys.php";
 
@@ -38,6 +38,11 @@ foreach ([null, 'x', [], ['2'], ['-1'], ['0 '], [['0', '1']], [[['0']]], ['0', [
 	chk(is_string(imgboard_survey_read($questions, $bad)), 'refused: ' . json_encode($bad));
 }
 chk(is_string(imgboard_survey_read([$questions[2]], [' '])), 'an empty answer is no answer');
+
+chk(preg_match('/\A12-[a-f0-9]{16}\z/', imgboard_survey_code(12)) && substr(imgboard_survey_code(12), 3) !== substr(imgboard_survey_code(13), 3), 'every survey has its own code');
+foreach ([null, [], '', '12', '12-', '12-0123456789abcdef', imgboard_survey_code(12) . "\n", '13' . substr(imgboard_survey_code(12), 2)] as $bad) {
+	chk(imgboard_survey_by_code($bad) === null, 'refused link: ' . json_encode($bad));
+}
 
 list($s, $error) = imgboard_survey_form(['title' => " T\n", 'closes' => '2027-01-31', 'q' => ['', 'Q'], 'kind' => ['one', 'one'], 'options' => ['', "a\n\n a \r\nb"]], true);
 chk($error === null && $s['title'] === 'T' && $s['questions'] === [['text' => 'Q', 'kind' => 'one', 'options' => ['a', 'b'], 'required' => true]] && $s['closes'] === gmmktime(0, 0, 0, 2, 1, 2027), 'a survey form');

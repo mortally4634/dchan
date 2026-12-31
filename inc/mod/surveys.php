@@ -3,8 +3,8 @@
 /*
  *  Surveys and community polls
  *  ---------------------------
- *  Staff make them on ?/surveys; visitors answer on /surveys.php, which lists everything that is
- *  open; staff read all the answers on ?/surveys. A poll is a survey with one question.
+ *  Admins make them on ?/surveys, read all the answers there and share each one by its own link,
+ *  /survey.php?s=<code>. Nothing lists them for visitors. A poll is a survey with one question.
  *
  *  One answer per person: per connection (an IPv6 visitor is a whole /64) and per browser cookie,
  *  held by two unique keys, so two requests at once cannot both count.
@@ -33,7 +33,6 @@ function imgboard_survey_tables(): void {
 		`intro` text NOT NULL,
 		`questions` mediumtext NOT NULL,
 		`open` tinyint(1) NOT NULL DEFAULT 1,
-		`public` tinyint(1) NOT NULL DEFAULT 0,
 		`closes` int unsigned DEFAULT NULL,
 		`created` int unsigned NOT NULL,
 		`created_by` varchar(30) DEFAULT NULL,
@@ -67,6 +66,19 @@ function imgboard_surveys(?int $id = null): array {
 		$out[$s['id']] = $s;
 	}
 	return $out;
+}
+
+// The code in a survey's link. Its second half cannot be guessed, so knowing one link does not give
+// away the others.
+function imgboard_survey_code(int $id): string {
+	global $config;
+	return $id . '-' . substr(hash_hmac('sha256', "survey|$id", (string)($config['cookies']['salt'] ?? '')), 0, 16);
+}
+
+function imgboard_survey_by_code($code): ?array {
+	if (!is_string($code) || !preg_match('/\A([1-9]\d{0,8})-[a-f0-9]{16}\z/', $code, $m)) return null;
+	if (!hash_equals(imgboard_survey_code((int)$m[1]), $code)) return null;
+	return imgboard_surveys((int)$m[1])[(int)$m[1]] ?? null;
 }
 
 function imgboard_survey_count(int $id): int {
@@ -138,8 +150,8 @@ function imgboard_survey_answer(int $id, $sent): ?string {
 	return $q->rowCount() ? null : 'You have already answered this one.';
 }
 
-// Count the answers to a survey. Written answers are included only for staff.
-function imgboard_survey_results(array $survey, bool $texts): array {
+// Count the answers to a survey.
+function imgboard_survey_results(array $survey): array {
 	$q = prepare('SELECT `answers`, `time`, `ip` FROM ``imgboard_survey_answers`` WHERE `survey_id` = :id ORDER BY `id` DESC');
 	$q->bindValue(':id', $survey['id'], PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
@@ -158,7 +170,7 @@ function imgboard_survey_results(array $survey, bool $texts): array {
 			$r['answered']++;
 			if (is_array($a)) {
 				foreach ($a as $n) if (isset($r['options'][$n])) $r['options'][$n]['n']++;
-			} elseif ($texts) {
+			} else {
 				$r['texts'][] = ['text' => $a, 'time' => (int)$row['time'], 'ip' => $row['ip']];
 			}
 		}
@@ -179,7 +191,7 @@ function imgboard_survey_form(array $post, bool $with_questions): array {
 	$text = fn($v, int $max) => is_string($v) ? mb_substr(trim(str_replace("\r\n", "\n", mb_scrub($v, 'UTF-8'))), 0, $max) : '';
 	$line = fn($v, int $max) => preg_replace('/\s+/u', ' ', $text($v, $max));
 	$list = fn(string $name) => is_array($post[$name] ?? null) ? $post[$name] : [];
-	$survey = ['title' => $line($post['title'] ?? '', 150), 'intro' => $text($post['intro'] ?? '', 4000), 'public' => !empty($post['public']), 'closes' => null, 'questions' => []];
+	$survey = ['title' => $line($post['title'] ?? '', 150), 'intro' => $text($post['intro'] ?? '', 4000), 'closes' => null, 'questions' => []];
 	$error = $survey['title'] === '' ? 'Give it a title.' : null;
 
 	$closes = $text($post['closes'] ?? '', 20);
@@ -212,7 +224,7 @@ function mod_survey_edit(Context $ctx, string $id) {
 	global $mod, $config;
 	if (!hasPermission($config['mod']['manage_surveys'])) error($config['error']['noaccess']);
 	imgboard_survey_tables();
-	$survey = ['title' => '', 'intro' => '', 'public' => true, 'closes' => null, 'questions' => []];
+	$survey = ['title' => '', 'intro' => '', 'closes' => null, 'questions' => []];
 	$answers = 0;
 	if ($id !== 'new') {
 		$survey = imgboard_surveys((int)$id)[(int)$id] ?? null;
@@ -226,11 +238,10 @@ function mod_survey_edit(Context $ctx, string $id) {
 		if ($answers) $new['questions'] = $survey['questions'];
 		if ($error === null) {
 			$q = prepare($id === 'new'
-				? 'INSERT INTO ``imgboard_surveys`` (`title`, `intro`, `questions`, `public`, `closes`, `created`, `created_by`) VALUES (:title, :intro, :questions, :public, :closes, :now, :by)'
-				: 'UPDATE ``imgboard_surveys`` SET `title` = :title, `intro` = :intro, `questions` = :questions, `public` = :public, `closes` = :closes WHERE `id` = :id');
+				? 'INSERT INTO ``imgboard_surveys`` (`title`, `intro`, `questions`, `closes`, `created`, `created_by`) VALUES (:title, :intro, :questions, :closes, :now, :by)'
+				: 'UPDATE ``imgboard_surveys`` SET `title` = :title, `intro` = :intro, `questions` = :questions, `closes` = :closes WHERE `id` = :id');
 			foreach (['title', 'intro'] as $name) $q->bindValue(":$name", $new[$name]);
 			$q->bindValue(':questions', json_encode($new['questions'], JSON_UNESCAPED_UNICODE));
-			$q->bindValue(':public', (int)$new['public'], PDO::PARAM_INT);
 			$q->bindValue(':closes', $new['closes'], $new['closes'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
 			if ($id === 'new') {
 				$q->bindValue(':now', time(), PDO::PARAM_INT);
@@ -279,7 +290,10 @@ function mod_surveys(Context $ctx) {
 		return;
 	}
 	$surveys = imgboard_surveys();
-	foreach ($surveys as &$s) $s['results'] = imgboard_survey_results($s, true);
+	foreach ($surveys as &$s) {
+		$s['results'] = imgboard_survey_results($s);
+		$s['link'] = $config['site_url'] . $config['root'] . 'survey.php?s=' . imgboard_survey_code($s['id']);
+	}
 	unset($s);
 	mod_page('Surveys & polls', 'mod/surveys.html', [
 		'surveys' => $surveys, 'can_ip' => hasPermission($config['mod']['show_ip']), 'token' => make_secure_link_token('surveys'),

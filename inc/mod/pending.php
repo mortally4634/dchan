@@ -115,7 +115,7 @@ require_once __DIR__ . '/steg.php';
 require_once __DIR__ . '/staff-roles.php';
 // Pass system (poster accounts, pass-only posting): ?/passes, /pass.php.
 require_once __DIR__ . '/pass.php';
-// Surveys and community polls: ?/surveys, /surveys.php.
+// Surveys and community polls: ?/surveys, /survey.php.
 require_once __DIR__ . '/surveys.php';
 $config['mod']['custom_pages']['/edit-rules'] = 'secure_POST edit_rules';
 $config['mod']['custom_pages']['/edit-news']  = 'secure_POST edit_news';
@@ -695,7 +695,6 @@ function imgboard_topbar_catalog(string $root, $mod = false): array {
 		$label = mb_strtolower(imgboard_pass_name());
 		$cat['pass'] = ['type' => 'nav', 'label' => $label, 'html' => '<a href="' . $root . 'pass.php">' . utf8tohtml($label) . '</a>'];
 	}
-	$cat['surveys']   = ['type' => 'nav', 'label' => 'surveys',   'html' => '<a href="' . $root . 'surveys.php">surveys</a>'];
 	$cat['sep']       = ['type' => 'sep', 'label' => '- group break -', 'html' => ''];
 
 	foreach (listBoards() as $b) {
@@ -745,12 +744,10 @@ function imgboard_topbar_order(array $valid): array {
 			$final[] = $t;
 		}
 	}
-	// A layout saved before these links existed gets them with the nav links, not after the boards.
-	foreach (['surveys', 'pass'] as $new) {
-		$after = array_search('overboard', $final, true);
-		if ($after !== false && in_array($new, $valid, true) && !in_array($new, $final, true)) {
-			array_splice($final, $after + 1, 0, $new);
-		}
+	// A layout saved before the pass link existed gets it with the nav links, not after the boards.
+	$after = array_search('overboard', $final, true);
+	if ($after !== false && in_array('pass', $valid, true) && !in_array('pass', $final, true)) {
+		array_splice($final, $after + 1, 0, 'pass');
 	}
 	// Append any catalog item the saved order didn't mention (e.g. a new board),
 	// but never auto-insert a group break the admin didn't place.
@@ -1699,7 +1696,7 @@ const IMGBOARD_DEFAULT_PRIVACY = <<<'HTML'
 	<li><b>Cookies:</b> a random ID that is stamped on your posts, a short-lived captcha cookie, and on the Tor and I2P mirrors a random cookie that stands in for an IP address. Staff use a login cookie.</li>
 	<li><b>Device information:</b> the technical headers your browser sends (such as its name, language and the page you came from), recorded when you post and when scripts report back. When scripts are enabled we also collect a detailed browser and device fingerprint: screen, graphics, fonts, audio, time zone, hardware, battery, network type, permission states, traces that browser extensions leave in the page, timing of typing and mouse movement (never what you type). This is collected when you load pages, whether or not you post, and used to identify visitors who break the rules.</li>
 	<li><b>Pass accounts:</b> if you apply for one, the username you choose, your password (stored only as a hash), the reason you give, your email address if you add one, the IP address you applied from and the one you last logged in from, and when you applied and logged in. Logging in sets a cookie. IP addresses of failed logins are recorded to limit password guessing. Applications and accounts are kept until staff delete them.</li>
-	<li><b>Surveys and polls:</b> if you answer one, your answers, the time, your IP address and a random cookie id. The address and cookie id stop the same person from answering twice. Only staff can see them and anything you write; other visitors see at most how many people picked each choice. All of it is deleted with the survey.</li>
+	<li><b>Surveys and polls:</b> if you answer one, your answers, the time, your IP address and a random cookie id. The address and cookie id stop the same person from answering twice. Only staff can see them. All of it is deleted with the survey.</li>
 </ul>
 <h4>Who can see it</h4>
 <p>Only staff. What a staff member can see depends on their rank: lower ranks see only scrambled identifiers; higher ranks see IP addresses and fingerprint details. Your IP address and device details are not shown to other users.</p>

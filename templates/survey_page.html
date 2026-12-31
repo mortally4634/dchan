@@ -1,0 +1,33 @@
+{# /survey.php - one survey, see survey.php at the web root. #}
+{% include 'survey_style.html' %}
+<div class="surveys">
+	{% if answered %}
+	<p style="text-align:center"><strong>{% if thanks %}Thank you, your answer was counted.{% else %}You have already answered this one.{% endif %}</strong></p>
+	{% elseif not s.running %}
+	<p style="text-align:center"><strong>This survey is closed.</strong></p>
+	{% else %}
+	{% if s.intro %}<p class="intro">{{ s.intro|e|nl2br }}</p>{% endif %}
+	{% if error %}<p class="survey-error">{{ error|e }}</p>{% endif %}
+	<form method="post" action="{{ config.root }}survey.php">
+		<input type="hidden" name="s" value="{{ code|e }}">
+		{% for q in s.questions %}
+		{% set n = loop.index0 %}
+		{% set mine = sent[n] is defined ? sent[n] : null %}
+		<fieldset class="question">
+			<legend>{{ q.text|e }}{% if not q.required %} <span class="unimportant">(optional)</span>{% endif %}</legend>
+			{% if q.kind == 'text' %}
+			<textarea name="answer[{{ n }}]" maxlength="2000" aria-label="{{ q.text|e }}">{{ mine is iterable ? '' : mine|e }}</textarea>
+			{% else %}
+			{% if q.kind == 'many' %}<span class="unimportant">You can pick several.</span>{% endif %}
+			{% for o in q.options %}
+			<label><input type="{{ q.kind == 'many' ? 'checkbox' : 'radio' }}" name="answer[{{ n }}]{{ q.kind == 'many' ? '[]' : '' }}" value="{{ loop.index0 }}"{{ q.kind == 'one' ? ' required' : '' }}{{ (mine is iterable ? (loop.index0 ~ '') in mine : mine is not null and mine == loop.index0 ~ '') ? ' checked' : '' }}> {{ o|e }}</label>
+			{% endfor %}
+			{% endif %}
+		</fieldset>
+		{% endfor %}
+		<input type="submit" value="Send">
+		{% if s.closes %}&nbsp;<span class="unimportant">Open until {{ (s.closes - 1)|date('Y-m-d') }}.</span>{% endif %}
+	</form>
+	<p class="unimportant" style="text-align:center">One answer per person. Your address is stored with your answer, to stop repeats. Only staff can see the answers. More in the <a href="{{ config.root }}privacy.php">Privacy Policy</a>.</p>
+	{% endif %}
+</div>
