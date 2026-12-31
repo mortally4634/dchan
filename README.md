@@ -80,7 +80,7 @@ Notes:
 - Reset the database by stopping the stack and deleting `./local-instances/<INSTANCE>/db`;
   `install.sql` re-seeds on the next boot.
 
-## Upgrading to 2.6.5
+## Upgrading to 2.6.6
 
 Run `docker compose up -d --build`, `docker compose up -d --force-recreate anubis` and `docker compose restart web`,
 then `tools/imgboard-rebuild.php`. Without the second command the difficulty slider does nothing.
@@ -402,7 +402,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.6.5 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.6.6 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 
