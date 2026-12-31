@@ -80,7 +80,7 @@ function imgboard_refuse_array_input(): void {
 	if ($done || PHP_SAPI === 'cli' || defined('IMGBOARD_INSTALLER')) return;
 	$done = true;
 	if (preg_match('~^/(config|themes)\b~', (string)($_SERVER['QUERY_STRING'] ?? ''))) return;
-	$lists = ['choices', 'poll-choices', 'fp', 'pms', 'msg', 's', 'row', 'reset', 'custom_name', 'custom_style', 'custom_minrole', 'custom_members'];
+	$lists = ['choices', 'poll-choices', 'fp', 'pms', 'msg', 's', 'row', 'reset', 'custom_name', 'custom_style', 'custom_minrole', 'custom_members', 'q', 'kind', 'options', 'answer'];
 	foreach ([$_GET, array_diff_key($_POST, array_flip($lists)), $_COOKIE] as $input) {
 		foreach ($input as $value) {
 			if (!is_array($value)) continue;

@@ -236,6 +236,16 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 - Settings: `$config['pass']` in `inc/config.php` (multiplier, captcha, PPA, session length,
   application and login limits); permissions `$config['mod']['manage_passes']` (Mod) and `admin_passes` (Admin).
 
+### Surveys and polls
+- Admins make them on `?/surveys` (dashboard, Content): up to 15 questions, each answered by picking one
+  choice, picking several, or writing. A poll is a survey with one question. Optional last day.
+- Visitors answer on `/surveys.php`, which works without JavaScript and is linked in the top bar (move or
+  hide the link on `?/topbar`). One answer per connection and per browser.
+- `?/surveys` shows every survey with all its answers on one page. Visitors can see the counts once they
+  have answered, if you allow it. Written answers are only shown to staff.
+- Permission: `$config['mod']['manage_surveys']` (Admin). If you have edited your privacy page, mention that
+  the address is stored with an answer (`?/edit-privacy`).
+
 ### Moderation and visibility
 - Tiered identifier visibility: Mediators see only a super-hashed IP token, Janitors a
   hashed IP, Mods the IP, Admins the full fingerprint breakdown. Staff from Janitor up get one
@@ -337,10 +347,18 @@ out, `docker compose exec php rm /var/www/anubis-on.flag` turns it off.
 ### Server red and yellow logs
 Admins and up, on the dashboard (`inc/server-log.php`, rules in `docker/nginx/vichan.conf`):
 - **Server red logs** (`?/server-red-logs`): requests that look like an attack, with address, fingerprints, browser and what was
-  tried. Kept 90 days. Tick lines to banish who sent them: 403 on every page, a normal, Screamer or Blacklist ban, a ban on their
-  devices, the whole network, or all of these at once. Staff and the server's own network are always left alone.
+  tried. Kept 90 days. Tick lines to banish who sent them: a 403 on every page for the address, the fingerprints seen there and,
+  if you want, the whole network. That is not a ban and does not show in the ban list; a normal, Screamer or Blacklist ban can be
+  added. Staff, the server's own network and fingerprints that many visitors share are left alone.
 - **Server yellow logs** (`?/server-yellow-logs`): PHP and web server errors and refused requests. Kept 14 days.
 - Only what reaches this site's web server is covered, not logins to the server itself (SSH).
+
+### Blocked visitors, and the same blocks on two sites
+- `?/Blocks` lists blocked addresses, networks and fingerprints (`inc/blocks.php`). nginx refuses them on every page through flag
+  files in `ipblock/`, except in the mod panel. /24, /48 and /64 networks work on static pages too; other sizes only in PHP.
+- `tools/blocks-sync.php` gives two sites the same blocked addresses, fingerprints, words, links and file hashes. Run `export` on
+  both, then `merge` on each with the other's export. An entry removed from one site since the last sync is removed from the other.
+  A fingerprint is only the same on both sites if their fingerprint scripts draw the same text; bans are not copied.
 
 ### Flood protection
 Works without an outside service (`docker/nginx/guard.sh`, `nginx.conf`, `vichan.conf`):
@@ -418,7 +436,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.6.7 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.6.8 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

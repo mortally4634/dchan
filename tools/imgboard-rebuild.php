@@ -62,6 +62,8 @@ foreach (listBoards() as $b) {
 		}
 	}
 }
+// Flag files for blocked visitors, in case nginx looks for a new kind.
+imgboard_ipblock_sync_flags();
 // Browser-fingerprint store (js/imgboard-fp.js -> fp.php). One row per
 // (stable_hash, cookie_id, ip) sighting; `components` keeps the raw signal
 // values so staff can read the fingerprint un-hashed. Keyed on cookie_id so a

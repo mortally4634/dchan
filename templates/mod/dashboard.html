@@ -180,7 +180,7 @@
 {% endif %}
 
 {# Content — boards, pages and styling. #}
-{% if mod|hasPermission(config.mod.edit_pages_content) or mod|hasPermission(config.mod.edit_board_names) or mod|hasPermission(config.mod.themes) or mod|hasPermission(config.mod.edit_capcodes) or mod|hasPermission(config.mod.edit_topbar) or mod|hasPermission(config.mod.edit_pages) %}
+{% if mod|hasPermission(config.mod.edit_pages_content) or mod|hasPermission(config.mod.edit_board_names) or mod|hasPermission(config.mod.themes) or mod|hasPermission(config.mod.edit_capcodes) or mod|hasPermission(config.mod.edit_topbar) or mod|hasPermission(config.mod.edit_pages) or mod|hasPermission(config.mod.manage_surveys) %}
 <fieldset>
 	<legend>Content</legend>
 	<ul>
@@ -188,6 +188,9 @@
 			<li><a href="?/edit-rules">Edit rules</a></li>
 			<li><a href="?/edit_news">Edit news</a></li>
 			<li><a href="?/reasons" title="Predefined ban reasons and visitor-facing messages">Ban reasons &amp; messages</a></li>
+		{% endif %}
+		{% if mod|hasPermission(config.mod.manage_surveys) %}
+			<li><a href="?/surveys" title="Make surveys and community polls, and read the answers">Surveys &amp; polls</a></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_board_names) %}
 			<li><a href="?/boards">Boards</a></li>

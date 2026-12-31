@@ -1,0 +1,45 @@
+{# ?/surveys - every survey and poll with its answers (inc/mod/surveys.php, mod_surveys). #}
+{% include 'survey_style.html' %}
+<style>
+	.surveys.staff { max-width: 900px; }
+	.surveys .tools { display: flex; align-items: center; gap: 8px; }
+	.surveys form.inline { margin: 0; }
+	.surveys .texts { max-height: 320px; overflow: auto; margin: 4px 0; border: 1px solid rgba(128,128,128,.5); padding: 0 8px; }
+	.surveys .texts p { margin: 6px 0; }
+</style>
+<div class="surveys staff">
+	<p>
+		<a href="?/surveys/new"><strong>Make a new survey or poll</strong></a>.
+		Visitors answer on <a href="{{ config.root }}surveys.php">{{ config.root }}surveys.php</a>, linked in the top bar (move or hide the link under <a href="?/topbar">Edit top bar</a>).
+	</p>
+	{% for s in surveys %}
+	<fieldset id="s{{ s.id }}">
+		<legend>{{ s.title|e }}</legend>
+		<p>
+			<strong>{{ s.running ? 'Open' : 'Closed' }}</strong>{% if s.running and s.closes %} until {{ (s.closes - 1)|date('Y-m-d') }}{% endif %}
+			&middot; {{ s.results.total }} answer{{ s.results.total == 1 ? '' : 's' }}
+			&middot; {{ s.public ? 'visitors see the results' : 'only staff see the results' }}
+			&middot; <span class="unimportant">made by {{ s.created_by|e }} on {{ s.created|date('Y-m-d') }}</span>
+		</p>
+		<div class="tools">
+			<a href="?/surveys/{{ s.id }}">[Edit]</a>
+			<form class="inline" method="post" action="?/surveys"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="action" value="{{ s.running ? 'close' : 'open' }}"><input type="submit" value="{{ s.running ? 'Close' : 'Open again' }}"></form>
+			<form class="inline" method="post" action="?/surveys" onsubmit="return confirm('Delete this survey and all its answers? This cannot be undone.');"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="action" value="delete"><input type="submit" value="Delete"></form>
+		</div>
+		{% include 'survey_results.html' with { 'results': s.results } %}
+		{% for r in s.results.questions %}{% if r.kind == 'text' %}
+		<div class="survey-result">
+			<strong>{{ r.text|e }}</strong>
+			{% if r.texts %}
+			<div class="texts">
+				{% for t in r.texts %}<p>{{ t.text|e|nl2br }}<br><span class="unimportant">{{ t.time|date('Y-m-d H:i') }}{% if can_ip %} &middot; <a href="?/IP/{{ t.ip|e }}">{{ t.ip|e }}</a>{% endif %}</span></p>{% endfor %}
+			</div>
+			{% endif %}
+			<span class="unimportant">{{ r.answered }} answered</span>
+		</div>
+		{% endif %}{% endfor %}
+	</fieldset>
+	{% else %}
+	<p class="unimportant">Nothing yet.</p>
+	{% endfor %}
+</div>

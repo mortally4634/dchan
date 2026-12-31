@@ -164,7 +164,7 @@ function imgboard_banish_refusal(string $ip, string $range): string {
 	// belongs to the server or its network, and blocking it could close the site to everyone.
 	if (!preg_match('/^fdd[01]:/', $ip) && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return 'the server\'s own network';
 	$staff = array_keys(imgboard_fp_staff_ids()['ips']);
-	$staff[] = (string)$_SERVER['REMOTE_ADDR'];
+	$staff[] = (string)($_SERVER['REMOTE_ADDR'] ?? '');
 	foreach ($staff as $address) {
 		$address = (string)$address;
 		if (imgboard_client_key($address) === imgboard_client_key($ip) || imgboard_ip_blocked($address, [$range])) return 'used by staff';
@@ -180,7 +180,9 @@ function imgboard_ip_network(string $ip): string {
 }
 
 // Put one offender away in every chosen way. $how: block, ban, type, devices, network, length, reason.
-function imgboard_banish(string $ip, array $rows, array $how): void {
+// Returns how many device hashes were left alone because many visitors share them.
+function imgboard_banish(string $ip, array $rows, array $how): int {
+	$shared = 0;
 	$range = $how['network'] ? imgboard_ip_network($ip) : imgboard_client_key($ip);
 
 	if ($how['ban']) {
@@ -206,14 +208,24 @@ function imgboard_banish(string $ip, array $rows, array $how): void {
 	if ($how['block']) {
 		$list = imgboard_setting_get('ip_blocklist', '');
 		$known = imgboard_ip_blocklist();
-		// nginx knows single addresses only; the network covers the pages PHP makes.
 		$new = array_diff(array_unique([$ip, $range]), $known);
+		$note = trim(mb_substr(preg_replace('/[\s#]+/u', ' ', $how['reason']), 0, 100));
+		$note = ($note === '' ? '' : $note . ', ') . 'server log';
 		if (count($known) + count($new) > 5000) error('The IP blocklist is full. Remove old entries on the Blocks page first.');
 		if ($new) {
-			imgboard_ipblock_save($list . "\n" . implode("\n", array_map(fn($e) => $e . ' # server log', $new)));
+			imgboard_ipblock_save($list . "\n" . implode("\n", array_map(fn($e) => "$e # $note", $new)));
 			modLog('Blocked ' . implode(' and ', array_map(fn($e) => utf8tohtml($e), $new)) . ' from every page (server log)');
 		}
+		if ($how['devices']) {
+			$keys = array_merge(array_column($rows, 'cookie_id'), array_column($rows, 'device'), imgboard_fp_keys_at($ip));
+			$keys = array_unique(array_filter(array_map('strval', $keys), 'strlen'));
+			$many = array_filter($keys, 'imgboard_fp_is_shared');
+			$shared = count($many);
+			$added = imgboard_fp_block_add(array_diff($keys, $many), $note, $GLOBALS['mod']['username'] ?? null);
+			if ($added) modLog("Blocked $added fingerprint" . ($added === 1 ? '' : 's') . ' seen at ' . utf8tohtml($ip) . ' from every page (server log)');
+		}
 	}
+	return $shared;
 }
 
 /* ---- ?/server-red-logs and ?/server-yellow-logs --------------------------- */
@@ -259,17 +271,18 @@ function mod_server_log(Context $ctx, string $kind, $page = 1) {
 		$q = query("SELECT * FROM ``imgboard_server_log`` WHERE `kind` = 'red' AND `id` IN ($ids)") or error(db_error());
 		$by_ip = [];
 		foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) $by_ip[$row['ip']][] = $row;
-		$done = 0;
+		$done = $shared = 0;
 		$skipped = [];
 		foreach ($by_ip as $ip => $rows) {
 			$ip = (string)$ip;
 			$no = imgboard_banish_refusal($ip, $how['network'] && @inet_pton($ip) !== false ? imgboard_ip_network($ip) : $ip);
 			if ($no !== '') { $skipped[$no] = ($skipped[$no] ?? 0) + 1; continue; }
-			imgboard_banish($ip, $rows, $how);
+			$shared += imgboard_banish($ip, $rows, $how);
 			$done++;
 		}
 		$said = [];
 		foreach ($skipped as $no => $n) $said[] = "$n left alone ($no)";
+		if ($shared) $said[] = "$shared fingerprint" . ($shared === 1 ? '' : 's') . ' not blocked (many visitors have the same one)';
 		setcookie('server_log_said', $done . ' banished' . ($said ? ', ' . implode(', ', $said) : ''), [
 			'expires' => time() + 60, 'path' => '/', 'httponly' => true, 'samesite' => 'Strict', 'secure' => \Vichan\Functions\Net\is_connection_secure(true),
 		]);

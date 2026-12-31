@@ -87,6 +87,7 @@ try {
 		foreach (Bans::find($ip, '', false, null, false) as $b) {
 			if (empty($b['board']) && (empty($b['expires']) || (int)$b['expires'] >= $now)) { $banned = true; break; }
 		}
+		if (!$banned) $banned = imgboard_fp_blocked([$cookie_id, $stable_hash]);
 		if (!$banned) {
 			$banned = imgboard_fp_ban_match($cookie_id, $stable_hash, $ip, '') !== null;
 		}

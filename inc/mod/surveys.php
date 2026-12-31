@@ -1,0 +1,287 @@
+<?php
+
+/*
+ *  Surveys and community polls
+ *  ---------------------------
+ *  Staff make them on ?/surveys; visitors answer on /surveys.php, which lists everything that is
+ *  open; staff read all the answers on ?/surveys. A poll is a survey with one question.
+ *
+ *  One answer per person: per connection (an IPv6 visitor is a whole /64) and per browser cookie,
+ *  held by two unique keys, so two requests at once cannot both count.
+ */
+
+use Vichan\Context;
+
+defined('TINYBOARD') or exit;
+
+global $config;
+
+$config['mod']['manage_surveys'] = 30; // Admins only
+$config['mod']['custom_pages']['/surveys']            = 'secure_POST surveys';
+$config['mod']['custom_pages']['/surveys/(new|\d+)']  = 'survey_edit';
+
+const IMGBOARD_SURVEY_KINDS = ['one' => 'Pick one', 'many' => 'Pick several', 'text' => 'Write an answer'];
+const IMGBOARD_SURVEY_QUESTIONS = 15;
+const IMGBOARD_SURVEY_OPTIONS = 30;
+const IMGBOARD_SURVEY_TEXT = 2000;
+const IMGBOARD_SURVEY_ANSWERS = 20000; // per survey
+
+function imgboard_survey_tables(): void {
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_surveys`` (
+		`id` int unsigned NOT NULL AUTO_INCREMENT,
+		`title` varchar(150) NOT NULL,
+		`intro` text NOT NULL,
+		`questions` mediumtext NOT NULL,
+		`open` tinyint(1) NOT NULL DEFAULT 1,
+		`public` tinyint(1) NOT NULL DEFAULT 0,
+		`closes` int unsigned DEFAULT NULL,
+		`created` int unsigned NOT NULL,
+		`created_by` varchar(30) DEFAULT NULL,
+		PRIMARY KEY (`id`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4") or error(db_error());
+	imgboard_ddl_once("CREATE TABLE IF NOT EXISTS ``imgboard_survey_answers`` (
+		`id` int unsigned NOT NULL AUTO_INCREMENT,
+		`survey_id` int unsigned NOT NULL,
+		`client` varchar(45) CHARACTER SET ascii NOT NULL,
+		`cookie_id` varchar(32) CHARACTER SET ascii DEFAULT NULL,
+		`ip` varchar(45) CHARACTER SET ascii NOT NULL,
+		`time` int unsigned NOT NULL,
+		`answers` mediumtext NOT NULL,
+		PRIMARY KEY (`id`),
+		UNIQUE KEY `client` (`survey_id`, `client`),
+		UNIQUE KEY `cookie` (`survey_id`, `cookie_id`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4") or error(db_error());
+}
+
+// Every survey, newest first, with its questions decoded and "running" worked out.
+function imgboard_surveys(?int $id = null): array {
+	imgboard_survey_tables();
+	$q = prepare('SELECT * FROM ``imgboard_surveys``' . ($id === null ? '' : ' WHERE `id` = :id') . ' ORDER BY `id` DESC');
+	if ($id !== null) $q->bindValue(':id', $id, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	$out = [];
+	foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $s) {
+		$s['id'] = (int)$s['id'];
+		$s['questions'] = json_decode($s['questions'], true) ?: [];
+		$s['running'] = $s['open'] && (!$s['closes'] || (int)$s['closes'] > time());
+		$out[$s['id']] = $s;
+	}
+	return $out;
+}
+
+function imgboard_survey_count(int $id): int {
+	$q = prepare('SELECT COUNT(*) FROM ``imgboard_survey_answers`` WHERE `survey_id` = :id');
+	$q->bindValue(':id', $id, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	return (int)$q->fetchColumn();
+}
+
+// The surveys this visitor has answered: id => true.
+function imgboard_survey_answered(): array {
+	imgboard_survey_tables();
+	$q = prepare('SELECT `survey_id` FROM ``imgboard_survey_answers`` WHERE `client` = :c OR `cookie_id` = :k');
+	$q->bindValue(':c', imgboard_client_key());
+	$q->bindValue(':k', imgboard_visitor_ids($_COOKIE)[0]);
+	$q->execute() or error(db_error($q));
+	return array_fill_keys(array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN)), true);
+}
+
+// Turn what a visitor sent into answers, one per question: a list of option numbers, or text.
+// Returns the text of an error instead when something is missing or made up.
+function imgboard_survey_read(array $questions, $sent) {
+	$sent = is_array($sent) ? $sent : [];
+	$out = [];
+	foreach ($questions as $i => $question) {
+		$a = $sent[$i] ?? null;
+		if ($question['kind'] === 'text') {
+			$a = is_string($a) ? trim(str_replace("\r\n", "\n", mb_scrub($a, 'UTF-8'))) : '';
+			if (mb_strlen($a) > IMGBOARD_SURVEY_TEXT) return 'An answer is too long. The limit is ' . IMGBOARD_SURVEY_TEXT . ' characters.';
+			$empty = $a === '';
+		} else {
+			$picked = [];
+			foreach (is_array($a) ? $a : [$a] as $n) {
+				if ($n === null || $n === '') continue;
+				if (!is_string($n) || !ctype_digit($n) || strlen($n) > 3 || !isset($question['options'][(int)$n])) return 'That is not one of the choices.';
+				$picked[(int)$n] = true;
+			}
+			$a = array_keys($picked);
+			sort($a);
+			if ($question['kind'] === 'one' && count($a) > 1) return 'Pick only one choice for "' . $question['text'] . '".';
+			$empty = !$a;
+		}
+		if ($empty && !empty($question['required'])) return 'Please answer "' . $question['text'] . '".';
+		$out[$i] = $a;
+	}
+	foreach ($out as $a) if ($a !== '' && $a !== []) return $out;
+	return 'Please answer at least one question.';
+}
+
+// Save a visitor's answers. Returns an error text, or null when they were counted.
+function imgboard_survey_answer(int $id, $sent): ?string {
+	$survey = imgboard_surveys($id)[$id] ?? null;
+	if (!$survey) return 'That survey does not exist any more.';
+	if (!$survey['running']) return 'This survey is closed.';
+	if (isset(imgboard_survey_answered()[$id])) return 'You have already answered this one.';
+	$answers = imgboard_survey_read($survey['questions'], $sent);
+	if (is_string($answers)) return $answers;
+	if (imgboard_rate_hit('survey', 600) > 20) return 'Too many answers from your connection. Try again in ten minutes.';
+	if (imgboard_survey_count($id) >= IMGBOARD_SURVEY_ANSWERS) return 'This survey is full.';
+	$q = prepare('INSERT IGNORE INTO ``imgboard_survey_answers`` (`survey_id`, `client`, `cookie_id`, `ip`, `time`, `answers`) VALUES (:s, :c, :k, :ip, :t, :a)');
+	$q->bindValue(':s', $id, PDO::PARAM_INT);
+	$q->bindValue(':c', imgboard_client_key());
+	$cookie = imgboard_visitor_ids($_COOKIE)[0];
+	$q->bindValue(':k', $cookie === '' ? null : $cookie);
+	$q->bindValue(':ip', $_SERVER['REMOTE_ADDR']);
+	$q->bindValue(':t', time(), PDO::PARAM_INT);
+	$q->bindValue(':a', json_encode($answers, JSON_UNESCAPED_UNICODE));
+	$q->execute() or error(db_error($q));
+	return $q->rowCount() ? null : 'You have already answered this one.';
+}
+
+// Count the answers to a survey. Written answers are included only for staff.
+function imgboard_survey_results(array $survey, bool $texts): array {
+	$q = prepare('SELECT `answers`, `time`, `ip` FROM ``imgboard_survey_answers`` WHERE `survey_id` = :id ORDER BY `id` DESC');
+	$q->bindValue(':id', $survey['id'], PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	$total = 0;
+	$out = [];
+	foreach ($survey['questions'] as $i => $question) {
+		$out[$i] = ['text' => $question['text'], 'kind' => $question['kind'], 'answered' => 0, 'texts' => [],
+			'options' => array_map(fn($o) => ['text' => $o, 'n' => 0, 'share' => 0], $question['options'])];
+	}
+	while ($row = $q->fetch(PDO::FETCH_ASSOC)) {
+		$total++;
+		$answers = json_decode($row['answers'], true) ?: [];
+		foreach ($out as $i => &$r) {
+			$a = $answers[$i] ?? '';
+			if ($a === '' || $a === []) continue;
+			$r['answered']++;
+			if (is_array($a)) {
+				foreach ($a as $n) if (isset($r['options'][$n])) $r['options'][$n]['n']++;
+			} elseif ($texts) {
+				$r['texts'][] = ['text' => $a, 'time' => (int)$row['time'], 'ip' => $row['ip']];
+			}
+		}
+		unset($r);
+	}
+	foreach ($out as &$r) {
+		foreach ($r['options'] as &$o) $o['share'] = $r['answered'] ? (int)round(100 * $o['n'] / $r['answered']) : 0;
+		unset($o);
+	}
+	unset($r);
+	return ['total' => $total, 'questions' => $out];
+}
+
+/* ---- ?/surveys ----------------------------------------------------------- */
+
+// The form for a survey, as sent, checked. Returns [fields, error text or null].
+function imgboard_survey_form(array $post, bool $with_questions): array {
+	$text = fn($v, int $max) => is_string($v) ? mb_substr(trim(str_replace("\r\n", "\n", mb_scrub($v, 'UTF-8'))), 0, $max) : '';
+	$line = fn($v, int $max) => preg_replace('/\s+/u', ' ', $text($v, $max));
+	$list = fn(string $name) => is_array($post[$name] ?? null) ? $post[$name] : [];
+	$survey = ['title' => $line($post['title'] ?? '', 150), 'intro' => $text($post['intro'] ?? '', 4000), 'public' => !empty($post['public']), 'closes' => null, 'questions' => []];
+	$error = $survey['title'] === '' ? 'Give it a title.' : null;
+
+	$closes = $text($post['closes'] ?? '', 20);
+	if ($closes !== '') {
+		$day = DateTime::createFromFormat('!Y-m-d', $closes, new DateTimeZone('UTC'));
+		if (!$day || $day->format('Y-m-d') !== $closes) $error = $error ?? 'Write the last day like 2027-01-31, or leave it empty.';
+		else $survey['closes'] = $day->getTimestamp() + 86400; // open until that day is over
+	}
+	if (!$with_questions) return [$survey, $error];
+
+	$kinds = $list('kind');
+	$options = $list('options');
+	foreach (array_slice($list('q'), 0, IMGBOARD_SURVEY_QUESTIONS, true) as $i => $q) {
+		$q = $line($q, 300);
+		$choices = array_values(array_unique(array_filter(array_map(fn($o) => $line($o, 200), explode("\n", $text($options[$i] ?? '', 8000))), 'strlen')));
+		if ($q === '' && !$choices) continue;
+		$kind = is_string($kinds[$i] ?? null) && isset(IMGBOARD_SURVEY_KINDS[$kinds[$i]]) ? $kinds[$i] : 'one';
+		$n = count($survey['questions']) + 1;
+		if ($q === '') $error = $error ?? "Question $n has choices but no question.";
+		if ($kind === 'text') $choices = [];
+		elseif (count($choices) < 2) $error = $error ?? "Question $n needs at least two choices, one per line.";
+		elseif (count($choices) > IMGBOARD_SURVEY_OPTIONS) $error = $error ?? "Question $n has more than " . IMGBOARD_SURVEY_OPTIONS . ' choices.';
+		$survey['questions'][] = ['text' => $q, 'kind' => $kind, 'options' => $choices, 'required' => $kind !== 'text'];
+	}
+	if (!$survey['questions']) $error = $error ?? 'Write at least one question.';
+	return [$survey, $error];
+}
+
+function mod_survey_edit(Context $ctx, string $id) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['manage_surveys'])) error($config['error']['noaccess']);
+	imgboard_survey_tables();
+	$survey = ['title' => '', 'intro' => '', 'public' => true, 'closes' => null, 'questions' => []];
+	$answers = 0;
+	if ($id !== 'new') {
+		$survey = imgboard_surveys((int)$id)[(int)$id] ?? null;
+		if (!$survey) error($config['error']['404']);
+		$answers = imgboard_survey_count((int)$id);
+	}
+	$error = null;
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		if (!hash_equals(make_secure_link_token('surveys'), is_string($_POST['token'] ?? null) ? $_POST['token'] : '')) error($config['error']['csrf']);
+		list($new, $error) = imgboard_survey_form($_POST, !$answers);
+		if ($answers) $new['questions'] = $survey['questions'];
+		if ($error === null) {
+			$q = prepare($id === 'new'
+				? 'INSERT INTO ``imgboard_surveys`` (`title`, `intro`, `questions`, `public`, `closes`, `created`, `created_by`) VALUES (:title, :intro, :questions, :public, :closes, :now, :by)'
+				: 'UPDATE ``imgboard_surveys`` SET `title` = :title, `intro` = :intro, `questions` = :questions, `public` = :public, `closes` = :closes WHERE `id` = :id');
+			foreach (['title', 'intro'] as $name) $q->bindValue(":$name", $new[$name]);
+			$q->bindValue(':questions', json_encode($new['questions'], JSON_UNESCAPED_UNICODE));
+			$q->bindValue(':public', (int)$new['public'], PDO::PARAM_INT);
+			$q->bindValue(':closes', $new['closes'], $new['closes'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+			if ($id === 'new') {
+				$q->bindValue(':now', time(), PDO::PARAM_INT);
+				$q->bindValue(':by', $mod['username']);
+			} else {
+				$q->bindValue(':id', (int)$id, PDO::PARAM_INT);
+			}
+			$q->execute() or error(db_error($q));
+			modLog(($id === 'new' ? 'Made' : 'Changed') . ' the survey "' . utf8tohtml($new['title']) . '"');
+			header('Location: ?/' . imgboard_mod_ext('surveys'), true, $config['redirect_http']);
+			return;
+		}
+		$survey = $new + $survey;
+	}
+	mod_page($id === 'new' ? 'New survey or poll' : 'Edit survey', 'mod/survey_edit.html', [
+		'id' => $id, 'survey' => $survey, 'answers' => $answers, 'error' => $error, 'kinds' => IMGBOARD_SURVEY_KINDS,
+		'slots' => IMGBOARD_SURVEY_QUESTIONS, 'token' => make_secure_link_token('surveys'),
+	], $mod);
+}
+
+function mod_surveys(Context $ctx) {
+	global $mod, $config;
+	if (!hasPermission($config['mod']['manage_surveys'])) error($config['error']['noaccess']);
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		$id = (int)($_POST['id'] ?? 0);
+		$survey = imgboard_surveys($id)[$id] ?? null;
+		if (!$survey) error($config['error']['404']);
+		$action = $_POST['action'] ?? '';
+		$name = '"' . utf8tohtml($survey['title']) . '"';
+		if ($action === 'close' || $action === 'open') {
+			// opening one again after its last day clears that day
+			$q = prepare('UPDATE ``imgboard_surveys`` SET `open` = :o' . ($action === 'open' && !$survey['running'] ? ', `closes` = IF(`closes` <= ' . time() . ', NULL, `closes`)' : '') . ' WHERE `id` = :id');
+			$q->bindValue(':o', (int)($action === 'open'), PDO::PARAM_INT);
+			$q->bindValue(':id', $id, PDO::PARAM_INT);
+			$q->execute() or error(db_error($q));
+			modLog(($action === 'open' ? 'Opened' : 'Closed') . " the survey $name");
+		} elseif ($action === 'delete') {
+			foreach (['``imgboard_survey_answers`` WHERE `survey_id`', '``imgboard_surveys`` WHERE `id`'] as $what) {
+				$q = prepare("DELETE FROM $what = :id");
+				$q->bindValue(':id', $id, PDO::PARAM_INT);
+				$q->execute() or error(db_error($q));
+			}
+			modLog("Deleted the survey $name and its answers");
+		}
+		header('Location: ?/' . imgboard_mod_ext('surveys'), true, $config['redirect_http']);
+		return;
+	}
+	$surveys = imgboard_surveys();
+	foreach ($surveys as &$s) $s['results'] = imgboard_survey_results($s, true);
+	unset($s);
+	mod_page('Surveys & polls', 'mod/surveys.html', [
+		'surveys' => $surveys, 'can_ip' => hasPermission($config['mod']['show_ip']), 'token' => make_secure_link_token('surveys'),
+	], $mod);
+}

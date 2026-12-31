@@ -61,22 +61,22 @@
 		{% if rows and (can.block or can.ban) %}
 		<fieldset>
 			<legend>Banish the ticked visitors</legend>
-			{% if can.block %}<label><input type="checkbox" name="block" value="1" checked> Block the address from every page (403)</label>{% endif %}
+			{% if can.block %}
+			<label><input type="checkbox" name="block" value="1" checked> Block the address from every page (403). This is not a ban, so nothing shows in the ban list.</label>
+			{% endif %}
+			<label><input type="checkbox" name="devices" value="1" checked> ...and the fingerprints and cookies seen at the address, so a new address does not help them</label>
+			<label><input type="checkbox" name="network" value="1"> Do this to the whole network around the address (/24, or /48 for IPv6). This hits innocent neighbours too.</label>
+			<label>Reason <input type="text" name="reason" size="40" maxlength="300" value="Attacking the site"> <span class="unimportant">Only staff see it, unless you also ban them.</span></label>
 			{% if can.ban %}
-			<label><input type="checkbox" name="ban" value="1" checked> Ban the address on all boards
+			<label><input type="checkbox" name="ban" value="1"> Also place a ban on all boards, which shows in the ban list
 				{% if can.type %}<select name="ban_type" aria-label="Kind of ban">
 					<option value="normal">normal ban</option>
 					<option value="screamer">Screamer</option>
 					<option value="blacklist">Blacklist</option>
-				</select>{% endif %}</label>
-			<label><input type="checkbox" name="devices" value="1" checked> ...and ban their devices: the fingerprints and cookies seen at the address, so a new address does not help them</label>
+				</select>{% endif %}
+				for <input type="text" name="length" size="12" aria-label="Ban length" placeholder="permanent"> <span class="unimportant">like 2d, 1w3d or 6 months. Empty is permanent.</span></label>
 			{% endif %}
-			<label><input type="checkbox" name="network" value="1"> Do this to the whole network around the address (/24, or /48 for IPv6). This hits innocent neighbours too.</label>
-			{% if can.ban %}
-			<label>Ban length <input type="text" name="length" size="12" placeholder="permanent"> <span class="unimportant">like 2d, 1w3d or 6 months. Empty is permanent. The 403 block stays until you remove it.</span></label>
-			<label>Reason <input type="text" name="reason" size="40" maxlength="300" value="Attacking the site"></label>
-			{% endif %}
-			<p class="unimportant">A 403 hides the ban page, so untick it if you want them to see the Screamer or the reason. Staff and the server's own network are always left alone. Undo a ban in the <a href="?/bans">ban list</a> and a 403 on the <a href="?/Blocks">Blocks</a> page.</p>
+			<p class="unimportant">A 403 hides the ban page, so untick it if you want them to see the Screamer or the reason of a ban. Staff and the server's own network are always left alone. Undo a 403 on the <a href="?/Blocks">Blocks</a> page and a ban in the <a href="?/bans">ban list</a>.</p>
 			<input type="submit" name="banish" value="Banish">
 		</fieldset>
 		{% endif %}

@@ -180,6 +180,19 @@
 	</details>
 	{% endif %}
 
+	{% if mod|hasPermission(config.mod.edit_ipblock) %}
+	<details>
+		<summary>Block this fingerprint from every page (403)</summary>
+		<form method="post" action="?/fp-block">
+			<input type="hidden" name="token" value="{{ fp_block_token }}">
+			<input type="hidden" name="fingerprint" value="{{ hash|e }}">
+			<input type="text" name="note" size="30" maxlength="200" aria-label="Note" placeholder="note for staff">
+			<input type="submit" name="add" value="Block">
+			<br><span class="unimportant">Not a ban: nothing shows in the ban list. Undo it on the <a href="?/Blocks#fp-block">Blocks</a> page.</span>
+		</form>
+	</details>
+	{% endif %}
+
 	{% if ban_near is defined and ban_near %}
 	<p style="margin:10px 0;padding:6px 10px;border-radius:4px;background:#b00;color:#fff;font-weight:bold;">
 		&#9888; Near-matches a <b>banned</b> device

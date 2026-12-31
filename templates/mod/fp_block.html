@@ -1,0 +1,33 @@
+{# Blocked fingerprints on ?/Blocks (inc/blocks.php, mod_fp_block). #}
+<h3 id="fp-block">Blocked fingerprints</h3>
+<p>
+	Visitors with one of these fingerprints or cookies get the same bare <strong>403</strong> on every page except the mod panel,
+	from any address. This is not a ban, so nothing shows in the ban list. Currently blocking {{ rows|length }}.
+</p>
+<form method="post" action="?/fp-block">
+	<input type="hidden" name="token" value="{{ token }}">
+	<input type="text" name="fingerprint" size="40" maxlength="200" required aria-label="Fingerprint" placeholder="fingerprint, or the link to its page">
+	<input type="text" name="note" size="24" maxlength="200" aria-label="Note" placeholder="note for staff">
+	<input type="submit" name="add" value="Block">
+</form>
+<p class="unimportant">Identical phones and some privacy browsers share one fingerprint. Look at its page first: if many different people have it, they would all be blocked.</p>
+{% if rows %}
+<form method="post" action="?/fp-block">
+	<input type="hidden" name="token" value="{{ token }}">
+	<div style="max-height:320px;overflow:auto">
+	<table class="modlog" style="width:100%">
+		<tr><th></th><th>Fingerprint</th><th>Note</th><th>By</th><th>Added</th></tr>
+		{% for key, r in rows %}
+		<tr>
+			<td><input type="checkbox" name="fp[]" value="{{ r.fp_key|fp_ref|e }}" aria-label="Tick this fingerprint"></td>
+			<td><a href="?/fp/{{ r.fp_key|fp_ref|e }}">{{ r.fp_key|fp_show }}</a></td>
+			<td>{{ r.note|e }}</td>
+			<td>{{ r.added_by|e }}</td>
+			<td>{{ r.time|date('Y-m-d H:i') }}</td>
+		</tr>
+		{% endfor %}
+	</table>
+	</div>
+	<p><input type="submit" name="remove" value="Unblock the ticked ones"></p>
+</form>
+{% endif %}

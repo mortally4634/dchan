@@ -13,6 +13,7 @@
 		<legend>IP &amp; fingerprint blocker</legend>
 		{% if can_ip %}
 			{% include 'mod/ip_block.html' with ip %}
+			{% include 'mod/fp_block.html' with fp_block %}
 		{% endif %}
 
 		{% if can_fp %}

@@ -7,8 +7,9 @@
 		entr{{ count == 1 ? 'y' : 'ies' }}.
 	</p>
 	<p class="unimportant">
-		Exact IPs are blocked on <strong>every page</strong> (static board HTML included) at the
-		nginx edge; CIDR ranges are enforced on posting and all dynamic pages.
+		Single addresses and <code>/24</code>, <code>/48</code> and <code>/64</code> networks are blocked on
+		<strong>every page</strong>, boards included. Other network sizes are blocked from posting and from all
+		pages that are made on request; a visitor who opens one of those is then blocked everywhere.
 	</p>
 
 	<form method="post" action="?/ip-block">

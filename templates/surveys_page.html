@@ -1,0 +1,55 @@
+{# /surveys.php - see surveys.php at the web root. #}
+{% include 'survey_style.html' %}
+<div class="surveys">
+	{% if error and not (open|filter(s => s.id == failed)) %}<p class="survey-error">{{ error|e }}</p>{% endif %}
+
+	{% for s in open %}
+	<fieldset id="s{{ s.id }}">
+		<legend>{{ s.title|e }}</legend>
+		{% if s.intro %}<p class="intro">{{ s.intro|e|nl2br }}</p>{% endif %}
+		{% if error and s.id == failed %}<p class="survey-error">{{ error|e }}</p>{% endif %}
+		{% if s.answered %}
+			<p><strong>{% if thanks == s.id %}Thank you, your answer was counted.{% else %}You have answered this one.{% endif %}</strong></p>
+			{% if s.results %}{% include 'survey_results.html' with { 'results': s.results } %}{% endif %}
+		{% else %}
+		<form method="post" action="{{ config.root }}surveys.php#s{{ s.id }}">
+			<input type="hidden" name="id" value="{{ s.id }}">
+			{% for q in s.questions %}
+			{% set n = loop.index0 %}
+			{% set mine = s.sent[n] is defined ? s.sent[n] : null %}
+			<fieldset class="question">
+				<legend>{{ q.text|e }}{% if not q.required %} <span class="unimportant">(optional)</span>{% endif %}</legend>
+				{% if q.kind == 'text' %}
+				<textarea name="answer[{{ n }}]" maxlength="2000" aria-label="{{ q.text|e }}">{{ mine is iterable ? '' : mine|e }}</textarea>
+				{% else %}
+				{% if q.kind == 'many' %}<span class="unimportant">You can pick several.</span>{% endif %}
+				{% for o in q.options %}
+				<label><input type="{{ q.kind == 'many' ? 'checkbox' : 'radio' }}" name="answer[{{ n }}]{{ q.kind == 'many' ? '[]' : '' }}" value="{{ loop.index0 }}"{{ q.kind == 'one' ? ' required' : '' }}{{ (mine is iterable ? (loop.index0 ~ '') in mine : mine is not null and mine == loop.index0 ~ '') ? ' checked' : '' }}> {{ o|e }}</label>
+				{% endfor %}
+				{% endif %}
+			</fieldset>
+			{% endfor %}
+			<input type="submit" value="Send">
+			{% if s.closes %}&nbsp;<span class="unimportant">Open until {{ (s.closes - 1)|date('Y-m-d') }}.</span>{% endif %}
+		</form>
+		{% endif %}
+	</fieldset>
+	{% else %}
+	<p style="text-align:center">There are no open surveys or polls right now.</p>
+	{% endfor %}
+
+	{% if open %}
+	<p class="unimportant" style="text-align:center">One answer per person. Your address is stored with your answer, to stop repeats, and only staff can see it. Written answers are only read by staff. More in the <a href="{{ config.root }}privacy.php">Privacy Policy</a>.</p>
+	{% endif %}
+
+	{% if finished %}
+	<h2 style="text-align:center">Finished</h2>
+	{% for s in finished %}
+	<fieldset id="s{{ s.id }}">
+		<legend>{{ s.title|e }}</legend>
+		{% if s.intro %}<p class="intro">{{ s.intro|e|nl2br }}</p>{% endif %}
+		{% include 'survey_results.html' with { 'results': s.results } %}
+	</fieldset>
+	{% endfor %}
+	{% endif %}
+</div>

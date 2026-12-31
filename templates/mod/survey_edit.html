@@ -1,0 +1,48 @@
+{# ?/surveys/new and ?/surveys/<id> (inc/mod/surveys.php, mod_survey_edit). #}
+<style>
+	.survey-edit { max-width: 640px; margin: 0 auto; }
+	.survey-edit input[type=text], .survey-edit textarea { box-sizing: border-box; width: 100%; font: inherit; }
+	.survey-edit fieldset { margin: 10px 0; padding: 6px 12px 10px; min-width: 0; }
+	.survey-edit label { display: block; margin: 6px 0; }
+	.survey-edit .survey-error { color: #c0392b; font-weight: bold; }
+</style>
+<div class="survey-edit">
+	{% if error %}<p class="survey-error">{{ error|e }}</p>{% endif %}
+	<form method="post" action="?/surveys/{{ id }}">
+		<input type="hidden" name="token" value="{{ token }}">
+		<label>Title <input type="text" name="title" value="{{ survey.title|e }}" maxlength="150" required></label>
+		<label>Introduction (optional) <textarea name="intro" rows="3" maxlength="4000">{{ survey.intro|e }}</textarea></label>
+		<label>Last day (optional) <input type="date" name="closes" value="{{ survey.closes ? (survey.closes - 1)|date('Y-m-d') : '' }}"> <span class="unimportant">It closes when that day ends (UTC).</span></label>
+		<label><input type="checkbox" name="public" value="1"{{ survey.public ? ' checked' : '' }}> Visitors see the results once they have answered, and after it closes. Written answers are never shown to them.</label>
+
+		{% if answers %}
+		<p><strong>{{ answers }} answer{{ answers == 1 ? '' : 's' }} came in, so the questions can no longer be changed.</strong></p>
+		{% else %}
+		<p class="unimportant">For a poll, fill in one question. Empty questions are left out.</p>
+		{% for i in 0..(slots - 1) %}
+		{% set q = survey.questions[i] is defined ? survey.questions[i] : null %}
+		<fieldset class="slot"{% if i > 0 and not q %} data-spare{% endif %}>
+			<legend>Question {{ i + 1 }}</legend>
+			<label>Question <input type="text" name="q[{{ i }}]" value="{{ q ? q.text|e : '' }}" maxlength="300"></label>
+			<label>Answer by <select name="kind[{{ i }}]">
+				{% for key, name in kinds %}<option value="{{ key }}"{{ q and q.kind == key ? ' selected' : '' }}>{{ name }}</option>{% endfor %}
+			</select></label>
+			<label>Choices, one per line <span class="unimportant">(not needed for a written answer)</span> <textarea name="options[{{ i }}]" rows="4">{{ q ? q.options|join("\n")|e : '' }}</textarea></label>
+		</fieldset>
+		{% endfor %}
+		<p id="survey-more" style="display:none"><button type="button">Add a question</button></p>
+		{% endif %}
+		<p><input type="submit" value="Save"> <a href="?/surveys">Cancel</a></p>
+	</form>
+</div>
+<script>
+(function () {
+	var more = document.getElementById('survey-more');
+	if (!more) { return; }
+	var spare = Array.prototype.slice.call(document.querySelectorAll('.slot[data-spare]'));
+	spare.forEach(function (s) { s.style.display = 'none'; });
+	var show = function () { more.style.display = spare.length ? '' : 'none'; };
+	more.firstChild.onclick = function () { spare.shift().style.display = ''; show(); };
+	show();
+})();
+</script>
