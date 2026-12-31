@@ -8,6 +8,7 @@
 		.site-settings td { padding: 5px 0; vertical-align: top; }
 		.site-settings input[type=text] { width: 100%; max-width: 420px; box-sizing: border-box; }
 		.site-settings input[type=number] { width: 8em; }
+		.site-settings input[type=range] { width: 100%; max-width: 260px; vertical-align: middle; }
 		.site-settings .notice { border: 1px solid #080; padding: 6px 12px; }
 		@media (max-width: 600px) { .site-settings th, .site-settings td { display: block; width: auto; } }
 	</style>
@@ -34,6 +35,9 @@
 							<select id="{{ s.id }}" name="s[{{ s.name|e }}]">{% for style in styles %}<option value="{{ style|e }}"{% if style == s.value %} selected{% endif %}>{{ style|e }}</option>{% endfor %}</select>
 						{% elseif s.type == 'text' %}
 							<input type="text" id="{{ s.id }}" name="s[{{ s.name|e }}]" value="{{ s.value|e }}" maxlength="{{ s.max }}">
+						{% elseif s.type == 'range' %}
+							{{ s.min }} <input type="range" id="{{ s.id }}" name="s[{{ s.name|e }}]" value="{{ s.value|e }}" min="{{ s.min }}" max="{{ s.max }}" step="1" autocomplete="off" oninput="this.parentNode.querySelector('output').textContent = this.value"> {{ s.max }}
+							&middot; set to <strong><output for="{{ s.id }}">{{ s.value|e }}</output></strong>
 						{% else %}
 							<input type="number" id="{{ s.id }}" name="s[{{ s.name|e }}]" value="{{ s.value|e }}" min="{{ s.min }}" max="{{ s.max }}" step="1">
 						{% endif %}

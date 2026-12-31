@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798654620;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798699449;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -109,6 +109,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Change how the site works from <b>Site settings</b>: its name, announcement, posting rules, file limits and flood limits. Every change asks for your password and is written to the log, and each setting can be put back to its default.',
 			'<b>New in Site settings:</b> popular threads on the homepage, an age after which threads are no longer bumped, protection of busy or old threads from deletion by their poster, and <b>Staff must use two-step login</b>.',
 			'<b>Also in Site settings:</b> how many new threads a board may get in an hour, when a busy board starts holding posts for approval, and whether posts say that staff edited them. All off by default.',
+			'<b>New slider in Site settings:</b> <b>Proof-of-work difficulty</b>, from 1 to 6. If new visitors wait too long at the check, move it down one step; if scrapers get through, move it up. Everyone has to pass the check once more after a change.',
 			'If a staff login may have been stolen, use <b>Log out all other staff</b> on the Manage users page.',
 			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (the built-in no-JS dchan captcha, in Puzzle or Classic-text style, plus Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) proxycheck.io (flag VPN / proxy IPs, with an optional key), AbuseIPDB (how often an address was reported), Cloudflare attack mode and a check for leaked staff passwords. Saving asks for your password and takes effect at once.',
 			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],

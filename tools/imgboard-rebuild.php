@@ -103,6 +103,7 @@ if ($q && !$q->fetch()) {
 		('public_banlist', 'file_bans', 'bans.html')") or error(db_error());
 	cache::delete('themes');
 }
+imgboard_pow_level_write((int)$config['pow_level']);
 if (imgboard_setting_get('rules', '') === '') { imgboard_setting_set('rules', IMGBOARD_DEFAULT_RULES); }
 if (imgboard_setting_get('news', '')  === '') { imgboard_setting_set('news',  IMGBOARD_DEFAULT_NEWS); }
 

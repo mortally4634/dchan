@@ -80,6 +80,11 @@ Notes:
 - Reset the database by stopping the stack and deleting `./local-instances/<INSTANCE>/db`;
   `install.sql` re-seeds on the next boot.
 
+## Upgrading to 2.6.5
+
+Run `docker compose up -d --build`, `docker compose up -d --force-recreate anubis` and `docker compose restart web`,
+then `tools/imgboard-rebuild.php`. Without the second command the difficulty slider does nothing.
+
 ## Upgrading to 2.5.3
 
 Run `docker compose up -d --build`, `docker compose restart web`, then `tools/imgboard-rebuild.php`.
@@ -314,7 +319,10 @@ verified search engines through, never applies to the Tor / I2P mirrors, and let
 through if the Anubis container is down. Archival crawlers that don't run JavaScript (the
 Internet Archive / Wayback Machine) are let through too, but only from the archive's own
 published IP ranges, so a spoofed User-Agent gains nothing; add another archive the same way.
-Rules: `docker/anubis/policy.yaml`. The switch refuses
+Rules: `docker/anubis/policy.yaml`. How hard the puzzle is can be set at `?/settings` (Manager+), from
+1 to 6. The default is 5, and each step is about 16 times more work. It takes effect at once; everyone
+passes the check once more after a change. After editing `policy.yaml` itself, run
+`docker compose up -d --force-recreate anubis`, because Anubis reads it only when it starts. The switch refuses
 until the host you are on is listed in `VICHAN_ANUBIS_DOMAINS`. If the check ever keeps staff
 out, `docker compose exec php rm /var/www/anubis-on.flag` turns it off.
 
@@ -394,7 +402,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.6.4 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.6.5 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

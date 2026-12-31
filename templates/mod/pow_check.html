@@ -1,5 +1,5 @@
 <div class="pow-settings" style="max-width:700px;margin:0 auto">
-	<p>The proof-of-work check (Anubis) makes each new browser solve a small puzzle before it sees a page. Real visitors wait a few seconds once every three days. Scrapers and flooders have to pay for every try.</p>
+	<p>The proof-of-work check (Anubis) makes each new browser solve a small puzzle before it sees a page. Real visitors wait once every three days. Scrapers and flooders have to pay for every try.</p>
 	<p class="unimportant">The site's address must be listed in <code>VICHAN_ANUBIS_DOMAINS</code> first, or nobody could get past the check, staff included. Changes take effect at once.</p>
 	{% if flood %}<p><strong>The site is being flooded right now.</strong> The check is on for everyone and the public search is closed until it calms down.</p>{% endif %}
 
@@ -8,6 +8,7 @@
 		<p><label><input type="checkbox" name="enabled" value="1"{% if enabled %} checked{% endif %}> Always check new visitors</label></p>
 		<p><label><input type="checkbox" name="guard" value="1"{% if guard %} checked{% endif %}> Turn on by itself during a flood</label><br>
 		<span class="unimportant">Also closes the public search. Ends ten minutes after the flood does.</span></p>
+		<p>Difficulty: <strong>{{ level }}</strong> of 6. {% if mod|hasPermission(config.mod.site_settings) %}<a href="?/settings#set-pow-level">Change it in Site settings</a>{% else %}A Manager can change it in Site settings.{% endif %}</p>
 		<p><input type="submit" value="Save"></p>
 	</form>
 </div>

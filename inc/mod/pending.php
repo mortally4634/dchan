@@ -1984,6 +1984,18 @@ function imgboard_pow_on(): bool {
 	return file_exists(imgboard_pow_flag());
 }
 
+// Tell nginx the difficulty: one pow-level-N.flag in the web root, or none for 5, its default.
+function imgboard_pow_level_write(int $level): void {
+	$dir = dirname(imgboard_pow_flag());
+	if ($level !== 5 && $level >= 1 && $level <= 6 && !@touch("$dir/pow-level-$level.flag")) {
+		error_log('proof-of-work difficulty not saved: cannot write to the web root');
+		return;
+	}
+	foreach (range(1, 6) as $n) {
+		if ($n !== $level) @unlink("$dir/pow-level-$n.flag");
+	}
+}
+
 // The flood guard (docker/nginx/guard.sh) makes flood.flag during a flood. While flood-off.flag
 // exists it does nothing.
 function imgboard_flood_on(): bool {
@@ -2040,6 +2052,7 @@ function mod_pow_settings(Context $ctx) {
 		'enabled' => imgboard_pow_on(),
 		'flood'   => imgboard_flood_on(),
 		'guard'   => !file_exists(imgboard_flood_guard_off_flag()),
+		'level'   => (int)$config['pow_level'],
 		'token'   => make_secure_link_token('pow-check'),
 	], $mod);
 }

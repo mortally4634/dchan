@@ -578,6 +578,8 @@
 	// Busy hours, counted for each board. 0 is off. Past the first limit nobody but staff can start a
 	// thread; past the second, posts wait for approval. Both end by themselves when it calms down.
 	$config['busy_max_threads'] = 0;
+	// Difficulty of the proof-of-work check, 1 to 6 (?/settings). A change made here needs a rebuild.
+	$config['pow_level'] = 5;
 	$config['busy_hold_posts'] = 0;
 	$config['twostep_required'] = false;
 

@@ -142,6 +142,7 @@ function imgboard_site_settings(): array {
 		'imgboard_block_darknet_links' => ['Protection', 'Refuse .onion and .i2p links', 'bool', 'In posts.'],
 		'busy_max_threads'     => ['Protection', 'Most new threads an hour', 'int', 'On each board. After that only staff can start threads until it calms down. 0 means no limit.', 0, 10000],
 		'busy_hold_posts'      => ['Protection', 'Hold posts when a board is busier than', 'int', 'In posts an hour. New posts then wait for approval until it calms down. 0 means never.', 0, 100000],
+		'pow_level'            => ['Protection', 'Proof-of-work difficulty', 'range', 'How long the check keeps a new visitor waiting. Each step is about 16 times more work than the one before: 1 to 3 pass almost at once, 4 is short, 5 is the default, and 6 can take many minutes on a phone. Lower is easier for scrapers too. After a change everyone has to pass the check once more.', 1, 6],
 		'ban_appeals'          => ['Protection', 'Banned people can appeal', 'bool', ''],
 		'ban_show_post'        => ['Protection', 'Show the post on the ban page', 'bool', 'So people see what they were banned for.'],
 		'twostep_required'     => ['Protection', 'Staff must use two-step login', 'bool', 'Anyone without it, you included, only sees the page to turn it on until they have.'],
@@ -158,6 +159,7 @@ function imgboard_site_setting_clean(array $def, $value) {
 		case 'bool':
 			return in_array($value, ['0', '1'], true) ? $value === '1' : null;
 		case 'int':
+		case 'range':
 		case 'mb':
 			if (!preg_match('/\A\d{1,9}\z/', $value) || (int)$value < $def[4] || (int)$value > $def[5]) return null;
 			return (int)$value;

@@ -34,6 +34,7 @@ function imgboard_rebuild_everything(): void {
 	ignore_user_abort(true);
 	Cache::flush();
 	loadConfig();
+	imgboard_pow_level_write((int)$config['pow_level']);
 	buildJavascript();
 	Vichan\Functions\Theme\rebuild_themes('all');
 	foreach (listBoards() as $b) {
@@ -62,7 +63,7 @@ function mod_site_settings($ctx) {
 			if (!array_key_exists($name, $posted)) continue;
 			$value = imgboard_site_setting_clean($def, $posted[$name]);
 			if ($value === null) {
-				$wrong[] = '<li>' . htmlspecialchars($def[1]) . (in_array($def[2], ['int', 'mb'], true) ? ': use a whole number from ' . $def[4] . ' to ' . $def[5] : '') . '</li>';
+				$wrong[] = '<li>' . htmlspecialchars($def[1]) . (in_array($def[2], ['int', 'range', 'mb'], true) ? ': use a whole number from ' . $def[4] . ' to ' . $def[5] : '') . '</li>';
 				continue;
 			}
 			$value = is_bool($value) ? ($value ? '1' : '0') : (string)$value;

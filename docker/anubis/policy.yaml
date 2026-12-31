@@ -61,13 +61,12 @@ bots:
 
   # --- Weight-based tiering -------------------------------------------------------------
   # Everyone who reaches here IS challenged; the `thresholds` block at the bottom turns the
-  # accumulated weight into a difficulty. The writeup's core verifiable point is that
-  # difficulty 4 (the stock default, what this rule used to hard-code) is solved by current
-  # scrapers, and so is 5 - only difficulty 6 still stops them (per lore.kernel.org's own
-  # crawler data). So: a real browser gets difficulty 5, and anything that is NOT a browser
-  # (odd/empty user-agent, a scraper that didn't bother spoofing one) is treated as
-  # suspicious and pushed to difficulty 6. The solve is once per session (COOKIE_EXPIRATION
-  # is 72h here), not per page.
+  # accumulated weight into a difficulty: weight 1 to 5 is that difficulty, 6 or more is 6.
+  # A real browser gets the difficulty set by staff at ?/settings (5 unless they changed it).
+  # Anything that is NOT a browser (odd/empty user-agent, a scraper that didn't bother
+  # spoofing one) always gets 6, which per lore.kernel.org's crawler data is the only one
+  # that still stops current scrapers. The solve is once per session (COOKIE_EXPIRATION is
+  # 72h here), not per page.
 
   # Floor: every still-undecided request starts out suspicious (weight 30).
   - name: baseline-untrusted
@@ -76,18 +75,51 @@ bots:
     weight:
       adjust: 30
 
-  # ...but a genuine browser earns its way down into the standard tier (-> weight 20).
+  # ...but a genuine browser earns its way down to the default difficulty (-> weight 5).
   - name: generic-browser
     user_agent_regex: Mozilla|Opera
     action: WEIGH
     weight:
-      adjust: -10
+      adjust: -25
+
+  # The difficulty staff chose. nginx sends it with every request and replaces whatever a
+  # visitor put in this header. 5 needs no rule, and neither does a missing header.
+  - name: difficulty-1
+    headers_regex:
+      X-Pow-Level: ^1$
+    action: WEIGH
+    weight:
+      adjust: -4
+  - name: difficulty-2
+    headers_regex:
+      X-Pow-Level: ^2$
+    action: WEIGH
+    weight:
+      adjust: -3
+  - name: difficulty-3
+    headers_regex:
+      X-Pow-Level: ^3$
+    action: WEIGH
+    weight:
+      adjust: -2
+  - name: difficulty-4
+    headers_regex:
+      X-Pow-Level: ^4$
+    action: WEIGH
+    weight:
+      adjust: -1
+  - name: difficulty-6
+    headers_regex:
+      X-Pow-Level: ^6$
+    action: WEIGH
+    weight:
+      adjust: 1
 
   # --- Optional network escalators (DISABLED: need a MaxMind GeoLite2 DB) ---------------
   # Uncomment these AND mount a GeoLite2-Country / GeoLite2-ASN .mmdb into the anubis
   # container (point Anubis at it, and make sure it sees the real client IP via the tunnel's
   # X-Forwarded-For). They push scraper-heavy networks/countries straight to difficulty 6
-  # even behind a spoofed browser UA (browser 20 + 15 >= 30). Without a DB these rules can
+  # even behind a spoofed browser UA (browser 5 + 15 >= 6). Without a DB these rules can
   # never match, so they are kept commented out rather than silently inert.
   # - name: aggressive-scraper-countries
   #   action: WEIGH
@@ -110,19 +142,40 @@ thresholds:
   - name: trusted
     expression: weight <= 0
     action: ALLOW
-  # Real browsers: baseline 30 - browser 10 = 20.
-  - name: standard
-    expression:
-      all:
-        - weight > 0
-        - weight < 30
+  # Real browsers: baseline 30 - browser 25 = 5, moved up or down by the difficulty-N rules.
+  - name: level-1
+    expression: weight == 1
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 1
+  - name: level-2
+    expression: weight == 2
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 2
+  - name: level-3
+    expression: weight == 3
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 3
+  - name: level-4
+    expression: weight == 4
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 4
+  - name: level-5
+    expression: weight == 5
     action: CHALLENGE
     challenge:
       algorithm: fast
       difficulty: 5
-  # Non-browsers (and flagged networks once a GeoIP DB is mounted): weight >= 30.
-  - name: suspicious
-    expression: weight >= 30
+  # Non-browsers and flagged networks at any setting, and browsers when staff chose 6.
+  - name: level-6
+    expression: weight >= 6
     action: CHALLENGE
     challenge:
       algorithm: fast
