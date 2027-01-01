@@ -59,6 +59,35 @@ $page = array(
 // this breaks the display of licenses if enabled
 $config['minify_html'] = false;
 
+// Security gate: refuse the fresh installer when the database is already set up but the
+// .installed marker is missing. The Docker deploy loads the schema straight into MySQL without
+// ever running this file, so .installed never gets written — which would otherwise leave the
+// whole installer runnable by anyone who reaches install.php (e.g. through a PATH_INFO trick,
+// /install.php/x.php, that slips past an exact-match nginx deny). Step 3 writes inc/secrets.php
+// from raw POST, so this must never be reachable on a live site. A genuine first install on an
+// empty or absent database is unaffected: the probe fails and the installer proceeds as normal.
+if (!file_exists($config['has_installed']) && !empty($config['db']['server']) && !empty($config['db']['database'])) {
+	try {
+		$srv = (string)$config['db']['server'];
+		$probe_dsn = $config['db']['type'] . ':'
+			. ($srv !== '' && $srv[0] === ':' ? 'unix_socket=' . substr($srv, 1) : 'host=' . $srv)
+			. ';dbname=' . $config['db']['database'] . ';charset=utf8mb4'
+			. (empty($config['db']['dsn']) ? '' : ';' . $config['db']['dsn']);
+		$probe = new PDO($probe_dsn, $config['db']['user'], $config['db']['password'],
+			[ PDO::ATTR_TIMEOUT => 3, PDO::ATTR_ERRMODE => PDO::ERRMODE_SILENT ]);
+		$already = $probe->query('SELECT 1 FROM `' . ($config['db']['prefix'] ?? '') . 'mods` LIMIT 1');
+		$probe = null;
+		if ($already !== false) {
+			// The board is already set up. Write the marker so later requests take the clean
+			// "already installed" path, then stop. No value from the request is ever used here.
+			@file_put_contents($config['has_installed'], VERSION);
+			error('vichan is already installed.');
+		}
+	} catch (\Throwable $e) {
+		// No reachable database, or the schema is not there yet: a genuine first install.
+	}
+}
+
 if (file_exists($config['has_installed'])) {
 
 	// Check the version number

@@ -70,7 +70,12 @@ if (is_file("$root/compose.yml")) {
 		chk((bool)preg_match('/\$\{' . $var . ':\?/', $compose), "compose.yml refuses to start without $var");
 	}
 	chk(strpos(file_get_contents("$root/inc/instance-config.php"), "'vichan!'") === false, 'no fallback database password');
-	chk((bool)preg_match('/location ~ \^\/\(\?:[a-z|]*\bvendor\b[a-z|]*\)\//', file_get_contents("$root/docker/nginx/vichan.conf")), 'nginx blocks /vendor/');
+	chk((bool)preg_match('/location ~\*? \^\/\(\?:[a-z|]*\bvendor\b[a-z|]*\)\//', file_get_contents("$root/docker/nginx/vichan.conf")), 'nginx blocks /vendor/');
+	// The generic PHP location must only run a file that exists, or fix_pathinfo runs
+	// /install.php/x.php as install.php past the exact-match deny (pentest F1).
+	chk((bool)preg_match('/location ~ \\\\\.php\$ \{\s*(?:#[^\n]*\n\s*)*try_files \$uri =404;/', file_get_contents("$root/docker/nginx/vichan.conf")), 'nginx .php location has try_files');
+	// install.php must refuse the fresh installer when the database is already set up (F1).
+	chk(strpos(file_get_contents("$root/install.php"), 'vichan is already installed.') !== false, 'installer self-gates when already set up');
 	chk(!is_file("$root/securimage.php"), 'unused securimage.php endpoint is gone');
 }
 

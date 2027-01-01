@@ -435,7 +435,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.7.1 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.7.2 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 
