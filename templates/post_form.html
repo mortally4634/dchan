@@ -30,9 +30,13 @@
 					<option value="sage">sage</option>
 					{% if not config.always_noko %}<option value="noko">noko</option>{% endif %}
 					{% if config.always_noko %}<option value="nonoko">nonoko</option>{% endif %}
+					{% if config.always_noko %}<option value="nonoko sage">nonoko sage</option>{% endif %}
+					{% if id and config.supersage_cooldown %}<option value="supersage">supersage</option>{% endif %}
+					<option value="anonymous">anonymous</option>
+					<option value="anonymous sage">anonymous sage</option>
 				</select>
 				{% else %}
-				<input type="text" name="email" size="25" maxlength="30" autocomplete="off">
+				<input type="text" name="email" size="25" maxlength="30" autocomplete="off" title="{% trans %}sage: do not bump the thread. supersage: move it to page 2. nonoko: go back to the board after posting. anonymous: hide your name and ID. You can combine them.{% endtrans %}">
 				{% endif %}
 				{% if not (not (config.field_disable_subject or (id and config.field_disable_reply_subject)) or (mod and post.mod|hasPermission(config.mod.bypass_field_disable, board.uri))) %}
 				<input accesskey="s" style="margin-left:2px;" type="submit" name="post" value="{% if id %}{{ config.button_reply }}{% else %}{{ config.button_newtopic }}{% endif %}" />{% if config.spoiler_images %} <input id="spoiler" name="spoiler" type="checkbox"> <label for="spoiler">{% trans %}Spoiler Image{% endtrans %}</label>				{% endif %}

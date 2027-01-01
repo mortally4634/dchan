@@ -128,6 +128,7 @@ function imgboard_site_settings(): array {
 		'flood_time'           => ['Flood limits', 'Wait between posts', 'int', 'In seconds, for each visitor.', 0, 3600],
 		'flood_time_ip'        => ['Flood limits', 'Wait before repeating a post', 'int', 'In seconds, for the same visitor and the same text.', 0, 86400],
 		'flood_time_same'      => ['Flood limits', 'Wait before anyone repeats a post', 'int', 'In seconds. Slows down copy-paste raids.', 0, 86400],
+		'supersage_cooldown'   => ['Flood limits', 'Wait between supersages', 'int', 'In seconds, for each visitor. "supersage" in the email field moves a thread from page 1 to page 2. Sooner than this it is an ordinary sage. 0 turns it off.', 0, 86400],
 		'report_limit'         => ['Flood limits', 'Posts per report', 'int', 'How many posts one report may cover.', 1, 50],
 
 		'threads_per_page'     => ['Threads', 'Threads per page', 'int', '', 1, 50],

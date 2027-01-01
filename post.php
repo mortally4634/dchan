@@ -960,8 +960,8 @@ if (isset($_POST['delete'])) {
 	$post['unhashed_tripcode'] = '';
 	$post['has_file'] = (!isset($post['embed']) && (($post['op'] && !isset($post['no_longer_require_an_image_for_op']) && $config['force_image_op']) || count($_FILES) > 0));
 
-	if ($images_only && (!$post['has_file'] || imgboard_has_text($post['body'])))
-		error('This thread is for images only. Attach an image and leave the comment empty. You can still quote posts, like &gt;&gt;123.');
+	if ($images_only && !$post['has_file'])
+		error('This thread is for images only. Every reply needs an image.');
 
 	if (!$dropped_post) {
 
@@ -1095,14 +1095,19 @@ if (isset($_POST['delete'])) {
 		if ($rolled !== null) $post['name'] = htmlspecialchars($rolled, ENT_QUOTES);
 	}
 
-	$noko = false;
-	if (strtolower($post['email']) == 'noko') {
-		$noko = true;
-		$post['email'] = '';
-	} elseif (strtolower($post['email']) == 'nonoko'){
-		$noko = false;
-		$post['email'] = '';
-	} else $noko = $config['always_noko'];
+	list($options, $email) = imgboard_post_options((string)$_POST['email']);
+	$supersage = in_array('supersage', $options, true);
+	$anonymous = in_array('anonymous', $options, true);
+	$noko = in_array('nonoko', $options, true) ? false : ($config['always_noko'] || in_array('noko', $options, true));
+	// Everything that decides about bumping looks for exactly "sage".
+	if ($supersage || in_array('sage', $options, true))
+		$post['email'] = 'sage';
+	elseif ($options)
+		$post['email'] = str_replace(' ', '%20', htmlspecialchars($email));
+	if ($anonymous) {
+		$post['name'] = htmlspecialchars($config['anonymous'], ENT_QUOTES);
+		$post['trip'] = '';
+	}
 
 	if ($post['has_file']) {
 		$i = 0;
@@ -1211,6 +1216,9 @@ if (isset($_POST['delete'])) {
 		$post['body'] .= "\n<tinyboard flag>" . strtolower($user_flag) . "</tinyboard>" .
 			"\n<tinyboard flag alt>" . $flag_alt . "</tinyboard>";
 	}
+
+	if ($anonymous)
+		$post['body'] .= "\n<tinyboard anonymous>1</tinyboard>";
 
 	if ($post['op'] && $thread_opts) {
 		$post['body'] .= "\n<tinyboard thread opts>" . implode(',', $thread_opts) . "</tinyboard>";
@@ -1722,6 +1730,8 @@ if (isset($_POST['delete'])) {
 
 	if (!$post['op'] && strtolower($post['email']) != 'sage' && !$thread['sage'] && !thread_too_old_to_bump((int)$thread['time']) && ($config['reply_limit'] == 0 || $numposts['replies']+1 < $config['reply_limit'])) {
 		bumpThread($post['thread']);
+	} elseif (!$post['op'] && $supersage) {
+		imgboard_supersage((int)$post['thread']);
 	}
 
 	if (isset($_SERVER['HTTP_REFERER'])) {

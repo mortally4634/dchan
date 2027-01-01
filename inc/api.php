@@ -120,7 +120,7 @@ class Api {
 		$this->translateFields($fields, $post, $apiPost);
 
 
-		if (!empty($config['poster_ids']) || !empty($post->show_poster_id)) {
+		if ((!empty($config['poster_ids']) || !empty($post->show_poster_id)) && empty($post->modifiers['anonymous'])) {
 			$apiPost['id'] = poster_id($post->ip, $post->thread ?? $post->id);
 		}
 		if ($threadsPage) {

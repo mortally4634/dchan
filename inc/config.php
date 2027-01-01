@@ -1080,6 +1080,9 @@
 	// A restricted thread can be read by visitors first seen at least this many hours ago. 0 only keeps
 	// banned visitors out.
 	$config['restricted_hours'] = 24;
+	// Seconds a visitor has to wait between two "supersage" posts, which move a thread from page 1 to
+	// page 2. Sooner, it is an ordinary sage. 0 turns supersage off.
+	$config['supersage_cooldown'] = 150;
 	// Number of characters in the poster ID (maximum is 40).
 	$config['poster_id_length'] = 6;
 

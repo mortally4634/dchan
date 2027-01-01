@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798782283;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798782840;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -82,7 +82,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Sticky, lock, cycle, loop and bumplock threads; see IP addresses and recent posts.',
 			'<b>New: [Loop]</b> on a thread. A looped thread is never deleted for being old and people can keep replying to it. It is not the same as <b>[Cycle]</b>, which deletes the oldest replies when a thread is full.',
 			'<b>New icons</b> next to a thread\'s number, also in the catalog: sticky, locked, looped, cyclical, restricted, images only and desktop only. Bumplocked threads still show an icon to staff only.',
-			'<b>New: options for whoever starts a thread</b>, on boards where an Admin allows them. <b>Restricted</b>: banned and new visitors cannot read the thread. <b>Images only</b>: replies must be images without text. <b>Desktop only</b>: phones and tablets cannot read it. You can always read every thread, so keep an eye on restricted ones: visitors who cannot open them cannot report them.',
+			'<b>New: words in the email field.</b> Besides <b>sage</b>, visitors can type <b>supersage</b> to push a thread from page 1 to page 2, and <b>anonymous</b> to hide their name and poster ID. You still see their address and fingerprint.',
+			'<b>New: options for whoever starts a thread</b>, on boards where an Admin allows them. <b>Restricted</b>: banned and new visitors cannot read the thread. <b>Images only</b>: every reply needs an image. <b>Desktop only</b>: phones and tablets cannot read it. You can always read every thread, so keep an eye on restricted ones: visitors who cannot open them cannot report them.',
 			'A post caught by the word or link blocklist is now quietly refused: the poster only sees the ordinary "Flood detected" message, is never banned and is never told a filter fired. A copy is kept in the deleted-posts archive (?/deleted) so you can see what was posted, with a moderation-log entry linking to it &mdash; a blocked link is stripped from that copy first (it may point at illegal content), while blocked words are kept as written. Repeats of the same blocked post are deduped so they cannot flood the archive.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role. A single reply can be moved into another thread as well. Files and links still waiting for approval keep waiting after a move.',
 			'<b>Editing a ban</b> now changes only what you fill in. Leave the reason or length empty to keep it as it is, and write <b>permanent</b> for a ban without an end. Before, an empty length made the ban permanent.',

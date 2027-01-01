@@ -388,12 +388,14 @@ Each has an icon next to the thread's number and in the catalog (`static/attribu
   replies go when the thread is full) and bumplocked, whose icon only staff see.
 - Chosen by whoever starts the thread, on boards where `?/boards` allows it (all off by default): **Poster IDs**,
   **Country flags**, **Restricted** (banned visitors, and those first seen less than 24 hours ago, cannot read it; the time
-  is set at `?/settings`), **Images only** (replies are images without text) and **Desktop only** (no phones or tablets).
+  is set at `?/settings`), **Images only** (every reply needs an image) and **Desktop only** (no phones or tablets).
 - Restricted and Desktop only threads have no public page or JSON: `thread.php` checks each visitor first. Board pages list
   them without replies, and search, feeds and the homepage leave them out. Uploaded files stay reachable for anyone who has
   their address.
 
 ### Posting
+- Options in the email field, in any order and combination: `sage` (no bump), `supersage` (also moves the thread from page 1 to
+  page 2, once per visitor in 150 seconds, set at `?/settings`), `nonoko` (back to the board) and `anonymous` (hides name and poster ID).
 - Built-in no-JS captcha on new threads — a bespoke **puzzle** (count the shapes / small sum /
   pick the odd word / type a token backwards; Classic distorted-text style also available), plus
   optional Cloudflare Turnstile / reCAPTCHA / hCaptcha. Country flags from Cloudflare's header.
@@ -452,7 +454,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.7.3 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.7.4 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

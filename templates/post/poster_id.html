@@ -1,5 +1,5 @@
 {# Staff and pass IDs are shown beside the name (post/name.html). #}
-{% if not config.imgboard_sids and (config.poster_ids or post.show_poster_id) %}
+{% if not config.imgboard_sids and (config.poster_ids or post.show_poster_id) and not post.modifiers.anonymous %}
 	{% set pid = post.ip|poster_id(post.thread ?: post.id) %}
 	 <span class="poster_id" style="{{ pid|poster_id_style }}">{{ pid }}</span>
 {% endif %}

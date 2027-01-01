@@ -318,7 +318,7 @@ function doPost(form) {
 	if (form.elements['password']) {
 		localStorage.password = form.elements['password'].value;
 	}
-	if (form.elements['email'] && form.elements['email'].value != 'sage') {
+	if (form.elements['email'] && !/(^|\s)(super)?sage(\s|$)/i.test(form.elements['email'].value)) {
 		localStorage.email = form.elements['email'].value;
 	}
 	if (form.elements['name']) {

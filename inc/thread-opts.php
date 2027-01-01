@@ -19,7 +19,7 @@ function imgboard_thread_opt_choices(): array {
 		'ids'        => ['Poster IDs', 'Everyone gets an ID and a colour in this thread'],
 		'flags'      => ['Country flags', 'Shows the country each post comes from'],
 		'restricted' => ['Restricted', "Banned visitors, and visitors first seen less than $hours hours ago, cannot read the thread"],
-		'images'     => ['Images only', 'Replies must be images, without text'],
+		'images'     => ['Images only', 'Every reply needs an image'],
 		'desktop'    => ['Desktop only', 'Phones and tablets cannot read the thread'],
 	];
 }
@@ -166,7 +166,37 @@ function imgboard_thread_refusal(array $opts, string $uri): ?string {
 	return null;
 }
 
-// "Images only": a reply may quote posts, but not say anything.
-function imgboard_has_text(string $body): bool {
-	return trim(preg_replace('@>>(?:>/[^\s/]+/)?\d+@', '', $body)) !== '';
+/* ---- Posting options, typed in the email field -------------------------- */
+
+// The options in it, in any order and case, and whatever else was typed.
+function imgboard_post_options(string $email): array {
+	$known = ['sage', 'supersage', 'noko', 'nonoko', 'anonymous', 'bump'];
+	$used = $rest = [];
+	foreach (preg_split('/\s+/', $email, -1, PREG_SPLIT_NO_EMPTY) as $word) {
+		if (in_array(strtolower($word), $known, true)) $used[] = strtolower($word);
+		else $rest[] = $word;
+	}
+	return [$used, implode(' ', $rest)];
+}
+
+// Moves a thread from the first page to the top of the second. Anywhere else, or too soon after the
+// visitor's last one, it does nothing, so the post is an ordinary sage.
+function imgboard_supersage(int $id): void {
+	global $board, $config, $build_pages;
+	$wait = (int)$config['supersage_cooldown'];
+	$size = (int)$config['threads_per_page'];
+	if ($wait <= 0) return;
+
+	$q = query(sprintf('SELECT `id`, `sticky`, `bump` FROM ``posts_%s`` WHERE `thread` IS NULL ORDER BY `sticky` DESC, `bump` DESC LIMIT %d', $board['uri'], $size + 1)) or error(db_error());
+	$threads = $q->fetchAll(PDO::FETCH_ASSOC);
+	$next = $threads[$size] ?? null;
+	if (!$next || $next['sticky']) return;
+	$moving = array_filter(array_slice($threads, 0, $size), fn($t) => (int)$t['id'] === $id && !$t['sticky']);
+	if (!$moving || imgboard_rate_hit('supersage', $wait) > 1) return;
+
+	$q = prepare(sprintf('UPDATE ``posts_%s`` SET `bump` = :bump WHERE `id` = :id', $board['uri']));
+	$q->bindValue(':bump', (int)$next['bump'] - 1, PDO::PARAM_INT);
+	$q->bindValue(':id', $id, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+	if ($config['try_smarter']) $build_pages = array_merge([1, 2], (array)$build_pages);
 }
