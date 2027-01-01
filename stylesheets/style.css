@@ -1995,6 +1995,17 @@ img.board_image {
   margin-top: 6px;
 }
 
+/* Thread attribute icons keep their own size among the catalog's thumbnails. */
+.theme-catalog div.thread .replies img.icon {
+  display: inline;
+  max-width: none;
+  max-height: none;
+  margin: 1px;
+  border: 0;
+  box-shadow: none;
+  vertical-align: middle;
+}
+
 /* A linked post must not land under the sticky board list. */
 .post_anchor,
 div.post {

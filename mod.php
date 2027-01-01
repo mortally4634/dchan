@@ -147,6 +147,7 @@ $pages = [
 	'/(\%b)/(un)?lock/(\d+)'		=> 'secure lock',		// lock thread
 	'/(\%b)/(un)?sticky/(\d+)'		=> 'secure sticky',		// sticky thread
 	'/(\%b)/(un)?cycle/(\d+)'                         => 'secure cycle',          // cycle thread
+	'/(\%b)/(un)?loop/(\d+)'		=> 'secure loop',		// keep a thread from being deleted for being old
 	'/(\%b)/bump(un)?lock/(\d+)'		=> 'secure bumplock',		// "bumplock" thread
 
 	'/themes'				=> 'themes_list',		// manage themes

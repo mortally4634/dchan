@@ -3490,7 +3490,10 @@ function imgboard_rebuild_board(string $uri): void {
 		return;
 	}
 	$config['try_smarter'] = false;
+	// buildIndex() skips pages whose threads did not change, but the form above them did.
+	for ($page = 1; $page <= $config['max_pages']; $page++) cache::delete('_index_hashed_' . $uri . '_' . $page);
 	buildIndex();
+	Vichan\Functions\Theme\rebuild_themes('post-thread', $uri); // the catalog has the form too
 	$q = query(sprintf("SELECT `id` FROM ``posts_%s`` WHERE `thread` IS NULL", $uri));
 	if ($q) {
 		while ($t = $q->fetch(PDO::FETCH_ASSOC)) {
@@ -3517,7 +3520,7 @@ function mod_boards(Context $ctx) {
 			imgboard_setting_set('board_' . $uri . '_anon_name', $an);
 			imgboard_setting_set('board_' . $uri . '_country_flags', $cf);
 			imgboard_setting_set('board_' . $uri . '_poster_ids', $pid);
-			$opts = array_filter(['ids', 'flags'], fn($o) => isset($_POST['opt_' . $o . '_' . $uri]));
+			$opts = array_filter(array_keys(imgboard_thread_opt_choices()), fn($o) => isset($_POST['opt_' . $o . '_' . $uri]));
 			imgboard_setting_set('board_' . $uri . '_thread_opts', implode(',', $opts));
 			imgboard_rebuild_board($uri);
 		}
@@ -3539,6 +3542,7 @@ function mod_boards(Context $ctx) {
 	}
 
 	echo mod_page('Boards', 'mod/boards.html', [
+		'choices'      => imgboard_thread_opt_choices(),
 		'boards'       => $boards,
 		'default_anon' => is_array($config['anonymous']) ? implode(', ', $config['anonymous']) : $config['anonymous'],
 		'saved'        => $saved,

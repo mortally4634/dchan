@@ -60,7 +60,7 @@
 						id="img-{{ post.id }}" data-subject="{% if post.subject %}{{ post.subject|e }}{% endif %}" data-name="{{ post.name|e }}" data-muhdifference="{{ post.muhdifference }}" class="{{post.board}} thread-image" alt="" title="{{post.bump|date('%b %d %H:%M')}}" {% if config.content_lazy_loading %}loading="lazy"{% endif %}">
 					</a>
 						<div class="replies">
-							<strong>R: {{ post.reply_count }} / I: {{ post.image_count }}{% if post.sticky %} (sticky){% endif %}</strong>
+							<strong>R: {{ post.reply_count }} / I: {{ post.image_count }}</strong> {% include 'post/attributes.html' %}
 							{% if post.subject %}
 								<p class="intro">
 									<span class="subject">

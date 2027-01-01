@@ -80,6 +80,12 @@ Notes:
 - Reset the database by stopping the stack and deleting `./local-instances/<INSTANCE>/db`;
   `install.sql` re-seeds on the next boot.
 
+## Upgrading to 2.7.3
+
+Run `docker compose up -d --build` and `docker compose restart web`, then `tools/imgboard-rebuild.php`.
+If you use your own nginx config, copy the `gate_thread` location from `docker/nginx/vichan.conf`: without it nobody can
+open a Restricted or Desktop only thread.
+
 ## Upgrading to 2.6.7
 
 Run `docker compose up -d --build` and `docker compose restart web`, then `tools/imgboard-rebuild.php`.
@@ -376,6 +382,17 @@ This handles floods of requests. It cannot help when an attack fills the interne
 Canonical and link-preview tags, `DiscussionForumPosting` data on threads, `sitemap.xml` and
 an Atom feed (`feed.xml`) of recent threads. Staff boards are never listed.
 
+### Thread attributes
+Each has an icon next to the thread's number and in the catalog (`static/attributes/`).
+- Set by staff on the thread: **Sticky**, **Locked**, **Looped** (never deleted for being old), **Cyclical** (the oldest
+  replies go when the thread is full) and bumplocked, whose icon only staff see.
+- Chosen by whoever starts the thread, on boards where `?/boards` allows it (all off by default): **Poster IDs**,
+  **Country flags**, **Restricted** (banned visitors, and those first seen less than 24 hours ago, cannot read it; the time
+  is set at `?/settings`), **Images only** (replies are images without text) and **Desktop only** (no phones or tablets).
+- Restricted and Desktop only threads have no public page or JSON: `thread.php` checks each visitor first. Board pages list
+  them without replies, and search, feeds and the homepage leave them out. Uploaded files stay reachable for anyone who has
+  their address.
+
 ### Posting
 - Built-in no-JS captcha on new threads — a bespoke **puzzle** (count the shapes / small sum /
   pick the odd word / type a token backwards; Classic distorted-text style also available), plus
@@ -435,7 +452,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.7.2 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.7.3 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

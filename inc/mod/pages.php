@@ -496,6 +496,7 @@ function mod_edit_board(Context $ctx, $boardName) {
 
 			$cache->delete('board_' . $board['uri']);
 			$cache->delete('all_boards');
+			$cache->delete('all_boards_uri');
 
 			modLog('Deleted board: ' . sprintf($config['board_abbreviation'], $board['uri']), false);
 
@@ -568,6 +569,7 @@ function mod_edit_board(Context $ctx, $boardName) {
 
 		$cache->delete('board_' . $board['uri']);
 		$cache->delete('all_boards');
+		$cache->delete('all_boards_uri');
 
 
 		Vichan\Functions\Theme\rebuild_themes('boards');
@@ -650,6 +652,7 @@ function mod_new_board(Context $ctx) {
 
 		$cache = $ctx->get(CacheDriver::class);
 		$cache->delete('all_boards');
+		$cache->delete('all_boards_uri');
 
 		// Build the board
 		buildIndex();
@@ -1485,6 +1488,24 @@ function mod_cycle(Context $ctx, $board, $uncycle, $post) {
 	$query->execute() or error(db_error($query));
 	if ($query->rowCount()) {
 		modLog(($uncycle ? 'Made not cyclical' : 'Made cyclical') . " thread #{$post}");
+		buildThread($post);
+		buildIndex();
+	}
+
+	header('Location: ?/' . sprintf($config['board_path'], $board) . $config['file_index'], true, $config['redirect_http']);
+}
+
+function mod_loop(Context $ctx, $board, $unloop, $post) {
+	$config = $ctx->get('config');
+
+	if (!openBoard($board))
+		error($config['error']['noboard']);
+
+	if (!hasPermission($config['mod']['loop'], $board))
+		error($config['error']['noaccess']);
+
+	if (imgboard_thread_opt_set($board, (int)$post, 'looped', !$unloop)) {
+		modLog(($unloop ? 'Made not looped' : 'Looped') . " thread #{$post}");
 		buildThread($post);
 		buildIndex();
 	}

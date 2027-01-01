@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798750454;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798782283;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -79,7 +79,10 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'On a fingerprint page (?/fp) you can add a <b>trust contribution</b>: a signed adjustment with a reason, summed into the trust score shown there and on the IP page &mdash; dock a device you know is a spammer the signals missed, or vouch for a false positive. It never rewrites the client-reported trust, and any adjustment can be removed.',
 			'Suggest word and link blocklist entries (on the Blocks page), and send private messages.' ],
 		20 => [ 'Manage the Blocks page &mdash; word, link and file-hash blockers and the IP &amp; fingerprint ban registry, all in one place &mdash; plus the ban list, unbans and ban appeals.',
-			'Sticky, lock, cycle and bumplock threads; see IP addresses and recent posts.',
+			'Sticky, lock, cycle, loop and bumplock threads; see IP addresses and recent posts.',
+			'<b>New: [Loop]</b> on a thread. A looped thread is never deleted for being old and people can keep replying to it. It is not the same as <b>[Cycle]</b>, which deletes the oldest replies when a thread is full.',
+			'<b>New icons</b> next to a thread\'s number, also in the catalog: sticky, locked, looped, cyclical, restricted, images only and desktop only. Bumplocked threads still show an icon to staff only.',
+			'<b>New: options for whoever starts a thread</b>, on boards where an Admin allows them. <b>Restricted</b>: banned and new visitors cannot read the thread. <b>Images only</b>: replies must be images without text. <b>Desktop only</b>: phones and tablets cannot read it. You can always read every thread, so keep an eye on restricted ones: visitors who cannot open them cannot report them.',
 			'A post caught by the word or link blocklist is now quietly refused: the poster only sees the ordinary "Flood detected" message, is never banned and is never told a filter fired. A copy is kept in the deleted-posts archive (?/deleted) so you can see what was posted, with a moderation-log entry linking to it &mdash; a blocked link is stripped from that copy first (it may point at illegal content), while blocked words are kept as written. Repeats of the same blocked post are deduped so they cannot flood the archive.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role. A single reply can be moved into another thread as well. Files and links still waiting for approval keep waiting after a move.',
 			'<b>Editing a ban</b> now changes only what you fill in. Leave the reason or length empty to keep it as it is, and write <b>permanent</b> for a ban without an end. Before, an empty length made the ban permanent.',
@@ -95,6 +98,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'An IP page lists every fingerprint seen there again, including visitors known only by a cookie. A browser that staff have used is marked (staff).',
 			'Post on the noticeboard.' ],
 		30 => [ 'Create and manage accounts ranked below you, and create and manage boards. Creating, changing or deleting an account asks for your own password. If someone loses their phone and their backup codes, tick <b>Turn off</b> beside Two-step login on their account page, once you are sure it is really them.',
+			'<b>New on the Boards page:</b> choose per board which options people may turn on when they start a thread: Poster IDs, Country flags, Restricted, Images only and Desktop only. All are off until you tick them.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
@@ -114,6 +118,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>New in Site settings:</b> popular threads on the homepage, an age after which threads are no longer bumped, protection of busy or old threads from deletion by their poster, and <b>Staff must use two-step login</b>.',
 			'<b>Also in Site settings:</b> how many new threads a board may get in an hour, when a busy board starts holding posts for approval, and whether posts say that staff edited them. All off by default.',
 			'<b>New slider in Site settings:</b> <b>Proof-of-work difficulty</b>, from 1 to 6. If new visitors wait too long at the check, move it down one step; if scrapers get through, move it up. Everyone has to pass the check once more after a change.',
+			'<b>New in Site settings:</b> how long a new visitor has to wait before they can read a restricted thread. The default is 24 hours.',
 			'If a staff login may have been stolen, use <b>Log out all other staff</b> on the Manage users page.',
 			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (the built-in no-JS dchan captcha, in Puzzle or Classic-text style, plus Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) proxycheck.io (flag VPN / proxy IPs, with an optional key), AbuseIPDB (how often an address was reported), Cloudflare attack mode and a check for leaked staff passwords. Saving asks for your password and takes effect at once.',
 			'<b>New on APIs &amp; integrations:</b> visitors whose address is on StopForumSpam or AbuseIPDB can be blocked from every page (403) or get the Screamer. Both are off until you choose. Pick a high score for the Screamer, because these lists also catch innocent people who share an address. Someone caught by mistake goes on the <b>Never block</b> list there.',

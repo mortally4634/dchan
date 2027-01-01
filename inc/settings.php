@@ -135,6 +135,7 @@ function imgboard_site_settings(): array {
 		'threads_preview'      => ['Threads', 'Replies shown on the board page', 'int', '', 0, 20],
 		'reply_limit'          => ['Threads', 'Bump limit', 'int', 'After this many replies a thread stops moving up.', 0, 10000],
 		'bump_max_days'        => ['Threads', 'Stop bumping old threads', 'int', 'In days. Replies to an older thread no longer move it up. 0 means never.', 0, 3650],
+		'restricted_hours'     => ['Threads', 'Restricted threads: wait for new visitors', 'int', 'In hours. Visitors the site first saw less than this long ago cannot read a restricted thread. Banned visitors never can. 0 only keeps banned visitors out.', 0, 8760],
 		'reply_hard_limit'     => ['Threads', 'Most replies in a thread', 'int', '0 means no limit.', 0, 10000],
 		'image_hard_limit'     => ['Threads', 'Most files in a thread', 'int', '0 means no limit.', 0, 10000],
 

@@ -177,16 +177,15 @@ function loadConfig() {
 	if (!isset($config['image_blank']))
 		$config['image_blank'] = $config['dir']['static'] . 'blank.gif';
 
-	if (!isset($config['image_sticky']))
-		$config['image_sticky'] = $config['dir']['static'] . 'sticky.gif';
-	if (!isset($config['image_locked']))
-		$config['image_locked'] = $config['dir']['static'] . 'locked.gif';
+	foreach (['sticky' => 'sticky.gif', 'locked' => 'locked.png', 'looped' => 'looped.png', 'cyclical' => 'cyclical.png',
+			'restricted' => 'restricted.png', 'images' => 'images-only.png', 'desktop' => 'desktop-only.png'] as $name => $icon) {
+		if (!isset($config['image_' . $name]))
+			$config['image_' . $name] = $config['dir']['static'] . 'attributes/' . $icon;
+	}
 	if (!isset($config['image_bumplocked']))
 		$config['image_bumplocked'] = $config['dir']['static'] . 'sage.gif';
 	if (!isset($config['image_deleted']))
 		$config['image_deleted'] = $config['dir']['static'] . 'deleted.png';
-	if (!isset($config['image_cyclical']))
-		$config['image_cyclical'] = $config['dir']['static'] . 'cycle.png';
 
 	if (isset($board)) {
 		if (!isset($config['uri_thumb']))
@@ -1390,6 +1389,7 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $arch
 			file_unlink($board['dir'] . $config['dir']['res'] . link_for($post) );
 			file_unlink($board['dir'] . $config['dir']['res'] . link_for($post, true) ); // noko50
 			file_unlink($board['dir'] . $config['dir']['res'] . sprintf('%d.json', $post['id']));
+			file_unlink(imgboard_thread_gate_file((int)$post['id']));
 
 			$antispam_query = prepare('DELETE FROM ``antispam`` WHERE `board` = :board AND `thread` = :thread');
 			$antispam_query->bindValue(':board', $board['uri']);
@@ -1475,10 +1475,14 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $arch
 
 function clean($pid = false) {
 	global $board, $config;
-	$offset = round($config['max_pages']*$config['threads_per_page']);
+	// Looped threads are never deleted here. They take up room on the board's pages, but never more
+	// than all of it but one page.
+	$looped = imgboard_threads_with_opt($board['uri'], ['looped']);
+	$not_looped = $looped ? ' AND `id` NOT IN (' . implode(',', $looped) . ')' : '';
+	$offset = max($config['max_pages']*$config['threads_per_page'] - count($looped), $config['threads_per_page']);
 
 	// I too wish there was an easier way of doing this...
-	$query = prepare(sprintf("SELECT `id` FROM ``posts_%s`` WHERE `thread` IS NULL ORDER BY `sticky` DESC, `bump` DESC LIMIT :offset, 9001", $board['uri']));
+	$query = prepare(sprintf("SELECT `id` FROM ``posts_%s`` WHERE `thread` IS NULL$not_looped ORDER BY `sticky` DESC, `bump` DESC LIMIT :offset, 9001", $board['uri']));
 	$query->bindValue(':offset', $offset, PDO::PARAM_INT);
 
 	$query->execute() or error(db_error($query));
@@ -1490,7 +1494,7 @@ function clean($pid = false) {
 	// Bump off threads with X replies earlier, spam prevention method
 	if ($config['early_404']) {
 		$offset = round($config['early_404_page']*$config['threads_per_page']);
-		$query = prepare(sprintf("SELECT `id` AS `thread_id`, (SELECT COUNT(`id`) FROM ``posts_%s`` WHERE `thread` = `thread_id`) AS `reply_count` FROM ``posts_%s`` WHERE `thread` IS NULL ORDER BY `sticky` DESC, `bump` DESC LIMIT :offset, 9001", $board['uri'], $board['uri']));
+		$query = prepare(sprintf("SELECT `id` AS `thread_id`, (SELECT COUNT(`id`) FROM ``posts_%s`` WHERE `thread` = `thread_id`) AS `reply_count` FROM ``posts_%s`` WHERE `thread` IS NULL$not_looped ORDER BY `sticky` DESC, `bump` DESC LIMIT :offset, 9001", $board['uri'], $board['uri']));
 		$query->bindValue(':offset', $offset, PDO::PARAM_INT);
 		$query->execute() or error(db_error($query));
 
@@ -1600,6 +1604,8 @@ function index($page, $mod=false, $brief = false) {
 			$thread->omitted = $omitted['post_count'] - ($th['sticky'] ? $config['threads_preview_sticky'] : $config['threads_preview']);
 			$thread->omitted_images = $omitted['image_count'] - $num_images;
 		}
+
+		if (!$mod) imgboard_cover_gated_thread($thread, $board['uri']);
 
 		$threads[] = $thread;
 
@@ -2570,6 +2576,7 @@ function buildThread($id, $return = false, $mod = false) {
 			error($config['error']['nonexistant']);
 
 		$hasnoko50 = $thread->postCount() >= $config['noko50_min'];
+		$gated = (bool)imgboard_thread_gate(imgboard_thread_opts($thread->body_nomarkup), $board['uri']);
 
 		$options = [
 			'board' => $board,
@@ -2590,7 +2597,7 @@ function buildThread($id, $return = false, $mod = false) {
 		$body = Element($config['file_thread'], $options);
 
 		// json api
-		if ($config['api']['enabled'] && !$mod) {
+		if ($config['api']['enabled'] && !$mod && !$gated) {
 			$api = new Api(
 				false, // original upload names are never published in the JSON API
 				$config['hide_email'],
@@ -2613,10 +2620,20 @@ function buildThread($id, $return = false, $mod = false) {
 		file_unlink($noko50fn);
 
 		file_unlink($board['dir'] . $config['dir']['res'] . link_for(array('id' => $id)));
+		file_unlink(imgboard_thread_gate_file((int)$id));
 	} elseif ($return) {
 		return $body;
 	} elseif ($action == 'rebuild') {
 		$noko50fn = $board['dir'] . $config['dir']['res'] . link_for($thread, true);
+		if ($gated) {
+			// thread.php decides who may read this one, so nothing of it may stay public.
+			file_write(imgboard_thread_gate_file((int)$id), $body);
+			file_unlink($noko50fn);
+			file_unlink($board['dir'] . $config['dir']['res'] . link_for($thread));
+			file_unlink($board['dir'] . $config['dir']['res'] . $id . '.json');
+			return;
+		}
+		file_unlink(imgboard_thread_gate_file((int)$id));
 		if ($hasnoko50 || file_exists($noko50fn)) {
 			buildThread50($id, $return, $mod, $thread);
 		}

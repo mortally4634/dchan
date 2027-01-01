@@ -87,6 +87,14 @@
 					$post['youtube'] = $matches[2];
 				}
 
+				$post['modifiers'] = extract_modifiers((string)$post['body_nomarkup']);
+				if (!$mod) {
+					$covered = (object)$post;
+					imgboard_cover_gated_thread($covered, $board_name);
+					$post = (array)$covered;
+					if (!$post['embed']) unset($post['youtube']);
+				}
+
 				if (isset($post['files']) && $post['files']) {
 					$files = json_decode($post['files']);
 

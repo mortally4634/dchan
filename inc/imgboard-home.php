@@ -117,8 +117,8 @@ function imgboard_render_home($mod = false): string {
 		$parts = [];
 		foreach ($boards as $b) {
 			$parts[] = sprintf(
-				"SELECT *, '%s' AS `board` FROM ``posts_%s`` WHERE `files` IS NOT NULL AND `approved` = 1",
-				$b['uri'], $b['uri']
+				"SELECT *, '%s' AS `board` FROM ``posts_%s`` WHERE `files` IS NOT NULL AND `approved` = 1%s",
+				$b['uri'], $b['uri'], imgboard_public_posts_sql($b['uri'])
 			);
 		}
 		$sql = implode(' UNION ALL ', $parts) . ' ORDER BY `time` DESC LIMIT 12';
@@ -138,7 +138,7 @@ function imgboard_render_home($mod = false): string {
 		// --- Latest posts across all boards (text only) ---
 		$parts = [];
 		foreach ($boards as $b) {
-			$parts[] = sprintf("SELECT *, '%s' AS `board` FROM ``posts_%s`` WHERE `approved_link` = 1", $b['uri'], $b['uri']);
+			$parts[] = sprintf("SELECT *, '%s' AS `board` FROM ``posts_%s`` WHERE `approved_link` = 1%s", $b['uri'], $b['uri'], imgboard_public_posts_sql($b['uri']));
 		}
 		$sql = implode(' UNION ALL ', $parts) . ' ORDER BY `time` DESC LIMIT 15';
 		if ($q = query($sql)) {
@@ -157,6 +157,7 @@ function imgboard_render_home($mod = false): string {
 	if ($config['home_popular'] > 0) {
 		$month = 30 * 86400;
 		foreach ($board_table as $b) {
+			$gated = imgboard_threads_with_opt($b['uri'], ['restricted', 'desktop']);
 			$q = prepare(sprintf("SELECT t.`id`, t.`thread`, t.`slug`, t.`subject`, t.`body_nomarkup`, t.`time`, COUNT(*) AS `replies`, SUM(r.`time` >= :week) AS `recent`
 				FROM ``posts_%s`` t JOIN ``posts_%s`` r ON r.`thread` = t.`id`
 				WHERE t.`thread` IS NULL AND t.`approved_link` = 1 AND t.`time` >= :month
@@ -165,6 +166,7 @@ function imgboard_render_home($mod = false): string {
 			$q->bindValue(':month', time() - $month, PDO::PARAM_INT);
 			if (!$q->execute()) continue;
 			while ($p = $q->fetch(PDO::FETCH_ASSOC)) {
+				if (in_array((int)$p['id'], $gated, true)) continue;
 				$p['board'] = $b['uri'];
 				$p['score'] = $p['recent'] * (1 - (time() - $p['time']) / $month);
 				$popular[] = $p;

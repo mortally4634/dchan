@@ -160,6 +160,7 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			new Twig\TwigFunction('link_for', 'link_for'),
 			new Twig\TwigFunction('imgboard_thread_jsonld', 'imgboard_thread_jsonld'),
 			new Twig\TwigFunction('imgboard_pow_on', 'imgboard_pow_on'),
+			new Twig\TwigFunction('imgboard_thread_opt_choices', 'imgboard_thread_opt_choices'),
 			new Twig\TwigFunction('imgboard_ban_note', 'imgboard_ban_note'),
 			new Twig\TwigFunction('imgboard_anon_block_on', 'imgboard_anon_block_on'),
 			new Twig\TwigFunction('check_container', 'twig_check_container'),

@@ -31,6 +31,7 @@
 	require_once __DIR__ . '/limits.php';
 	require_once __DIR__ . '/server-log.php';
 	require_once __DIR__ . '/blocks.php';
+	require_once __DIR__ . '/thread-opts.php';
 
 	/* ---------------------------------------------------------------
 	 * Site identity
@@ -312,7 +313,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.7.2';
+	$config['imgboard_dchan_version']     = '2.7.3';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

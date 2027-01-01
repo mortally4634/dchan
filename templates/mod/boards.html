@@ -6,8 +6,17 @@
 		tripcodes (<code>name#pass</code>). Turn the name field off to make a board
 		forced-anonymous, with posters shown as <strong>{{ default_anon }}</strong>.
 		Per board you can also set a different default name, and turn on country flags
-		or Poster IDs for every post on that board. The last two columns let whoever
-		starts a thread turn that option on for their thread only.
+		or Poster IDs for every post on that board. The <strong>Thread</strong> columns let
+		whoever starts a thread turn that option on for their thread only:
+	</p>
+	<ul>
+		{% for text in choices %}<li><strong>{{ text[0]|e }}</strong>: {{ text[1]|e }}.</li>
+		{% endfor %}
+	</ul>
+	<p>
+		The board pages list a Restricted or Desktop only thread without its replies, and hide what the
+		opening post of a Restricted one says. Search, feeds and the homepage leave both out. Someone who
+		has the direct address of an uploaded file can still open that file. Staff can read every thread.
 	</p>
 
 	<form action="?/boards" method="post">
@@ -17,11 +26,11 @@
 			<tr>
 				<th>Board</th>
 				<th>Name field</th>
-				<th>Default name (blank = {{ default_anon }})</th>
+				<th style="white-space:normal;">Default name (blank = {{ default_anon }})</th>
 				<th>Country flags</th>
 				<th>Poster IDs</th>
-				<th>Thread opt-in: IDs</th>
-				<th>Thread opt-in: flags</th>
+				{% for text in choices %}<th style="white-space:normal;">Thread: {{ text[0]|e }}</th>
+				{% endfor %}
 			</tr>
 			{% for b in boards %}
 				<tr>
@@ -38,7 +47,7 @@
 					<td style="text-align:center;">
 						<input type="checkbox" name="poster_ids_{{ b.uri }}" value="1"{% if b.poster_ids %} checked{% endif %}>
 					</td>
-					{% for o in ['ids', 'flags'] %}
+					{% for o in choices|keys %}
 					<td style="text-align:center;">
 						<input type="checkbox" name="opt_{{ o }}_{{ b.uri }}" value="1"{% if o in b.thread_opts %} checked{% endif %}>
 					</td>

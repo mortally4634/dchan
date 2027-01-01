@@ -86,6 +86,7 @@
 
 
 					$thread->posts = array_reverse($thread->posts);
+					if (!$mod) imgboard_cover_gated_thread($thread, $post['board']);
 					$body .= '<h2><a href="' . $config['root'] . $post['board'] . '">/' . $post['board'] . '/</a></h2>';
 					$body .= $thread->build(true);
 				} else {

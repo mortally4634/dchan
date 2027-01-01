@@ -1075,8 +1075,11 @@
 
 	// Assign each poster in a thread a unique ID, shown by "ID: xxxxx" before the post number.
 	$config['poster_ids'] = false;
-	// What an OP may turn on for their own thread: 'ids', 'flags'. Set per board via ?/boards.
+	// What an OP may turn on for their own thread (inc/thread-opts.php). Set per board via ?/boards.
 	$config['thread_opts'] = [];
+	// A restricted thread can be read by visitors first seen at least this many hours ago. 0 only keeps
+	// banned visitors out.
+	$config['restricted_hours'] = 24;
 	// Number of characters in the poster ID (maximum is 40).
 	$config['poster_id_length'] = 6;
 
@@ -1589,12 +1592,17 @@
 	// Location of a blank 1x1 gif file. Only used when country_flags_condensed is enabled
 	// $config['image_blank'] = 'static/blank.gif';
 
-	// Static images. These can be URLs OR base64 (data URI scheme). These are only used if
-	// $config['font_awesome'] is false (default).
-	// $config['image_sticky']	= 'static/sticky.png';
-	// $config['image_locked']	= 'static/locked.gif';
+	// Icons of thread attributes. These can be URLs OR base64 (data URI scheme). The defaults are the
+	// files in static/attributes/.
+	// $config['image_sticky']	= '/static/attributes/sticky.gif';
+	// $config['image_locked']	= '/static/attributes/locked.png';
+	// $config['image_looped']	= '/static/attributes/looped.png';
+	// $config['image_cyclical']	= '/static/attributes/cyclical.png';
+	// $config['image_restricted']	= '/static/attributes/restricted.png';
+	// $config['image_images']	= '/static/attributes/images-only.png';
+	// $config['image_desktop']	= '/static/attributes/desktop-only.png';
+	// Only staff see this one. Only used if $config['font_awesome'] is false.
 	// $config['image_bumplocked']	= 'static/sage.png';
-	// $config['image_cyclical']	= 'static/cycle.png';
 
 	// If you want to put images and other dynamic-static stuff on another (preferably cookieless) domain.
 	// This will override $config['root'] and $config['dir']['...'] directives. "%s" will get replaced with
@@ -1772,7 +1780,9 @@
 		'link_editpost' => '[Edit]',
 		'link_move' => '[Move]',
 		'link_cycle' => '[Cycle]',
-		'link_uncycle' => '[-Cycle]'
+		'link_uncycle' => '[-Cycle]',
+		'link_loop' => '[Loop]',
+		'link_unloop' => '[-Loop]'
 	];
 
 	// Moderator capcodes.
@@ -1902,6 +1912,8 @@
 	$config['mod']['sticky'] = MOD;
 	// Cycle a thread
 	$config['mod']['cycle'] = MOD;
+	// Loop a thread: it is never deleted for being old
+	$config['mod']['loop'] = MOD;
 	$config['cycle_limit'] = &$config['reply_limit'];
 	// Lock a thread
 	$config['mod']['lock'] = MOD;

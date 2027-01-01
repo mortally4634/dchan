@@ -881,13 +881,16 @@ if (isset($_POST['delete'])) {
 	// Options the OP turned on for this thread.
 	$thread_opts = [];
 	if ($thread) {
-		$thread_opts = explode(',', extract_modifiers((string)$thread['body_nomarkup'])['thread opts'] ?? '');
+		$thread_opts = imgboard_thread_opts($thread['body_nomarkup']);
 	} elseif ($post['op']) {
 		foreach ($config['thread_opts'] as $opt) {
 			if (!empty($_POST['thread_opt_' . $opt]))
 				$thread_opts[] = $opt;
 		}
 	}
+	if (!$dropped_post && ($refusal = imgboard_thread_refusal($thread_opts, $board['uri'])) !== null)
+		error($refusal);
+	$images_only = !$post['op'] && !$dropped_post && in_array('images', $thread_opts, true);
 
 
 	// Check for an embed field
@@ -957,9 +960,12 @@ if (isset($_POST['delete'])) {
 	$post['unhashed_tripcode'] = '';
 	$post['has_file'] = (!isset($post['embed']) && (($post['op'] && !isset($post['no_longer_require_an_image_for_op']) && $config['force_image_op']) || count($_FILES) > 0));
 
+	if ($images_only && (!$post['has_file'] || imgboard_has_text($post['body'])))
+		error('This thread is for images only. Attach an image and leave the comment empty. You can still quote posts, like &gt;&gt;123.');
+
 	if (!$dropped_post) {
 
-		if (!($post['has_file'] || isset($post['embed'])) || (($post['op'] && $config['force_body_op']) || (!$post['op'] && $config['force_body']))) {
+		if (!($post['has_file'] || isset($post['embed'])) || (($post['op'] && $config['force_body_op']) || (!$post['op'] && $config['force_body'] && !$images_only))) {
 			$stripped_whitespace = preg_replace('/[\s]/u', '', $post['body']);
 			if ($stripped_whitespace == '') {
 				error($config['error']['tooshort_body']);
@@ -1269,6 +1275,8 @@ if (isset($_POST['delete'])) {
 				error($config['error']['unknownext']);
 
 			$file['is_an_image'] = !in_array($file['extension'], $config['allowed_ext_files']);
+			if ($images_only && !$file['is_an_image'])
+				error('This thread is for images only. Other files are not allowed.');
 
 			// Truncate filename if it is too long
 			$file['filename'] = mb_substr(imgboard_strip_deceptive($file['filename']), 0, $config['max_filename_len']);

@@ -1,0 +1,10 @@
+{% apply spaceless %}
+{% set opts = post.modifiers['thread opts']|default('')|split(',') %}
+{% if post.sticky %}<img class="icon" title="Sticky" src="{{ config.image_sticky }}" alt="Sticky" />{% endif %}
+{% if post.locked %}<img class="icon" title="Locked" src="{{ config.image_locked }}" alt="Locked" />{% endif %}
+{% if 'looped' in opts %}<img class="icon" title="Looped" src="{{ config.image_looped }}" alt="Looped" />{% endif %}
+{% if post.cycle %}<img class="icon" title="Cyclical" src="{{ config.image_cyclical }}" alt="Cyclical" />{% endif %}
+{% if 'restricted' in opts %}<img class="icon" title="Restricted" src="{{ config.image_restricted }}" alt="Restricted" />{% endif %}
+{% if 'images' in opts %}<img class="icon" title="Images only" src="{{ config.image_images }}" alt="Images only" />{% endif %}
+{% if 'desktop' in opts %}<img class="icon" title="Desktop only" src="{{ config.image_desktop }}" alt="Desktop only" />{% endif %}
+{% endapply %}

@@ -75,6 +75,13 @@
 	<a title="{% trans %}Make thread cycle{% endtrans %}" href="?/{{ secure_link(board.dir ~ 'cycle/' ~ post.id) }}">{{ config.mod.link_cycle }}</a>&nbsp;
 	{% endif %}
 {% endif %}
+{% if not post.thread and mod|hasPermission(config.mod.loop, board.uri) %}
+	{% if 'looped' in post.modifiers['thread opts']|default('')|split(',') %}
+	<a title="{% trans %}Let the board delete this thread when it is old{% endtrans %}" href="?/{{ secure_link(board.dir ~ 'unloop/' ~ post.id) }}">{{ config.mod.link_unloop }}</a>&nbsp;
+	{% else %}
+	<a title="{% trans %}Never delete this thread for being old{% endtrans %}" href="?/{{ secure_link(board.dir ~ 'loop/' ~ post.id) }}">{{ config.mod.link_loop }}</a>&nbsp;
+	{% endif %}
+{% endif %}
 {% if mod|hasPermission(config.mod.editpost, board.uri) %}
 	<a title="{% trans %}Edit post{% endtrans %}" href="?/{{ board.dir }}edit{% if config.mod.raw_html_default %}_raw{% endif %}/{{ post.id }}">{{ config.mod.link_editpost }}</a>&nbsp;
 {% endif %}

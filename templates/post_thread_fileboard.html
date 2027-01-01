@@ -11,20 +11,7 @@
 <td>{% if post.files[0].pending %}<em>pending approval</em>{% else %}[<a href="{{ config.uri_img }}{{ post.files[0].file }}">{% if not config.strip_filenames or (mod and mod|hasPermission(config.mod.view_filename, board.uri)) %}{{ post.files[0].filename|e|bidi_cleanup }}{% else %}{{ post.files[0].file }}{% endif %}</a>]{% endif %}
 <td>{% if post.modifiers['tag'] %}[{{ post.modifiers['tag']|e }}]{% endif %}
 <td>{% include 'post/subject.html' %}
-	{% if post.sticky %}
-		{% if config.font_awesome %}
-			<i class="fa fa-thumb-tack"></i>
-		{% else %}
-			<img class="icon" title="Sticky" src="{{ config.image_sticky }}" alt="Sticky" />
-		{% endif %}
-	{% endif %}
-	{% if post.locked %}
-		{% if config.font_awesome %}
-			<i class="fa fa-lock"></i>
-		{% else %}
-			<img class="icon" title="Locked" src="{{ config.image_locked }}" alt="Locked" />
-		{% endif %}
-	{% endif %}
+	{% include 'post/attributes.html' %}
 	{% if post.bumplocked and (config.mod.view_bumplock < 0 or (post.mod and post.mod|hasPermission(config.mod.view_bumplock, board.uri))) %}
 		{% if config.font_awesome %}
 			<i class="fa fa-anchor"></i>
