@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Manager', 40 => 'Admin'];
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798871739;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798887585;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -73,6 +73,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 
 	$duties = [
 		5 => [ 'Work the pending queues: media (MPA), links (LPA) and held posts.',
+			'<b>Changed: your queues follow your boards.</b> If your account is for certain boards only, you see and decide only what waits there, and the numbers on the dashboard count only that. When two people open the same held post, the first decision counts and the other person is told.',
+			'<b>New: held by the word filter.</b> A post with words that often, but not always, go with child abuse material now waits in the queue of held posts with that note, on every board. Before, its writer was banned at once, also for harmless sentences. Clear wording still bans by itself. Read the whole post, and reject it when in doubt.',
 			'Outside the pending queues you cannot delete or ban directly: use the propose delete and propose ban controls on the post, and say which rule it breaks.',
 			'Next to a post you only see the address and the FP hash, each as far as your role allows. Everything else is on the IP and device pages.',
 			'<b>Changed: Mediators see cloaked fingerprints too</b>, next to posts and in the queue of held posts. A tiny <b>cloak</b> in front of an address or fingerprint means it is a hash that stands for the real value. The same visitor always gets the same cloak, so you can compare posts and open the page of a fingerprint to see what else it posted. Mediators and Janitors see cloaked addresses and fingerprints, Mods see real addresses and cloaked fingerprints, and Managers and up see everything.',
@@ -85,6 +87,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Banning one IPv6 address covers the whole /64 network it belongs to, because one home connection owns all of it and can change address at will.',
 			'Work the report queue, and approve or deny Mediator proposals.',
 			'On a fingerprint page (?/fp) you can add a <b>trust contribution</b>: a signed adjustment with a reason, summed into the trust score shown there and on the IP page &mdash; dock a device you know is a spammer the signals missed, or vouch for a false positive. It never rewrites the client-reported trust, and any adjustment can be removed.',
+			'<b>Changed: banning a common device.</b> Identical phones and privacy browsers share one fingerprint. A ban on such a visitor now follows their address and cookie only, so other people with the same phone are left alone. The fingerprint of many people cannot be banned from its own page any more.',
 			'Suggest word and link blocklist entries (on the Blocks page), and send private messages.' ],
 		20 => [ 'Manage the Blocks page &mdash; word, link and file-hash blockers and the IP &amp; fingerprint ban registry, all in one place &mdash; plus the ban list, unbans and ban appeals.',
 			'Sticky, lock, cycle, loop and bumplock threads; see IP addresses and recent posts.',
@@ -94,6 +97,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>New: options for whoever starts a thread</b>, on boards where a Manager allows them. <b>Restricted</b>: banned and new visitors cannot read the thread. <b>Images only</b>: every reply needs an image. <b>Desktop only</b>: phones and tablets cannot read it. You can always read every thread, so keep an eye on restricted ones: visitors who cannot open them cannot report them.',
 			'A post caught by the word or link blocklist is now quietly refused: the poster only sees the ordinary "Flood detected" message, is never banned and is never told a filter fired. A copy is kept in the deleted-posts archive (?/deleted) so you can see what was posted, with a moderation-log entry linking to it &mdash; a blocked link is stripped from that copy first (it may point at illegal content), while blocked words are kept as written. Repeats of the same blocked post are deduped so they cannot flood the archive.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role. A single reply can be moved into another thread as well. Files and links still waiting for approval keep waiting after a move.',
+			'<b>Changed: moving</b> needs the permission on both boards: you can only move to a board that your account is for.',
 			'<b>Editing a ban</b> now changes only what you fill in. Leave the reason or length empty to keep it as it is, and write <b>permanent</b> for a ban without an end. Before, an empty length made the ban permanent.',
 			'Every ban can carry a <b>staff note</b>, which the banned person and the public never see. When someone keeps changing address, edit the ban and choose <b>Covers</b> to widen it to the network around the address. That also bans everyone else in that network, so give it an end date.',
 			'The word blocklist now also catches accents, fancy letters and look-alike Cyrillic or Greek letters, so one plain entry is enough.',
@@ -113,6 +117,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>New on the Boards page:</b> choose per board which options people may turn on when they start a thread: Poster IDs, Country flags, Restricted, Images only and Desktop only. All are off until you tick them.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
+			'<b>Changed: site pages.</b> A page cannot take the name of something the site already has, such as <i>index</i>, and deleting a page now also takes it off the site. Pages written before this update may show a visitor your "unread PM" line: open each one and save it once more.',
+			'<b>Changed: accounts.</b> You can only give or take away boards that you look after yourself, and every change of boards is in the moderation log.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
 			'When a Mod or Janitor reads you a cloak, open <b>?/fp/</b> followed by it: you land on the real fingerprint. Every fingerprint page shows its cloak too.',
 			'Turn the Proof-of-work check and the darknet block on or off from the dashboard. Each has its own settings page.',

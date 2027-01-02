@@ -210,6 +210,15 @@ function imgboard_mod_boards(): array {
 	return $out;
 }
 
+// SQL condition on `board`: only those the current staff member works on.
+function imgboard_my_boards_sql(string $column = '`board`'): string {
+	global $mod, $pdo;
+	if (empty($mod['boards'])) return '0';
+	if ($mod['boards'][0] === '*') return '1';
+	$mine = array_map([$pdo, 'quote'], array_column(imgboard_mod_boards(), 'uri'));
+	return $mine ? "$column IN (" . implode(',', $mine) . ')' : '0';
+}
+
 // Every link a post shows, for the staff preview and the "Reject + ban link" action.
 function imgboard_post_links(array $post): array {
 	$out = [];
@@ -381,7 +390,7 @@ function imgboard_pending_queue(string $where, string $approve_action, string $k
 			$post['approve_token']  = make_secure_link_token($b['uri'] . '/' . $approve_action . '/' . $post['id']);
 			$post['reject_action']  = $reject_action;
 			$post['reject_token']   = make_secure_link_token($b['uri'] . '/' . $reject_action . '/' . $post['id']);
-			$post['reject_extra_action'] = $reject_extra_action;
+			$post['reject_extra_action'] = hasPermission($config['mod']['reject_ban'], $b['uri']) ? $reject_extra_action : null;
 			$post['reject_extra_token']  = make_secure_link_token($b['uri'] . '/' . $reject_extra_action . '/' . $post['id']);
 
 			// Staff-only preview of the real content behind the placeholder.
@@ -426,16 +435,24 @@ function imgboard_approve($config, $board, $post, string $column, string $logmsg
 		error($config['error']['noboard']);
 	$post = (int)$post;
 
-	$q = prepare(sprintf("SELECT `thread` FROM ``posts_%s`` WHERE `id` = :id", $board));
+	$q = prepare(sprintf("SELECT `thread`, `files` FROM ``posts_%s`` WHERE `id` = :id", $board));
 	$q->bindValue(':id', $post, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 	$row = $q->fetch(PDO::FETCH_ASSOC);
 	if ($row === false)
 		error($config['error']['invalidpost']);
 
-	$q = prepare(sprintf("UPDATE ``posts_%s`` SET `$column` = 1 WHERE `id` = :id", $board));
+	$q = prepare(sprintf("UPDATE ``posts_%s`` SET `$column` = 1 WHERE `id` = :id AND `$column` = 0", $board));
 	$q->bindValue(':id', $post, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
+
+	// Only whoever approved it first renames the files: two at once would lose them.
+	if ($column === 'approved' && $q->rowCount() && is_array($files = json_decode((string)$row['files'], true))) {
+		$q = prepare(sprintf("UPDATE ``posts_%s`` SET `files` = :files WHERE `id` = :id", $board));
+		$q->bindValue(':files', json_encode(imgboard_short_file_names($files, $GLOBALS['board']['dir'])));
+		$q->bindValue(':id', $post, PDO::PARAM_INT);
+		$q->execute() or error(db_error($q));
+	}
 
 	$is_op = empty($row['thread']);
 	buildThread($is_op ? $post : $row['thread']);
@@ -534,16 +551,19 @@ function mod_pending_all(Context $ctx) {
 	$ppa_board_toggles = [];
 	if ($may_posts) {
 		imgboard_ppa_table();
-		if ($q = query("SELECT `id`,`board`,`thread`,`is_op`,`subject`,`name`,`body_preview`,`num_files`,`ip`,`cookie_id`,`fp_hash`,`time` FROM ``imgboard_pending_posts`` ORDER BY `time` ASC")) {
+		if ($q = query("SELECT `id`,`board`,`thread`,`is_op`,`subject`,`name`,`body_preview`,`num_files`,`ip`,`cookie_id`,`fp_hash`,`time`,`data` FROM ``imgboard_pending_posts`` WHERE " . imgboard_my_boards_sql() . ' ORDER BY `time` ASC')) {
 			$pending_posts = $q->fetchAll(PDO::FETCH_ASSOC);
 		}
 		foreach ($pending_posts as &$pp) {
+			$data = json_decode($pp['data'], true);
+			unset($pp['data']);
+			$pp['held_for'] = (string)($data['held_for'] ?? '');
 			$pp['approve_token'] = make_secure_link_token('ppa/approve/' . $pp['id']);
 			$pp['reject_token']  = make_secure_link_token('ppa/reject/' . $pp['id']);
 		}
 		unset($pp);
 		$ppa_enabled = imgboard_ppa_enabled();
-		foreach (listBoards() as $b) {
+		foreach (imgboard_mod_boards() as $b) {
 			$ppa_board_toggles[] = [
 				'uri'   => $b['uri'],
 				'on'    => imgboard_ppa_enabled($b['uri']),
@@ -878,7 +898,7 @@ function mod_topbar_edit(Context $ctx) {
 	$pf = function_exists('imgboard_pending_count') ? imgboard_pending_count('files') : 0;
 	$pl = function_exists('imgboard_pending_count') ? imgboard_pending_count('links') : 0;
 	$parts[] = 'dashboard';
-	$parts[] = 'pending (' . ($pf + $pl) . ')';
+	$parts[] = 'pending (' . ($pf + $pl + imgboard_ppa_count()) . ')';
 	$mod_preview = '[ ' . implode(' / ', $parts) . ' ]';
 
 	echo mod_page('Edit top bar', 'mod/topbar.html', [
@@ -1012,7 +1032,7 @@ function imgboard_reject(string $board, $post, bool $hashban, bool $banlinks, bo
 	// Reject needs the same authority as approving that kind.
 	$perm = $is_link || $banlinks
 		? $config['mod']['approve_links'] : $config['mod']['approve_files'];
-	if (!hasPermission($perm, $board))
+	if (!hasPermission($perm, $board) || (($hashban || $banlinks) && !hasPermission($config['mod']['reject_ban'], $board)))
 		error($config['error']['noaccess']);
 	if (!openBoard($board))
 		error($config['error']['noboard']);
@@ -1113,7 +1133,7 @@ function imgboard_modreq_count(): int {
 		return 0;
 	}
 	imgboard_modreq_table();
-	$q = query("SELECT COUNT(*) AS c FROM ``mod_action_requests`` WHERE `status` = 'pending'");
+	$q = query("SELECT COUNT(*) AS c FROM ``mod_action_requests`` WHERE `status` = 'pending' AND " . imgboard_my_boards_sql());
 	$r = $q ? $q->fetch(PDO::FETCH_ASSOC) : false;
 	return $r ? (int)$r['c'] : 0;
 }
@@ -1165,7 +1185,7 @@ function imgboard_vote(Context $ctx, string $board, $post, string $action) {
 			$ins->bindValue(':t', time(), PDO::PARAM_INT);
 			$ins->execute() or error(db_error($ins));
 			modLog(($action === 'ban' ? 'Proposed a ban for' : 'Proposed deletion of') . " post #{$post}", $board);
-			if (function_exists('imgboard_notify_item')) { imgboard_notify_item('mod request', '/mod.php?/mod-requests'); }
+			if (function_exists('imgboard_notify_item')) { imgboard_notify_item('mod request', '/mod.php?/mod-requests', $config['mod']['approve_mod_requests'], $board); }
 		}
 		header('Location: ?/' . sprintf($config['board_path'], $board) . $config['file_index'], true, $config['redirect_http']);
 		return;
@@ -1223,7 +1243,7 @@ function mod_modreq_queue(Context $ctx) {
 	}
 	imgboard_modreq_table();
 
-	$rows = query("SELECT * FROM ``mod_action_requests`` WHERE `status` = 'pending' ORDER BY `time` ASC") or error(db_error());
+	$rows = query("SELECT * FROM ``mod_action_requests`` WHERE `status` = 'pending' AND " . imgboard_my_boards_sql() . ' ORDER BY `time` ASC') or error(db_error());
 	$requests = [];
 	foreach ($rows->fetchAll(PDO::FETCH_ASSOC) as $r) {
 		$post = imgboard_modreq_fetch_post($r['board'], (int)$r['post_id']);
@@ -1282,13 +1302,18 @@ function mod_modreq_approve(Context $ctx, $id) {
 
 	if ($req['action'] === 'delete') {
 		if ($post !== null) {
-			deletePost((int)$req['post_id']);
+			deletePost((int)$req['post_id'], true, true, true, [
+				'mod'    => $mod['username'],
+				'reason' => trim("Proposed by {$req['requested_by']}: {$req['reason']}", ': '),
+			]);
 			buildIndex();
 			Vichan\Functions\Theme\rebuild_themes('post-delete', $req['board']);
 			modLog("Approved deletion of post #{$req['post_id']} (proposed by {$req['requested_by']})", $req['board']);
 		}
 	} else { // ban
-		if ($post !== null && isset($post['ip'])) {
+		if ($post === null)
+			error('That post no longer exists, so there is nobody to ban. Deny the request to clear it.');
+		if (isset($post['ip'])) {
 			$length = ($req['duration'] !== null && $req['duration'] !== '') ? $req['duration'] : false;
 			// Site-wide only if the approver is assigned every board.
 			$scope = hasPermission($config['mod']['ban'], '*') ? false : $req['board'];
@@ -1999,7 +2024,7 @@ function imgboard_flood_guard_off_flag(): string {
 function imgboard_flood_alert(): void {
 	if (!imgboard_flood_on()) return;
 	if (imgboard_fp_alert('flood', ['detail' => 'The site is being flooded, so every visitor now gets the proof-of-work check and the public search is closed. Both end by themselves ten minutes after it calms down.'], 3600)) {
-		imgboard_push_send('Flood', 'The proof-of-work check turned itself on.', '/mod.php?/pow-check');
+		imgboard_push_send('Flood', 'The proof-of-work check turned itself on.', '/mod.php?/pow-check', $GLOBALS['config']['mod']['pow_check']);
 	}
 }
 
@@ -3701,11 +3726,14 @@ function imgboard_ip_is_vpn(string $ip): bool {
 		}
 	}
 
-	$is_vpn = imgboard_vpn_lookup($ip) ? 1 : 0;
+	$is_vpn = imgboard_vpn_lookup($ip);
+	// No answer (the service is down, or today's lookups are used up) is not an answer: ask again in ten minutes.
+	$time = $is_vpn === null ? time() - $ttl + 600 : time();
+	$is_vpn = (int)($is_vpn ?? $r['is_vpn'] ?? 0);
 	$ins = prepare("REPLACE INTO ``imgboard_vpn_cache`` (`ip`, `is_vpn`, `time`) VALUES (:ip, :v, :t)");
 	$ins->bindValue(':ip', $ip);
 	$ins->bindValue(':v', $is_vpn, PDO::PARAM_INT);
-	$ins->bindValue(':t', time(), PDO::PARAM_INT);
+	$ins->bindValue(':t', $time, PDO::PARAM_INT);
 	$ins->execute() or error(db_error($ins));
 	return (bool)$is_vpn;
 }
@@ -3830,8 +3858,8 @@ function imgboard_sfs_trust_penalty(array $sfs): int {
 	return max(20, min(50, (int)round((float)$c * 0.5)));
 }
 
-// Live lookup against proxycheck.io. Returns true if the IP is a proxy/VPN.
-function imgboard_vpn_lookup(string $ip): bool {
+// Live lookup against proxycheck.io: is the IP a proxy/VPN? null = no answer.
+function imgboard_vpn_lookup(string $ip): ?bool {
 	global $config;
 	$key = $config['imgboard_vpn']['api_key'] ?? '';
 	$url = 'https://proxycheck.io/v2/' . rawurlencode($ip) . '?vpn=1&risk=1'
@@ -3843,11 +3871,12 @@ function imgboard_vpn_lookup(string $ip): bool {
 	]]);
 	$raw = @file_get_contents($url, false, $ctx);
 	if ($raw === false) {
-		return false; // fail open: don't block or flag on lookup failure
+		return null;
 	}
 	$data = json_decode($raw, true);
-	if (!is_array($data) || ($data['status'] ?? '') !== 'ok' || !isset($data[$ip])) {
-		return false;
+	// "warning" comes with an answer too, for example when the daily limit is near.
+	if (!is_array($data) || !in_array($data['status'] ?? '', ['ok', 'warning'], true) || !isset($data[$ip])) {
+		return null;
 	}
 	return (($data[$ip]['proxy'] ?? 'no') === 'yes');
 }
@@ -4405,12 +4434,21 @@ function imgboard_fp_ban_capture(int $ban_id, array $who, bool $wide = false): v
 	}
 
 	$key = imgboard_fp_key($device, $cookie_id);
+	// Identical phones and privacy browsers share one device hash, and a browser can claim any hash in its
+	// cookie. What else is known by such a hash belongs to other people, so then only the cookie leads on,
+	// and the device counts on this network alone.
+	$sure = $device !== '' && !imgboard_fp_is_shared($device)
+		&& ($cookie_id === '' || imgboard_fp_reporters($device, $cookie_id)[0] > 0);
+	if ($device !== '' && !$sure) $key = $cookie_id;
 	$found = $key !== '' ? imgboard_fp_identity($key) : [ 'cookies' => [], 'devices' => [], 'ips' => [] ];
 	if ($cookie_id !== '') $found['cookies'][] = $cookie_id;
 	if ($device !== '') $found['devices'][] = $device;
-	if ($key !== '' && $net !== '') $found['ips'][] = $ip;
+	if (($key !== '' || $device !== '') && $net !== '') $found['ips'][] = $ip;
 	foreach ($found['cookies'] as $c) imgboard_fp_ban_add_link($ban_id, $c, '', '');
-	foreach ($found['devices'] as $d) imgboard_fp_ban_add_link($ban_id, '', $d, '*');
+	foreach (array_unique($found['devices']) as $d) {
+		if ($d === $device ? $sure : !imgboard_fp_is_shared($d)) imgboard_fp_ban_add_link($ban_id, '', $d, '*');
+		elseif ($net !== '') imgboard_fp_ban_add_link($ban_id, '', $d, $net);
+	}
 	foreach ($found['ips'] as $a) imgboard_fp_ban_add_link($ban_id, '', '', $a);
 }
 
@@ -4454,7 +4492,10 @@ function imgboard_fp_ban_match(string $cookie_id, string $device, string $ip, $b
 		}
 		return null;
 	}
-	$learn = (int)$ban['creator'] !== -1 ? '*' : $net; // -1 = automatic
+	// The device is only what the browser says it is. Believe it everywhere if nobody else has ever had it;
+	// a made-up one could be a stranger's. -1 = automatic ban.
+	list($theirs, $others) = $ban['by_cookie'] && $device !== '' ? imgboard_fp_reporters($device, $cookie_id) : [0, 0];
+	$learn = (int)$ban['creator'] !== -1 && $theirs && !$others ? '*' : $net;
 	if ($ban['by_cookie'] && $device !== '' && $learn !== '') {
 		$c = prepare("SELECT COUNT(*) FROM ``imgboard_fp_ban_ids`` WHERE `ban_id` = :b AND `device` <> ''");
 		$c->bindValue(':b', (int)$ban['id'], PDO::PARAM_INT);
@@ -4464,6 +4505,16 @@ function imgboard_fp_ban_match(string $cookie_id, string $device, string $ip, $b
 		}
 	}
 	return $ban;
+}
+
+// How many reports of this device came from this cookie, and how many from others.
+function imgboard_fp_reporters(string $device, string $cookie_id): array {
+	$q = prepare("SELECT SUM(`cookie_id` = :c1), SUM(`cookie_id` <> :c2) FROM ``imgboard_fp`` WHERE `stable_hash` = :d");
+	$q->bindValue(':c1', $cookie_id);
+	$q->bindValue(':c2', $cookie_id);
+	$q->bindValue(':d', $device);
+	$q->execute() or error(db_error($q));
+	return array_map('intval', $q->fetch(PDO::FETCH_NUM));
 }
 
 // The current visitor's fingerprint ban, ready for displayBan(). It carries nothing
@@ -5734,9 +5785,11 @@ function mod_imgboard_fp_note_remove(Context $ctx, $hash, $id) {
 	if (!hasPermission($config['mod']['fp_hashed']) || !hasPermission($config['mod']['remove_notes']))
 		error($config['error']['noaccess']);
 	imgboard_fp_notes_table();
-	$q = prepare('DELETE FROM ``imgboard_fp_notes`` WHERE `id` = :id');
+	$keys = implode(',', array_map([$GLOBALS['pdo'], 'quote'], imgboard_fp_cookies($hash)));
+	$q = prepare("DELETE FROM ``imgboard_fp_notes`` WHERE `id` = :id AND `fp_key` IN ($keys)");
 	$q->bindValue(':id', (int)$id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
+	if (!$q->rowCount()) error($config['error']['404']);
 	modLog('Removed a note on fingerprint ' . imgboard_fp_log_link($hash));
 	header('Location: ?/fp/' . imgboard_fp_ref($hash) . '#notes', true, $config['redirect_http']);
 }
@@ -5791,11 +5844,23 @@ function mod_imgboard_fp_trust_remove(Context $ctx, $hash, $id) {
 	if (!hasPermission($config['mod']['fp_trust']))
 		error($config['error']['noaccess']);
 	imgboard_fp_trust_table();
-	$q = prepare('DELETE FROM ``imgboard_fp_trust`` WHERE `id` = :id');
+	$keys = implode(',', array_map([$GLOBALS['pdo'], 'quote'], imgboard_fp_cookies($hash)));
+	$q = prepare("DELETE FROM ``imgboard_fp_trust`` WHERE `id` = :id AND `fp_key` IN ($keys)");
 	$q->bindValue(':id', (int)$id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
+	if (!$q->rowCount()) error($config['error']['404']);
 	modLog('Removed a trust adjustment on fingerprint ' . imgboard_fp_log_link($hash));
 	header('Location: ?/fp/' . imgboard_fp_ref($hash) . '#trust', true, $config['redirect_http']);
+}
+
+// What a device reported about itself, newest first.
+function imgboard_fp_reports(string $hash): array {
+	try {
+		$q = prepare("SELECT * FROM ``imgboard_fp`` WHERE `stable_hash` = :h OR `fp_hash` = :h ORDER BY `last_seen` DESC");
+		$q->bindValue(':h', $hash);
+		if ($q->execute()) return $q->fetchAll(PDO::FETCH_ASSOC);
+	} catch (\Throwable $e) { /* table not created yet */ }
+	return [];
 }
 
 function mod_imgboard_fp_view(Context $ctx, $hash) {
@@ -5856,6 +5921,8 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	if (isset($_POST['new_ban'], $_POST['reason'], $_POST['length'], $_POST['board'])) {
 		$scope = $_POST['board'] == '*' ? false : $_POST['board'];
 		imgboard_require_ban_scope($scope);
+		if (strlen($hash) < 32 && imgboard_fp_is_shared($hash))
+			error('Many different visitors have this fingerprint (identical phones, or a privacy browser), so a ban on it would hit people who did nothing. Ban from one of the posts instead: that follows only the poster.');
 		$identity = imgboard_fp_identity($hash);
 		if (!array_filter($identity))
 			error('Nothing on record to ban.');
@@ -5864,7 +5931,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		$ban_id = Bans::new_ban($ip, $_POST['reason'], $_POST['length'], $scope, false, false,
 			[ strlen($hash) === 32 ? 'cookie_id' : 'fp_hash' => $hash, 'ip' => $ip ]);
 		imgboard_ban_note_set($ban_id, $_POST['note'] ?? '');
-		if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
+		if (isset($_POST['ban_type']) && hasPermission($config['mod']['ban_special']))
 			imgboard_ban_set_type((int)$ban_id, (string)$_POST['ban_type']);
 		modLog('Banned fingerprint ' . $link);
 		header('Location: ?/fp/' . imgboard_fp_ref($hash), true, $config['redirect_http']);
@@ -5897,12 +5964,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	}
 
 	// A visitor without JavaScript has activity but no device rows, even no table yet.
-	$rows = [];
-	try {
-		$q = prepare("SELECT * FROM ``imgboard_fp`` WHERE `stable_hash` = :h OR `fp_hash` = :h ORDER BY `last_seen` DESC");
-		$q->bindValue(':h', $hash);
-		if ($q->execute()) $rows = $q->fetchAll(PDO::FETCH_ASSOC);
-	} catch (\Throwable $e) { /* table not created yet */ }
+	$rows = imgboard_fp_reports($hash);
 	$latest = $rows[0] ?? null;
 
 	$role_name = $config['mod']['groups'][$mod['type']] ?? ('level ' . $mod['type']);
@@ -5910,7 +5972,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 
 	if ($format === 'txt') {
 		if ($report_text === null)
-			error($config['error']['noaccess']);
+			error($can_ip ? 'This device never sent a report, so there is nothing to download.' : $config['error']['noaccess']);
 		header('Content-Type: text/plain; charset=utf-8');
 		header('Content-Disposition: attachment; filename="fingerprint-' . $ref . '.txt"');
 		header('X-Content-Type-Options: nosniff');
@@ -6746,8 +6808,10 @@ function imgboard_ppa_enabled(?string $board = null): bool {
 }
 
 function imgboard_ppa_count(): int {
+	global $mod, $config;
+	if (!$mod || !hasPermission($config['mod']['ppa_approve'])) return 0;
 	imgboard_ppa_table();
-	$q = query("SELECT COUNT(*) AS c FROM ``imgboard_pending_posts``");
+	$q = query('SELECT COUNT(*) AS c FROM ``imgboard_pending_posts`` WHERE ' . imgboard_my_boards_sql());
 	$r = $q ? $q->fetch(PDO::FETCH_ASSOC) : null;
 	return $r ? (int)$r['c'] : 0;
 }
@@ -6787,6 +6851,7 @@ function imgboard_ppa_hold(string $board_uri, array $post): void {
 	$q->bindValue(':time', time(), PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
 
+	imgboard_post_accepted();
 	insertFloodPost($post); // held posts count towards the flood limits too
 
 	if (function_exists('imgboard_notify_pending')) { imgboard_notify_pending($board_uri); }
@@ -6808,12 +6873,16 @@ function imgboard_ppa_hold(string $board_uri, array $post): void {
 
 // Publish a previously-held post verbatim (on approval). Mirrors the tail of
 // post.php: insert, backlinks, bump, and rebuild the thread/index/themes.
-function imgboard_pending_commit(string $board_uri, array $post): int {
+function imgboard_pending_commit(int $pending_id, string $board_uri, array $post): int {
 	global $board, $config, $pdo;
-	if (!openBoard($board_uri)) {
-		return 0;
-	}
+	if (!openBoard($board_uri))
+		error('The board this post was written for no longer exists. Reject the post to clear it.');
+	if (empty($post['op']) && !threadExists($post['thread']))
+		error('The thread this reply was written for no longer exists. Reject the post to clear it.');
+	if (!empty($post['pass']) && !empty($post['files']))
+		$post['files'] = imgboard_short_file_names($post['files'], $board['dir']);
 	$post['id'] = $id = post($post);
+	imgboard_ppa_delete($pending_id); // now, so that trouble further on cannot lead to a second copy
 	$post['slug'] = slugify($post);
 
 	if (!empty($post['tracked_cites']) && is_array($post['tracked_cites'])) {
@@ -6848,6 +6917,8 @@ function mod_ppa_toggle(Context $ctx, $board) {
 	$all = array_column(listBoards(), 'uri');
 	if (!in_array($board, $all, true))
 		error($config['error']['noboard']);
+	if (!hasPermission($config['mod']['ppa_toggle'] ?? 30, $board))
+		error($config['error']['noaccess']);
 	// The old sitewide switch becomes an explicit list so one board can be switched on its own.
 	$list = imgboard_setting_get('ppa', '0') === '1' ? $all : imgboard_ppa_boards();
 	if (imgboard_setting_get('ppa', '0') === '1') imgboard_setting_set('ppa', '0');
@@ -6858,55 +6929,53 @@ function mod_ppa_toggle(Context $ctx, $board) {
 	header('Location: ?/' . imgboard_mod_ext('pending'), true, $config['redirect_http']);
 }
 
-function mod_ppa_approve(Context $ctx, $id) {
+// A held post, for whoever gets to it first. Anyone else waits until that is done and is then told.
+function imgboard_ppa_take(int $id): array {
 	global $config;
-	if (!hasPermission($config['mod']['ppa_approve'] ?? 10))
+	if (!hasPermission($config['mod']['ppa_approve']))
 		error($config['error']['noaccess']);
 	imgboard_ppa_table();
-	$id = (int)$id;
+	query("SELECT GET_LOCK('" . md5(__DIR__ . 'held post ' . $id) . "', 30)") or error(db_error()); // ends with the request
 	$q = prepare("SELECT `board`,`data` FROM ``imgboard_pending_posts`` WHERE `id` = :id");
 	$q->bindValue(':id', $id, PDO::PARAM_INT);
 	$q->execute() or error(db_error($q));
-	if ($row = $q->fetch(PDO::FETCH_ASSOC)) {
-		if (!hasPermission($config['mod']['ppa_approve'] ?? 10, $row['board']))
-			error($config['error']['noaccess']);
-		$post = json_decode($row['data'], true);
-		if (is_array($post)) {
-			imgboard_pending_commit($row['board'], $post);
-		}
-		$d = prepare("DELETE FROM ``imgboard_pending_posts`` WHERE `id` = :id");
-		$d->bindValue(':id', $id, PDO::PARAM_INT);
-		$d->execute();
-		modLog('Approved pending post #' . $id . ' on /' . $row['board'] . '/');
-	}
+	if (!$row = $q->fetch(PDO::FETCH_ASSOC))
+		error('That post is no longer waiting. Someone else may have dealt with it already.');
+	if (!hasPermission($config['mod']['ppa_approve'], $row['board']))
+		error($config['error']['noaccess']);
+	$row['post'] = json_decode($row['data'], true) ?: [];
+	return $row;
+}
+
+function imgboard_ppa_delete(int $id): void {
+	$q = prepare("DELETE FROM ``imgboard_pending_posts`` WHERE `id` = :id");
+	$q->bindValue(':id', $id, PDO::PARAM_INT);
+	$q->execute() or error(db_error($q));
+}
+
+function mod_ppa_approve(Context $ctx, $id) {
+	global $config;
+	$id = (int)$id;
+	$row = imgboard_ppa_take($id);
+	if (!$row['post']) error('This held post cannot be read. Reject it to clear it.');
+	$new = imgboard_pending_commit($id, $row['board'], $row['post']);
+	modLog("Approved a held post (#$new)", $row['board']);
 	header('Location: ?/' . imgboard_mod_ext('pending'), true, $config['redirect_http']);
 }
 
 function mod_ppa_reject(Context $ctx, $id) {
 	global $config;
-	if (!hasPermission($config['mod']['ppa_approve'] ?? 10))
-		error($config['error']['noaccess']);
-	imgboard_ppa_table();
 	$id = (int)$id;
-	$q = prepare("SELECT `board`,`data` FROM ``imgboard_pending_posts`` WHERE `id` = :id");
-	$q->bindValue(':id', $id, PDO::PARAM_INT);
-	$q->execute() or error(db_error($q));
-	if ($row = $q->fetch(PDO::FETCH_ASSOC)) {
-		if (!hasPermission($config['mod']['ppa_approve'] ?? 10, $row['board']))
-			error($config['error']['noaccess']);
-		// Delete the files that were already written to disk for the held post.
-		$post = json_decode($row['data'], true);
-		if (is_array($post) && !empty($post['files']) && is_array($post['files'])) {
-			foreach ($post['files'] as $f) {
-				if (!empty($f['file_path']) && @is_file($f['file_path'])) { @unlink($f['file_path']); }
-				if (!empty($f['thumb_path']) && basename((string)$f['thumb_path']) !== 'spoiler' && @is_file($f['thumb_path'])) { @unlink($f['thumb_path']); }
-			}
+	$row = imgboard_ppa_take($id);
+	// Its files are on disk already.
+	foreach ((array)($row['post']['files'] ?? []) as $f) {
+		foreach (['file_path', 'thumb_path'] as $key) {
+			if (!empty($f[$key]) && is_file($f[$key])) file_shred($f[$key]);
 		}
-		$d = prepare("DELETE FROM ``imgboard_pending_posts`` WHERE `id` = :id");
-		$d->bindValue(':id', $id, PDO::PARAM_INT);
-		$d->execute();
-		modLog('Rejected pending post #' . $id . ' on /' . $row['board'] . '/');
 	}
+	imgboard_ppa_delete($id);
+	imgboard_delete_post_polls($row['post']['body_nomarkup'] ?? '');
+	modLog('Rejected a held post', $row['board']);
 	header('Location: ?/' . imgboard_mod_ext('pending'), true, $config['redirect_http']);
 }
 
@@ -6922,15 +6991,18 @@ function mod_ppa_reject(Context $ctx, $id) {
 function imgboard_notify_count(): int {
 	global $mod, $config;
 	$n = 0;
-	if (function_exists('imgboard_pending_count')) { $n += imgboard_pending_count('files') + imgboard_pending_count('links'); }
+	if (function_exists('imgboard_pending_count')) {
+		if (hasPermission($config['mod']['approve_files'])) $n += imgboard_pending_count('files');
+		if (hasPermission($config['mod']['approve_links'])) $n += imgboard_pending_count('links');
+	}
 	if (function_exists('imgboard_ppa_count')) { $n += imgboard_ppa_count(); }
 	if ($mod && hasPermission($config['mod']['reports'] ?? 10)) {
-		try { if ($q = query("SELECT COUNT(*) FROM ``reports``")) { $n += (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
+		try { if ($q = query('SELECT COUNT(*) FROM ``reports`` WHERE ' . imgboard_my_boards_sql())) { $n += (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
 	}
 	$n += imgboard_fp_alerts_count();
 	if (function_exists('imgboard_modreq_count')) { $n += imgboard_modreq_count(); } // 0 for roles that can't approve
 	if ($mod && !empty($config['ban_appeals']) && hasPermission($config['mod']['view_ban_appeals'] ?? 20)) {
-		try { if ($q = query("SELECT COUNT(*) FROM ``ban_appeals`` WHERE `denied` != 1")) { $n += (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
+		try { if ($q = query("SELECT COUNT(*) FROM ``ban_appeals`` a JOIN ``bans`` b ON b.`id` = a.`ban_id` WHERE a.`denied` != 1 AND " . imgboard_my_boards_sql('b.`board`'))) { $n += (int)$q->fetchColumn(); } } catch (\Throwable $e) {}
 	}
 	return $n;
 }
@@ -7011,20 +7083,25 @@ function mod_notify_unsubscribe(Context $ctx) {
 	echo '{"ok":1}';
 }
 
-// Send a Web Push to every subscribed staff browser. No-op unless VAPID keys are set and
+// Send a Web Push to the subscribed staff browsers that may act on it: $level is the permission it takes,
+// $board where ('*' = on every board, null = anywhere). No-op unless VAPID keys are set and
 // minishlink/web-push is installed. Gone subscriptions (404/410) are pruned. Failures are
 // swallowed so a push problem never breaks the poster's request.
 // shortcut: sends synchronously (curl_multi, ~one round-trip for all subs); move to the
 //           queue/worker if the subscriber count grows large.
-function imgboard_push_send(string $title, string $body, string $url): void {
+function imgboard_push_send(string $title, string $body, string $url, int $level, ?string $board = null): void {
 	global $config;
 	$pub = $config['imgboard_vapid']['public'] ?? '';
 	$prv = $config['imgboard_vapid']['private'] ?? '';
 	if ($pub === '' || $prv === '' || !class_exists('Minishlink\\WebPush\\WebPush')) { return; }
 	try {
 		imgboard_push_table();
-		$rows = query("SELECT `id`,`endpoint`,`p256dh`,`auth` FROM ``imgboard_push_subs``");
-		$subs = $rows ? $rows->fetchAll(PDO::FETCH_ASSOC) : [];
+		$rows = prepare("SELECT s.`id`, `endpoint`, `p256dh`, `auth` FROM ``imgboard_push_subs`` s JOIN ``mods`` m ON m.`id` = s.`mod_id`
+			WHERE m.`type` >= :level" . ($board !== null ? " AND (FIND_IN_SET('*', m.`boards`) OR FIND_IN_SET(:board, m.`boards`))" : ''));
+		$rows->bindValue(':level', $level, PDO::PARAM_INT);
+		if ($board !== null) $rows->bindValue(':board', $board);
+		$rows->execute();
+		$subs = $rows->fetchAll(PDO::FETCH_ASSOC);
 		if (!$subs) { return; }
 		$webPush = new Minishlink\WebPush\WebPush([ 'VAPID' => [
 			'subject'    => $config['imgboard_vapid']['subject'] ?? 'mailto:admin@example.com',
@@ -7046,7 +7123,7 @@ function imgboard_push_send(string $title, string $body, string $url): void {
 		}
 		foreach ($webPush->flush() as $report) {
 			$ep = $report->getEndpoint();
-			if (!$report->isSuccess() && isset($byEndpoint[$ep])) {
+			if ($report->isSubscriptionExpired() && isset($byEndpoint[$ep])) {
 				$del = prepare("DELETE FROM ``imgboard_push_subs`` WHERE `id` = :id");
 				$del->bindValue(':id', $byEndpoint[$ep], PDO::PARAM_INT);
 				$del->execute();
@@ -7058,15 +7135,17 @@ function imgboard_push_send(string $title, string $body, string $url): void {
 // Fired when a post/image/link enters the approval queue (MPA/LPA in post.php, or a PPA
 // hold). Online tabs poll ?/notify-poll themselves, so this only drives the offline push.
 function imgboard_notify_pending(string $board = ''): void {
+	global $config;
+	$level = min($config['mod']['approve_files'], $config['mod']['approve_links'], $config['mod']['ppa_approve']);
 	imgboard_push_send(
 		'New post awaiting approval',
 		'A post' . ($board !== '' ? ' on /' . $board . '/' : '') . ' is in the approval queue.',
-		'/mod.php?/pending'
+		'/mod.php?/pending', $level, $board !== '' ? $board : null
 	);
 }
 
 // Offline-push notify for a non-approval queue item (report / mod request / ban appeal).
 // Online tabs see it through the ?/notify-poll count; this reaches closed browsers.
-function imgboard_notify_item(string $what, string $url): void {
-	imgboard_push_send('New ' . $what, 'A new ' . $what . ' is waiting in the queue.', $url);
+function imgboard_notify_item(string $what, string $url, int $level, ?string $board = null): void {
+	imgboard_push_send('New ' . $what, 'A new ' . $what . ' is waiting in the queue.', $url, $level, $board);
 }

@@ -9,6 +9,7 @@
 require 'inc/bootstrap.php';
 
 global $config, $mod;
+check_login(Vichan\build_context($config), false);
 imgboard_poll_tables();
 
 // CSRF: a vote or reveal must come from this site's own page. Browsers always send Origin on a
@@ -20,7 +21,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 		error('Cross-site request refused.');
 }
 
+// A poll in a post that staff have not let through does not exist yet, except for them.
+foreach ([$_POST['poll-id'] ?? null, $_GET['id'] ?? null] as $asked) {
+	if (is_numeric($asked) && imgboard_poll_is_held((int)$asked) && !hasPermission($config['mod']['ppa_approve']))
+		error('Poll not found.');
+}
+
 if (isset($_POST['vote'])) {
+	checkBan(''); // site-wide bans; which board the poll is on is not known here
 	$poll_id = $_POST['poll-id'] ?? '';
 	if (!is_numeric($poll_id)) error('Invalid poll ID.');
 	$choices = $_POST['choices'] ?? null;

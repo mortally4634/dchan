@@ -320,6 +320,7 @@ function basic_error_function_because_the_other_isnt_loaded_yet($message, $prior
 function fatal_error_handler() {
 	global $config;
 	$error = error_get_last();
+	imgboard_undo_refused();
 	if (!$error || !in_array($error['type'], [E_ERROR, E_PARSE, E_COMPILE_ERROR, E_CORE_ERROR], true)) return;
 	$ref = bin2hex(random_bytes(4));
 	$details = $error['message'] . ' in ' . $error['file'] . ' on line ' . $error['line'];
@@ -337,6 +338,32 @@ function _syslog($priority, $message) {
 		syslog($priority, $message . ' - client: ' . $_SERVER['REMOTE_ADDR'] . ', request: "' . $_SERVER['REQUEST_METHOD'] . ' ' . $_SERVER['REQUEST_URI'] . '"');
 	} else {
 		syslog($priority, $message);
+	}
+}
+
+// What a request has made that must go again if its post is refused, whatever ends it: an error page,
+// a ban, a crash. imgboard_post_accepted() says that the post went through.
+function imgboard_if_refused(callable $undo): void {
+	global $undo_if_refused;
+	$undo_if_refused[] = [$undo, getcwd()];
+}
+
+function imgboard_post_accepted(): void {
+	global $undo_if_refused;
+	$undo_if_refused = [];
+}
+
+function imgboard_undo_refused(): void {
+	global $undo_if_refused;
+	$list = $undo_if_refused ?? [];
+	$undo_if_refused = [];
+	foreach ($list as list($undo, $dir)) {
+		try {
+			chdir($dir); // PHP may have moved to another directory by now
+			$undo();
+		} catch (\Throwable $e) {
+			error_log('could not undo a refused post: ' . $e->getMessage());
+		}
 	}
 }
 
@@ -525,29 +552,22 @@ function file_write($path, $data, $simple = false, $skip_purge = false) {
 		}
 	}
 
-	if (!$fp = fopen($path, $simple ? 'w' : 'c'))
-		error('Unable to open file for writing: ' . $path);
-
-	// File locking
-	if (!$simple && !flock($fp, LOCK_EX)) {
-		error('Unable to lock file: ' . $path);
-	}
-
-	// Truncate file
-	if (!$simple && !ftruncate($fp, 0))
-		error('Unable to truncate file: ' . $path);
-
-	// Write data
-	if (($bytes = fwrite($fp, $data)) === false)
+	// Written next to the old file and then put in its place, so nobody is ever served half a page.
+	// A linked file, or one in a folder we may not write to, can only be changed as it is.
+	$swap = !is_link($path) && is_writable(dirname($path));
+	$target = $swap ? dirname($path) . '/.' . basename($path) . '.' . bin2hex(random_bytes(6)) : $path;
+	$bytes = @file_put_contents($target, $data, $swap || $simple ? 0 : LOCK_EX);
+	if ($bytes !== strlen($data)) {
+		if ($swap) @unlink($target);
 		error('Unable to write to file: ' . $path);
-
-	// Unlock
-	if (!$simple)
-		flock($fp, LOCK_UN);
-
-	// Close
-	if (!fclose($fp))
-		error('Unable to close file: ' . $path);
+	}
+	if ($swap) {
+		if (is_file($path)) @chmod($target, fileperms($path) & 0777);
+		if (!@rename($target, $path)) {
+			@unlink($target);
+			error('Unable to write to file: ' . $path);
+		}
+	}
 
 	/**
 	 * Create gzipped file.
@@ -1343,7 +1363,7 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $arch
 		else return false;
 	}
 
-	$ids = array();
+	$ids = $bodies = array();
 
 	// Delete posts and maybe replies
 	while ($post = $query->fetch(PDO::FETCH_ASSOC)) {
@@ -1417,12 +1437,13 @@ function deletePost($id, $error_if_doesnt_exist=true, $rebuild_after=true, $arch
 		}
 
 		$ids[] = (int)$post['id'];
-
+		$bodies[] = $post['body_nomarkup'];
 	}
 
 	$query = prepare(sprintf("DELETE FROM ``posts_%s`` WHERE `id` = :id OR `thread` = :id", $board['uri']));
 	$query->bindValue(':id', $id, PDO::PARAM_INT);
 	$query->execute() or error(db_error($query));
+	foreach ($bodies as $body) imgboard_delete_post_polls($body);
 
 	$query = prepare("SELECT `board`, `post` FROM ``cites`` WHERE `target_board` = :board AND (`target` = " . implode(' OR `target` = ', $ids) . ") ORDER BY `board`");
 	$query->bindValue(':board', $board['uri']);
@@ -1713,37 +1734,27 @@ function getPages($mod=false) {
 	return $pages;
 }
 
-// Stolen with permission from PlainIB (by Frank Usrs)
+// What a text says, for telling whether two are the same: only its letters, of any alphabet, without case
+// and accents. A text without letters (numbers, emoji) stays as it is.
+function imgboard_text_letters(string $text): string {
+	$text = mb_strtolower(mb_scrub($text, 'UTF-8'), 'UTF-8');
+	$plain = class_exists('Normalizer') ? (string)Normalizer::normalize($text, Normalizer::FORM_KD) : $text;
+	$letters = preg_replace('/[^\p{L}]+/u', '', $plain);
+	return $letters !== '' ? $letters : preg_replace('/\s+/u', '', $text);
+}
+
 function make_comment_hex($str) {
 	// remove cross-board citations
 	// the numbers don't matter
-	$str = preg_replace('!>>>/[A-Za-z0-9]+/!', '', $str);
-
-	if (function_exists('iconv')) {
-		// remove diacritics and other noise
-		// FIXME: this removes cyrillic entirely
-		$oldstr = $str;
-		$str = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $str);
-		if (!$str) $str = $oldstr;
-	}
-
-	$str = strtolower($str);
-
-	// strip all non-alphabet characters
-	$str = preg_replace('/[^a-z]/', '', $str);
-
-	return md5($str);
+	return md5(imgboard_text_letters(preg_replace('!>>>/[A-Za-z0-9]+/!', '', (string)$str)));
 }
 
 function makerobot($body) {
 	global $config;
-	$body = strtolower($body);
-
-	// Leave only letters
-	$body = preg_replace('/[^a-z]/i', '', $body);
+	$body = imgboard_text_letters((string)$body);
 	// Remove repeating characters
 	if ($config['robot_strip_repeating'])
-		$body = preg_replace('/(.)\\1+/', '$1', $body);
+		$body = preg_replace('/(.)\\1+/u', '$1', $body);
 
 	return sha1($body);
 }
@@ -2206,6 +2217,15 @@ function remove_modifiers($body) {
 	return $body ? preg_replace('@<tinyboard ([\w\s]+)>(.+?)</tinyboard>@usm', '', $body) : null;
 }
 
+// For new posts only, before markup(). Older posts are marked up again later and may have more.
+function imgboard_check_cites(string $body): void {
+	global $config;
+	if (preg_match_all('/(?<!>)>>\d+/', $body) > $config['max_cites'])
+		error($config['error']['toomanycites']);
+	if (preg_match_all('/>>>\/[^\s\/]+\//u', $body) > $config['max_cites'])
+		error($config['error']['toomanycross']);
+}
+
 function markup(&$body, $track_cites = false, $op = false) {
 	global $board, $config, $markup_urls;
 
@@ -2278,10 +2298,6 @@ function markup(&$body, $track_cites = false, $op = false) {
 
 	// Cites
 	if (isset($board) && preg_match_all('/(^|[\s(])&gt;&gt;(\d+?)((?=[\s,.)?!])|$)/m', $body, $cites, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
-		if (count($cites[0]) > $config['max_cites']) {
-			error($config['error']['toomanycites']);
-		}
-
 		$skip_chars = 0;
 		$body_tmp = $body;
 
@@ -2325,10 +2341,6 @@ function markup(&$body, $track_cites = false, $op = false) {
 
 	// Cross-board linking
 	if (preg_match_all('/(^|[\s(])&gt;&gt;&gt;\/(' . $config['board_regex'] . 'f?)\/(\d+)?((?=[\s,.)?!])|$)/um', $body, $cites, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
-		if (count($cites[0]) > $config['max_cites']) {
-			error($config['error']['toomanycross']);
-		}
-
 		$skip_chars = 0;
 		$body_tmp = $body;
 
@@ -2361,7 +2373,9 @@ function markup(&$body, $track_cites = false, $op = false) {
 
 		foreach ($search_cites_boards as $_board => $search_cites) {
 			$clauses = array();
-			foreach ($search_cites as $cite) {
+			// Which posts exist on a staff board is not for the public, so those numbers never become links.
+			$hidden = function_exists('imgboard_is_staff_board') && imgboard_is_staff_board($_board) && !imgboard_is_staff_board($tmp_board);
+			foreach ($hidden ? [] : $search_cites as $cite) {
 				if (!$cite || isset($cited_posts[$_board][$cite]))
 					continue;
 				$clauses[] = '`id` = ' . $cite;
@@ -2837,6 +2851,36 @@ function undoImage(array $post) {
 	}
 }
 
+// A file that waits for approval has a long name that nobody can guess. Once everybody may see it, it gets
+// its short one: the time of the post and three letters. $files as stored with a post, $dir the board's.
+function imgboard_short_file_names(array $files, string $dir): array {
+	global $config;
+	$folders = ['file' => $dir . $config['dir']['img'], 'thumb' => $dir . $config['dir']['thumb']];
+	foreach ($files as &$file) {
+		$long = pathinfo((string)($file['file'] ?? ''), PATHINFO_FILENAME);
+		if (!preg_match('/^(\d+)[0-9a-f]{20}(-\d+)?$/', $long, $m)) continue;
+		do {
+			$short = $m[1] . imgboard_random_letters(3) . ($m[2] ?? '');
+		} while (glob($folders['file'] . $short . '.*'));
+		foreach ($folders as $key => $folder) {
+			$name = (string)($file[$key] ?? '');
+			if (pathinfo($name, PATHINFO_FILENAME) !== $long) continue; // a placeholder such as "spoiler"
+			$new = $short . substr($name, strlen($long));
+			if (!@rename($folder . $name, $folder . $new)) continue;
+			$file[$key] = $new;
+			if (isset($file[$key . '_path'])) $file[$key . '_path'] = $folder . $new;
+		}
+		if (isset($file['file_id'])) $file['file_id'] = $short;
+	}
+	return $files;
+}
+
+function imgboard_random_letters(int $count): string {
+	$letters = '';
+	while ($count-- > 0) $letters .= chr(random_int(97, 122));
+	return $letters;
+}
+
 function rDNS($ip_addr) {
 	global $config;
 
@@ -3001,7 +3045,7 @@ function link_for($post, $page50 = false, $foreignlink = false, $thread = false)
 }
 
 function prettify_textarea($s){
-	return str_replace("\t", '&#09;', str_replace("\n", '&#13;&#10;', htmlentities($s)));
+	return str_replace("\t", '&#09;', str_replace("\n", '&#13;&#10;', htmlentities((string)$s)));
 }
 
 function purify_html($s) {
@@ -3246,10 +3290,11 @@ function hashPassword($password) {
 
 /*
  * CSAM-spam guard. Returns true when a post advertises or solicits child sexual abuse
- * material, so the filter that uses it can reject the post and ban the offender (and, via
+ * material in plain words, so the filter that uses it can reject the post and ban the offender (and, via
  * the ban action's identity capture, their fingerprint). Matched case-insensitively against
  * the subject, name, email, comment, any embed and uploaded filenames. Kept deliberately
- * specific (never a bare "cp") to avoid false positives; override the list with
+ * specific, because it bans: anything that could be innocent belongs in
+ * imgboard_csam_doubtful_patterns(). Override the list with
  * $config['imgboard_csam_patterns'] to tune it per site.
  */
 function imgboard_csam_patterns(): array {
@@ -3262,27 +3307,46 @@ function imgboard_csam_patterns(): array {
 		'~\bhussyfan\b~i',
 		'~\bpthc\b~i',
 		'~\bpedo\s*mom\b~i',
-		'~\bchild\s*p[o0]rn~i',
-		'~\bchildp[o0]rn~i',
-		'~\bkiddie\s*p[o0]rn~i',
-		'~\br[a@]pe\s+(?:kids?|children|minors?)\b~i',
 		'~\bl[o0]li\s*(?:cp|p[o0]rn|dump|pack|link|collection)~i',
 		'~\blpa\s+bypass\b~i',
-		// "cp" only in a clear solicitation context (never the bare token - avoids the Unix
-		// `cp` command, "cp2077", etc).
+		// Offering or asking for it.
+		'~\b(?:child|kiddie)\s*p[o0]rn\b[^\r\n]{0,40}(?:\b(?:links?|mega|folder|packs?|dump|collection|download|telegram|discord|trad(?:e|ing)|sell(?:ing)?)\b|https?://)~i',
+		'~\b(?:trad(?:e|ing)|sell(?:ing)?|free|download)\b[^\r\n]{0,15}\b(?:child|kiddie)\s*p[o0]rn~i',
+		'~(?:mega\.(?:nz|co\.nz)|gofile\.io|anonfiles|pixeldrain\.com|cyberdrop|bunkr)[^\r\n]{0,40}\b(?:cp|l[o0]li|pthc|hussyfan|preteen|pre-?teen|jailbait)\b~i',
+		'~\b(?:preteen|pre-?teen|jailbait|underage)\b[^\r\n]{0,30}\b(?:nudes?|p[o0]rn)\b~i',
+	];
+}
+
+// Words that are often innocent ("the cp command", "cheese pizza"), so nobody is banned for them: the post
+// waits until staff have looked at it. Override with $config['imgboard_csam_doubtful'].
+function imgboard_csam_doubtful_patterns(): array {
+	global $config;
+	if (isset($config['imgboard_csam_doubtful']) && is_array($config['imgboard_csam_doubtful'])) {
+		return $config['imgboard_csam_doubtful'];
+	}
+	return [
+		'~\b(?:child|kiddie)\s*p[o0]rn~i',
+		'~\br[a@]pe\s+(?:kids?|children|minors?)\b~i',
 		'~\bfree\s+cp\b~i',
 		'~\b(?:get|gib|want|need|download|dl|trad(?:e|ing)|sell(?:ing)?|buy(?:ing)?|shar(?:e|ing)|drop(?:ping)?)\b[^\r\n]{0,15}\bcp\b~i',
 		'~\bcp\b[^\r\n]{0,15}\b(?:link|links|folder|mega|pack|packs|collection|dump|server|discord|telegram|vids?|videos?|pics?|p[o0]rn)\b~i',
-		// "cheese pizza" is also an ordinary food, so only when paired with solicitation.
 		'~\bcheese\s+pizzas?\b[^\r\n]{0,30}\b(?:link|mega|here|folder|dump|download|dl|join|free|collection|server|discord|telegram|gib|get)\b~i',
 		'~\b(?:link|mega|here|folder|dump|free|collection|gib)\b[^\r\n]{0,30}\bcheese\s+pizzas?\b~i',
-		// File-host links paired with terms soliciting minors.
-		'~(?:mega\.(?:nz|co\.nz)|gofile\.io|anonfiles|pixeldrain\.com|cyberdrop|bunkr)[^\r\n]{0,40}\b(?:cp|l[o0]li|pthc|hussyfan|child|preteen|pre-?teen|jailbait)\b~i',
-		'~\b(?:preteen|pre-?teen|jailbait|underage)\b[^\r\n]{0,30}\b(?:nudes?|p[o0]rn|pics?|vids?|videos?|link|mega)\b~i',
+		'~(?:mega\.(?:nz|co\.nz)|gofile\.io|anonfiles|pixeldrain\.com|cyberdrop|bunkr)[^\r\n]{0,40}\bchild\b~i',
+		'~\b(?:preteen|pre-?teen|jailbait|underage)\b[^\r\n]{0,30}\b(?:pics?|vids?|videos?|link|mega)\b~i',
 	];
 }
 
 function imgboard_csam_spam_check($post): bool {
+	return imgboard_post_matches($post, imgboard_csam_patterns());
+}
+
+function imgboard_csam_doubtful($post): bool {
+	return imgboard_post_matches($post, imgboard_csam_doubtful_patterns());
+}
+
+// Does any text of a post, file names included, match one of these patterns?
+function imgboard_post_matches($post, array $patterns): bool {
 	$parts = array();
 	foreach (array('subject', 'name', 'email', 'body_nomarkup', 'body', 'embed') as $k) {
 		if (isset($post[$k]) && is_string($post[$k]) && $post[$k] !== '') {
@@ -3297,7 +3361,7 @@ function imgboard_csam_spam_check($post): bool {
 	}
 	$hay = implode("\n", $parts);
 	if ($hay === '') { return false; }
-	foreach (imgboard_csam_patterns() as $re) {
+	foreach ($patterns as $re) {
 		if (@preg_match($re, $hay) === 1) { return true; }
 	}
 	return false;
@@ -3413,6 +3477,32 @@ function delete_poll($poll_id) {
 		$query->bindValue(':poll_id', $poll_id, PDO::PARAM_INT);
 		$query->execute() or error(db_error($query));
 	}
+}
+
+// Delete the polls in the text of a post that is gone, unless another post (a moved thread that left a copy
+// behind) or one that waits for approval still shows them.
+function imgboard_delete_post_polls(?string $body): void {
+	if (!preg_match_all('~<tinyboard poll>(\d+)</tinyboard>~', (string)$body, $m)) return;
+	foreach ($m[1] as $id) {
+		if (imgboard_poll_is_held((int)$id)) continue;
+		foreach (listBoards(true) as $uri) {
+			$q = prepare(sprintf('SELECT 1 FROM ``posts_%s`` WHERE `body_nomarkup` LIKE :poll LIMIT 1', $uri));
+			$q->bindValue(':poll', "%<tinyboard poll>$id</tinyboard>%");
+			$q->execute() or error(db_error($q));
+			if ($q->fetchColumn()) continue 2;
+		}
+		delete_poll((int)$id);
+	}
+}
+
+// Does the poll belong to a post that staff have not let through yet?
+function imgboard_poll_is_held(int $poll_id): bool {
+	if (!function_exists('imgboard_ppa_table')) return false;
+	imgboard_ppa_table();
+	$q = prepare('SELECT 1 FROM ``imgboard_pending_posts`` WHERE `data` LIKE :poll LIMIT 1');
+	$q->bindValue(':poll', "%tinyboard poll>$poll_id<%");
+	$q->execute() or error(db_error($q));
+	return (bool)$q->fetchColumn();
 }
 
 function vote_poll($poll_id, $choice_ids) {

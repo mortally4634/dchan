@@ -94,8 +94,9 @@ function createBoardlist($mod=false) {
 		}
 		$pf = function_exists('imgboard_pending_count') ? imgboard_pending_count('files') : 0;
 		$pl = function_exists('imgboard_pending_count') ? imgboard_pending_count('links') : 0;
+		$pp = function_exists('imgboard_ppa_count') ? imgboard_ppa_count() : 0;
 		$items[] = '<a href="' . $modp . '?/dashboard">dashboard</a>';
-		$items[] = '<a href="' . $modp . '?/pending">pending (' . ($pf + $pl) . ')</a>';
+		$items[] = '<a href="' . $modp . '?/pending">pending (' . ($pf + $pl + $pp) . ')</a>';
 		$modnav = ' [ ' . implode(' / ', $items) . ' ]';
 	}
 

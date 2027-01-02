@@ -493,9 +493,13 @@ function imgboard_fp_alert(string $type, array $a, int $quiet): bool {
 }
 
 // Alerts name fingerprints, addresses and bans across boards.
+function imgboard_fp_alerts_level(): int {
+	global $config;
+	return max($config['mod']['show_ip'], $config['mod']['view_banlist']);
+}
+
 function imgboard_fp_alerts_allowed(): bool {
-	global $config, $mod;
-	return $mod && hasPermission($config['mod']['show_ip'], '*') && hasPermission($config['mod']['view_banlist'], '*');
+	return $GLOBALS['mod'] && hasPermission(imgboard_fp_alerts_level(), '*');
 }
 
 function imgboard_fp_alerts_count(): int {
@@ -518,13 +522,13 @@ function imgboard_fp_after_post(string $board, int $post, ?string $device): void
 					'fp_key' => $device, 'ban_id' => (int)$m['id'], 'board' => $board, 'post' => $post,
 					'detail' => 'Matches banned device [fp:' . $m['precise']['device'] . '] by ' . $m['precise']['score'] . '%.',
 				], 86400);
-				if ($new) imgboard_push_send('Possible ban evasion', 'A poster closely matches a banned device.', '/mod.php?/fp-alerts');
+				if ($new) imgboard_push_send('Possible ban evasion', 'A poster closely matches a banned device.', '/mod.php?/fp-alerts', imgboard_fp_alerts_level(), '*');
 			} elseif ($m === null && ($m = imgboard_fp_machine_ban($device, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $board))) {
 				$new = imgboard_fp_alert('ban_alt', [
 					'fp_key' => $device, 'ban_id' => $m['ban_id'], 'board' => $board, 'post' => $post,
 					'detail' => 'Looks like the same computer as banned device [fp:' . $m['hash'] . '], on the same network with another browser (' . $m['browser'] . ' was banned). This can also be someone in the same home.',
 				], 86400);
-				if ($new) imgboard_push_send('Possible ban evasion', 'A poster looks like a banned visitor using another browser.', '/mod.php?/fp-alerts');
+				if ($new) imgboard_push_send('Possible ban evasion', 'A poster looks like a banned visitor using another browser.', '/mod.php?/fp-alerts', imgboard_fp_alerts_level(), '*');
 			}
 		}
 		imgboard_fp_raid_check();
@@ -572,7 +576,7 @@ function imgboard_fp_raid_check(): void {
 	$minutes = intdiv(IMGBOARD_FP_RAID_WINDOW, 60);
 	$text = "{$raid['new']} new visitors in $minutes minutes (usually about {$raid['usual']}).";
 	if (imgboard_fp_alert('raid', ['detail' => $text . "\n" . implode(',', array_slice($raid['devices'], 0, 50))], 1800)) {
-		imgboard_push_send('Possible raid', $text, '/mod.php?/fp-alerts');
+		imgboard_push_send('Possible raid', $text, '/mod.php?/fp-alerts', imgboard_fp_alerts_level(), '*');
 		imgboard_attack_mode_auto();
 	}
 }

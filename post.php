@@ -170,6 +170,42 @@ function strip_image_metadata(string $img_path): int {
 	return $ret;
 }
 
+// The camera, GPS and editing data of a Photoshop file is in its "image resources", which exiftool cannot always
+// remove. Only what shows the picture stays: resolution, colour profile and alpha channels.
+function strip_psd_metadata(string $path): int {
+	$in = fopen($path, 'rb');
+	$read = function (int $length) use ($in): string {
+		$data = $length > 0 ? stream_get_contents($in, $length) : '';
+		if (strlen((string)$data) !== $length) throw new RuntimeException('Damaged PSD file');
+		return $data;
+	};
+	$head = $read(26);
+	if (!str_starts_with($head, '8BPS')) throw new RuntimeException('Not a PSD file');
+	$size = $read(4);
+	$head .= $size . $read(unpack('N', $size)[1]); // colours
+	$all = $read(unpack('N', $read(4))[1]);
+
+	$kept = '';
+	for ($at = 0; $at + 12 <= strlen($all); $at = $end) {
+		$id = unpack('n', $all, $at + 4)[1];
+		$name = 1 + ord($all[$at + 6]);
+		$data = $at + 6 + $name + $name % 2;
+		if ($data + 4 > strlen($all)) break;
+		$size = unpack('N', $all, $data)[1];
+		$end = $data + 4 + $size + $size % 2;
+		if (in_array($id, [1005, 1006, 1039, 1045, 1053], true)) $kept .= substr($all, $at, $end - $at);
+	}
+
+	$out = fopen($path . '.clean', 'wb');
+	fwrite($out, $head . pack('N', strlen($kept)) . $kept);
+	stream_copy_to_stream($in, $out);
+	fclose($in);
+	if (!fclose($out) || !copy($path . '.clean', $path)) throw new RuntimeException('Could not rewrite the PSD file');
+	unlink($path . '.clean');
+	clearstatcache(true, $path);
+	return filesize($path);
+}
+
 /**
  * Delete posts in a cyclical thread.
  *
@@ -602,7 +638,7 @@ if (isset($_POST['delete'])) {
 		$query->bindValue(':post', $id, PDO::PARAM_INT);
 		$query->bindValue(':reason', $reason, PDO::PARAM_STR);
 		$query->execute() or error(db_error($query));
-		if (function_exists('imgboard_notify_item')) { imgboard_notify_item('report', '/mod.php?/reports'); }
+		if (function_exists('imgboard_notify_item')) { imgboard_notify_item('report', '/mod.php?/reports', $config['mod']['reports'], $board['uri']); }
 	}
 
 	$is_mod = isset($_POST['mod']) && $_POST['mod'];
@@ -1125,11 +1161,9 @@ if (isset($_POST['delete'])) {
 				if (isset($config['filename_func']))
 					$file['file_id'] = $config['filename_func']($file);
 				else {
-					// Stored name: the unix epoch timestamp plus three random lowercase letters.
-					$suffix = '';
-					for ($l = 0; $l < 3; $l++)
-						$suffix .= chr(random_int(97, 122));
-					$file['file_id'] = time() . $suffix;
+					// Stored name: the unix epoch timestamp plus three random lowercase letters. Visitors'
+					// files get a long one until they are approved: see imgboard_short_file_names().
+					$file['file_id'] = time() . ($mod ? imgboard_random_letters(3) : bin2hex(random_bytes(10)));
 				}
 
 				if (sizeof($_FILES) > 1)
@@ -1207,7 +1241,7 @@ if (isset($_POST['delete'])) {
 	if ($config['user_flag'] && isset($_POST['user_flag']) && !empty($_POST['user_flag'])) {
 		$user_flag = $_POST['user_flag'];
 
-		if (!isset($config['user_flags'][$user_flag])) {
+		if (!is_string($user_flag) || !isset($config['user_flags'][$user_flag])) {
 			error(_('Invalid flag selection!'));
 		}
 
@@ -1224,7 +1258,7 @@ if (isset($_POST['delete'])) {
 		$post['body'] .= "\n<tinyboard thread opts>" . implode(',', $thread_opts) . "</tinyboard>";
 	}
 
-	if ($config['allowed_tags'] && $post['op'] && isset($_POST['tag']) && isset($config['allowed_tags'][$_POST['tag']])) {
+	if ($config['allowed_tags'] && $post['op'] && is_string($_POST['tag'] ?? null) && isset($config['allowed_tags'][$_POST['tag']])) {
 		$post['body'] .= "\n<tinyboard tag>" . $_POST['tag'] . "</tinyboard>";
 	}
 
@@ -1239,7 +1273,7 @@ if (isset($_POST['delete'])) {
 	// an embedded iframe (/poll.php). Must run before body_nomarkup/markup.
 	if ($config['enable_polls'] && isset($_POST['poll-choices'])) {
 		$choices = $_POST['poll-choices'];
-		if (!is_array($choices)) error('Invalid data for poll choices.');
+		if (!is_array($choices) || array_filter($choices, fn($c) => !is_string($c))) error('Invalid data for poll choices.');
 		$choices = array_values(array_filter(array_map('trim', $choices), fn($c) => $c !== ''));
 		$choice_count = count($choices);
 		if ($choice_count < 2) error('Polls must have at least two choices.');
@@ -1251,7 +1285,7 @@ if (isset($_POST['delete'])) {
 		}
 		$poll_flags = array();
 		if (!empty($_POST['poll-expires'])) {
-			$dur = Bans::parse_time($_POST['poll-expires']);
+			$dur = is_string($_POST['poll-expires']) ? Bans::parse_time($_POST['poll-expires']) : false;
 			if ($dur === false) error('Invalid poll expiration time.');
 			$poll_flags['expires'] = ($dur > time()) ? $dur : time() + $dur;
 		}
@@ -1263,10 +1297,12 @@ if (isset($_POST['delete'])) {
 			error('Links are not allowed in poll choices.');
 		$post['poll_text'] = implode("\n", $choices); // for the word filter
 		$poll_id = create_poll($choices, $poll_flags);
+		imgboard_if_refused(fn() => delete_poll($poll_id));
 		$post['body'] .= "\r\n<tinyboard poll>" . $poll_id . "</tinyboard>";
 	}
 
 	$post['body_nomarkup'] = strip_symbols($post['body']);
+	imgboard_check_cites($post['body_nomarkup']);
 
 	$post['tracked_cites'] = markup($post['body'], true);
 
@@ -1328,6 +1364,8 @@ if (isset($_POST['delete'])) {
 
 	if ($post['has_file']) {
 		foreach ($post['files'] as $key => &$file) {
+		$stored = [$file['file'], $file['thumb']];
+		imgboard_if_refused(fn() => array_map('file_shred', $stored));
 		if ($file['is_an_image']) {
 			if ($config['ie_mime_type_detection'] !== false) {
 				// Check IE MIME type detection XSS exploit
@@ -1352,9 +1390,12 @@ if (isset($_POST['delete'])) {
 				error($config['error']['maxsize']);
 			}
 
+			imgboard_make_room_for_image($size[0], $size[1]);
+
 			$file['exif_stripped'] = false;
-			// Formats that carry camera / GPS metadata.
-			$file_image_has_operable_metadata = in_array($size[2], array(IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP));
+			// Formats that carry camera / GPS metadata. A GIF can hold comments, but only exiftool keeps it moving.
+			$file_image_has_operable_metadata = in_array($size[2], array(IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP))
+				|| ($size[2] === IMAGETYPE_GIF && $config['use_exiftool']);
 
 			if ($file_image_has_operable_metadata && $config['convert_auto_orient']) {
 				// The following code corrects the image orientation.
@@ -1439,9 +1480,9 @@ if (isset($_POST['delete'])) {
 
 			// Phone photos and videos carry GPS data too. (exiftool cannot rewrite WebM or ICO.)
 			if ($config['strip_exif'] && $config['use_exiftool']
-					&& in_array($file['extension'], array('heic', 'heif', 'avif', 'tif', 'tiff', 'jxl', 'mp4'))) {
+					&& in_array($file['extension'], array('heic', 'heif', 'avif', 'tif', 'tiff', 'jxl', 'mp4', 'psd'))) {
 				try {
-					$file['size'] = strip_image_metadata($file['tmp_name']);
+					$file['size'] = $file['extension'] === 'psd' ? strip_psd_metadata($file['tmp_name']) : strip_image_metadata($file['tmp_name']);
 				} catch (RuntimeException $e) {
 					$context->get(LogDriver::class)->log(LogDriver::ERROR, "Could not strip file metadata: {$e->getMessage()}");
 					error(_('Could not strip EXIF metadata!'));
@@ -1651,15 +1692,23 @@ if (isset($_POST['delete'])) {
 	// approval" page and stops here, so nothing is inserted or built.
 	// Hidden-service (Tor/I2P) posts are ALWAYS held: the source is unbannable, so
 	// pre-moderation is the only way to keep illegal content from going public.
+	if (empty($post['mod']) && imgboard_csam_doubtful($post))
+		$post['held_for'] = 'It may be about child abuse material. Look at it before you let it through.';
 	if (empty($post['mod']) && function_exists('imgboard_ppa_enabled')
-			&& (((imgboard_ppa_enabled($board['uri']) || ($config['busy_hold_posts'] > 0 && posts_last_hour($board['uri']) >= $config['busy_hold_posts']))
+			&& (isset($post['held_for']) || ((imgboard_ppa_enabled($board['uri']) || ($config['busy_hold_posts'] > 0 && posts_last_hour($board['uri']) >= $config['busy_hold_posts']))
 					&& !($pass_user && !empty($config['pass']['skip_ppa'])))
 				|| imgboard_is_hs())) {
 		imgboard_fp_after_post($board['uri'], 0, $post['fp_hash']);
 		imgboard_ppa_hold($board['uri'], $post);
 	}
 
+	if ($post['pass']) {
+		$post['files'] = imgboard_short_file_names($post['files'], $board['dir']);
+		imgboard_if_refused(fn() => undoImage($post));
+	}
+
 	$post['id'] = $id = post($post);
+	imgboard_post_accepted();
 	$post['slug'] = slugify($post);
 	if (empty($post['mod'])) imgboard_fp_after_post($board['uri'], (int)$id, $post['fp_hash']);
 
@@ -1736,11 +1785,8 @@ if (isset($_POST['delete'])) {
 
 	if (isset($_SERVER['HTTP_REFERER'])) {
 		// Tell Javascript that we posted successfully
-		if (isset($_COOKIE[$config['cookies']['js']])) {
-			$js = json_decode($_COOKIE[$config['cookies']['js']]);
-		} else {
-			$js = (object)array();
-		}
+		$js = json_decode(is_string($_COOKIE[$config['cookies']['js']] ?? null) ? $_COOKIE[$config['cookies']['js']] : '');
+		if (!is_object($js)) $js = (object)array();
 		// Tell it to delete the cached post for referer
 		$js->{$_SERVER['HTTP_REFERER']} = true;
 
@@ -1862,7 +1908,7 @@ if (isset($_POST['delete'])) {
 	$query->bindValue(':time', time(), PDO::PARAM_INT);
 	$query->bindValue(':message', $_POST['appeal']);
 	$query->execute() or error(db_error($query));
-	if (function_exists('imgboard_notify_item')) { imgboard_notify_item('ban appeal', '/mod.php?/ban-appeals'); }
+	if (function_exists('imgboard_notify_item')) { imgboard_notify_item('ban appeal', '/mod.php?/ban-appeals', $config['mod']['view_ban_appeals'], $ban['board'] ?? '*'); }
 
 	displayBan($ban);
 } else {

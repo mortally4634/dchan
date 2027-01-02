@@ -94,8 +94,8 @@ $(document).ready(function(){
 				<td>
 					<label style="display:inline"><input type="checkbox" name="snap_show" value="1"{% if config.ban_show_post %} checked{% endif %}> {% trans 'Show this post in the ban list' %}</label>
 					<div class="unimportant" style="margin:3px 0 0 18px">
-						<label style="display:inline;margin-right:12px"><input type="radio" name="snap_file" value="strip" checked> {% trans 'without the file' %}</label>
-						<label style="display:inline"><input type="radio" name="snap_file" value="keep"{% if not has_file %} disabled{% endif %}> {% trans 'keep a copy of the file' %}</label>
+						<label style="display:inline;margin-right:12px"><input type="radio" style="display:inline;float:none" name="snap_file" value="strip" checked> {% trans 'without the file' %}</label>
+						<label style="display:inline"><input type="radio" style="display:inline;float:none" name="snap_file" value="keep"{% if not has_file %} disabled{% endif %}> {% trans 'keep a copy of the file' %}</label>
 					</div>
 				</td>
 			</tr>

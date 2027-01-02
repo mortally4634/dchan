@@ -40,7 +40,7 @@
 		<tr>
 			<td>Addresses on StopForumSpam / AbuseIPDB</td>
 			<td>(listed)</td>
-			<td>{% if listed %}<strong style="color:#080">on</strong> &middot; {{ listed.block }} blocked, {{ listed.screamer }} with the Screamer{% else %}<span class="unimportant">off</span>{% endif %} &middot; <a href="?/apis">APIs &amp; integrations</a></td>
+			<td>{% if listed %}<strong style="color:#080">on</strong> &middot; {{ listed.block }} blocked, {{ listed.screamer }} with the Screamer{% else %}<span class="unimportant">off</span>{% endif %}{% if mod|hasPermission(config.mod.edit_apis) %} &middot; <a href="?/apis">APIs &amp; integrations</a>{% endif %}</td>
 		</tr>
 
 		{# Active bans with a real IP, derived live #}

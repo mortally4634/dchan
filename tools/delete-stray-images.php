@@ -1,60 +1,46 @@
 #!/usr/bin/php
 <?php
 /*
- *  delete-stray-images.php - there was a period when undoImage() was not working at all. This meant that
- *  if an error occurred while uploading an image, the uploaded images might not have been deleted.
+ *  delete-stray-images.php - find files in src/ and thumb/ that belong to no post and to no post that waits
+ *  for approval. Before 2.8.5 a refused upload left its files behind.
  *
- *  This script iterates through every board and deletes any stray files in src/ or thumb/ that don't
- *  exist in the database.
+ *  Lists them only, unless --delete is given. Files less than an hour old are skipped: their post may still
+ *  be on its way.
  *
+ *  docker compose exec -T -u www-data php php tools/delete-stray-images.php [--delete]
  */
 
 require dirname(__FILE__) . '/inc/cli.php';
 
-$boards = listBoards();
+$delete = in_array('--delete', $argv, true);
 
-foreach ($boards as $board) {
-	echo "/{$board['uri']}/... ";
-	
-	openBoard($board['uri']);
-	
-	$query = query(sprintf("SELECT `file`, `thumb` FROM ``posts_%s`` WHERE `file` IS NOT NULL", $board['uri']));
-	$valid_src = array();
-	$valid_thumb = array();
-	
-	while ($post = $query->fetch(PDO::FETCH_ASSOC)) {
-		$valid_src[] = $post['file'];
-		$valid_thumb[] = $post['thumb'];
+imgboard_ppa_table();
+$wanted = [];
+$keep = function ($json) use (&$wanted) {
+	foreach ((array)json_decode((string)$json, true) as $file) {
+		foreach (['file', 'thumb'] as $key) $wanted[$key][basename((string)($file[$key] ?? ''))] = true;
 	}
-	
-	$files_src = array_map('basename', glob($board['dir'] . $config['dir']['img'] . '*'));
-	$files_thumb = array_map('basename', glob($board['dir'] . $config['dir']['thumb'] . '*'));
-	
-	$stray_src = array_diff($files_src, $valid_src);
-	$stray_thumb = array_diff($files_thumb, $valid_thumb);
-	
-	$stats = array(
-		'deleted' => 0,
-		'size' => 0
-	);
-	
-	foreach ($stray_src as $src) {
-		$stats['deleted']++;
-		$stats['size'] = filesize($board['dir'] . $config['dir']['img'] . $src);
-		if (!file_unlink($board['dir'] . $config['dir']['img'] . $src)) {
-			$er = error_get_last();
-			die("error: " . $er['message'] . "\n");
-		}
-	}
-		
-	foreach ($stray_thumb as $thumb) {
-		$stats['deleted']++;
-		$stats['size'] = filesize($board['dir'] . $config['dir']['thumb'] . $thumb);
-		if (!file_unlink($board['dir'] . $config['dir']['thumb'] . $thumb)) {
-			$er = error_get_last();
-			die("error: " . $er['message'] . "\n");
-		}
-	}
-	
-	echo sprintf("deleted %s files (%s)\n", $stats['deleted'], format_bytes($stats['size']));
+};
+$held = query('SELECT `data` FROM ``imgboard_pending_posts``') or error(db_error());
+while ($data = $held->fetchColumn()) $keep(json_encode(json_decode($data, true)['files'] ?? []));
+// All boards together: a file name is unique enough, and a moved post may have been caught halfway.
+foreach (listBoards(true) as $uri) {
+	$posts = query(sprintf('SELECT `files` FROM ``posts_%s`` WHERE `files` IS NOT NULL', $uri)) or error(db_error());
+	while ($files = $posts->fetchColumn()) $keep($files);
 }
+
+foreach (listBoards(true) as $uri) {
+	openBoard($uri);
+	$count = $size = 0;
+	foreach (['file' => 'img', 'thumb' => 'thumb'] as $key => $dir) {
+		foreach (glob($board['dir'] . $config['dir'][$dir] . '*') as $path) {
+			if (!is_file($path) || isset($wanted[$key][basename($path)]) || filemtime($path) > time() - 3600) continue;
+			$count++;
+			$size += filesize($path);
+			if (!$delete) echo "  $path\n";
+			elseif (!file_shred($path)) exit("Could not delete $path\n");
+		}
+	}
+	echo "/$uri/: " . ($delete ? 'deleted ' : 'found ') . "$count stray files (" . format_bytes($size) . ")\n";
+}
+if (!$delete) echo "Nothing was deleted. Add --delete to do that.\n";

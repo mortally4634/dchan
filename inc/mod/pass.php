@@ -396,12 +396,15 @@ function imgboard_pass_apply(string $username, string $password, string $passwor
 	$q->bindValue(':r', $reason);
 	$q->bindValue(':t', time(), PDO::PARAM_INT);
 	$q->bindValue(':ip', $ip);
-	if (!$q->execute()) {
+	try {
+		$q->execute();
+	} catch (PDOException $e) {
+		if ((int)($e->errorInfo[1] ?? 0) !== 1062) throw $e; // 1062: someone else took the name just now
 		return 'That username is taken.';
 	}
 
 	if (function_exists('imgboard_notify_item')) {
-		imgboard_notify_item(imgboard_pass_name() . ' application', '/mod.php?/passes');
+		imgboard_notify_item(imgboard_pass_name() . ' application', '/mod.php?/passes', $config['mod']['manage_passes'] ?? 20);
 	}
 	return null;
 }

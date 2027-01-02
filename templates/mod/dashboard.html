@@ -33,13 +33,13 @@
 						{% endif %}
 					</small>
 				{% endif %}
-				{% if mod|hasPermission(config.mod.manageboards) %}
+				{% if mod|hasPermission(config.mod.manageboards, board.uri) %}
 					 <a href="?/edit/{{ board.uri }}"><small>[{% trans 'edit' %}]</small></a>
 				{% endif %}
-				{% if mod|hasPermission(config.mod.edit_pages) %}
+				{% if mod|hasPermission(config.mod.edit_pages, board.uri) %}
 					 <a href="?/edit_pages/{{ board.uri }}"><small>[{% trans 'pages' %}]</small></a>
 				{% endif %}
-				{% if mod|hasPermission(config.mod.cattywipe) %}
+				{% if mod|hasPermission(config.mod.cattywipe, board.uri) %}
 					 <a href="?/{{ board.uri }}/cattywipe" title="Wipe this board (keeps stickied threads)" style="color:#c0392b;"><small>[wipe]</small></a>
 				{% endif %}
 			</li>
@@ -308,19 +308,6 @@
 			{% for label,link in config.mod.dashboard_links %}
 				<li><a href="{{ link }}">{{ label }}</a></li>
 			{% endfor %}
-		</ul>
-	</fieldset>
-{% endif %}
-
-{% if config.debug %}
-	<fieldset>
-		<legend>{% trans 'Debug' %}</legend>
-		<ul>
-			<li><a href="?/debug/antispam">{% trans 'Anti-spam' %}</a></li>
-			<li><a href="?/debug/recent">{% trans 'Recent posts' %}</a></li>
-			{% if mod|hasPermission(config.mod.debug_sql) %}
-				<li><a href="?/debug/sql">{% trans 'SQL' %}</a></li>
-			{% endif %}
 		</ul>
 	</fieldset>
 {% endif %}

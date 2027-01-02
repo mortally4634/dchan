@@ -40,7 +40,7 @@
 		{% if raw %}
 			{% trans %}Currently editing raw HTML.{% endtrans %} 
 			<a href="?/{{ board }}/edit/{{ post.id }}">{% trans %}Edit markup instead?{% endtrans %}</a>
-		{% else %}
+		{% elseif mod|hasPermission(config.mod.rawhtml, board) %}
 			<a href="?/{{ board }}/edit_raw/{{ post.id }}">{% trans %}Edit raw HTML instead?{% endtrans %}</a>
 		{% endif %}
 	</p>

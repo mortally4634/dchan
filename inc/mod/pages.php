@@ -210,10 +210,10 @@ function mod_dashboard(Context $ctx) {
 	}
 	$args['unread_pms'] = $unread;
 
-	$query = query('SELECT COUNT(*) FROM ``reports``') or error(db_error($query));
+	$query = query('SELECT COUNT(*) FROM ``reports`` WHERE ' . imgboard_my_boards_sql()) or error(db_error($query));
 	$args['reports'] = $query->fetchColumn();
 
-	$query = query('SELECT COUNT(*) FROM ``ban_appeals`` WHERE `denied` != 1') or error(db_error($query));
+	$query = query('SELECT COUNT(*) FROM ``ban_appeals`` LEFT JOIN ``bans`` ON ``bans``.`id` = `ban_id` WHERE `denied` != 1 AND ' . imgboard_my_boards_sql('``bans``.`board`')) or error(db_error($query));
 	$args['appeals'] = $query->fetchColumn();
 
 	if ($mod['type'] >= MANAGER && $config['check_updates']) {
@@ -1180,8 +1180,10 @@ function mod_ip(Context $ctx, $cip) {
 	}
 
 	if (hasPermission($config['mod']['modlog_ip'])) {
-		$query = prepare("SELECT `username`, `mod`, `ip`, `board`, `time`, `text` FROM ``modlogs`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `text` LIKE :search ORDER BY `time` DESC LIMIT 50");
+		$query = prepare("SELECT `username`, `mod`, `ip`, `board`, `time`, `text` FROM ``modlogs`` LEFT JOIN ``mods`` ON `mod` = ``mods``.`id` WHERE `text` LIKE :search AND `text` REGEXP :whole ORDER BY `time` DESC LIMIT 50");
 		$query->bindValue(':search', '%' . $cip . '%');
+		// 1.2.3.4 is not 1.2.3.40
+		$query->bindValue(':whole', '(?<![0-9A-Za-z:.])' . preg_quote($cip) . '(?![0-9A-Za-z:]|[.][0-9])');
 		$query->execute() or error(db_error($query));
 		$args['logs'] = $query->fetchAll(PDO::FETCH_ASSOC);
 	} else {
@@ -1258,6 +1260,7 @@ function mod_ban(Context $ctx) {
 	if ($keys && !isset($_POST['fp_confirm'])) {
 		mod_page(_('Fingerprint ban'), 'mod/fp_ban_pick.html', [
 			'keys'     => $keys,
+			'shared'   => array_values(array_filter($keys, fn($key) => strlen($key) < 32 && imgboard_fp_is_shared($key))),
 			'ip'       => $_POST['ip'],
 			'reason'   => $_POST['reason'],
 			'length'   => $_POST['length'],
@@ -1277,7 +1280,7 @@ function mod_ban(Context $ctx) {
 	foreach (array_slice($chosen, 1) as $key) {
 		imgboard_fp_ban_capture($ban_id, $identity($key), true);
 	}
-	if (isset($_POST['ban_type']) && function_exists('imgboard_ban_set_type'))
+	if (isset($_POST['ban_type']) && hasPermission($config['mod']['ban_special']))
 		imgboard_ban_set_type((int)$ban_id, (string)$_POST['ban_type']);
 
 	// Only honour a same-site redirect target (no open redirect to an attacker URL).
@@ -1354,12 +1357,14 @@ function mod_ban_appeals(Context $ctx) {
 		if (!$ban = $query->fetch(PDO::FETCH_ASSOC)) {
 			error(_('Ban appeal not found!'));
 		}
+		if (!hasPermission($config['mod']['ban_appeals'], $ban['board'] ?? '*'))
+			error($config['error']['noaccess']);
 
 		$ban['mask'] = cloak_mask(Bans::range_to_string(array($ban['ipstart'], $ban['ipend'])));
 
 		if (isset($_POST['unban'])) {
-			modLog('Accepted ban appeal #' . $ban['id'] . ' for ' . $ban['mask']);
 			Bans::delete($ban['ban_id'], true, $mod['boards']);
+			modLog('Accepted ban appeal #' . $ban['id'] . ' for ' . $ban['mask']);
 			query("DELETE FROM ``ban_appeals`` WHERE `id` = " . $ban['id']) or error(db_error());
 		} else {
 			modLog('Denied ban appeal #' . $ban['id'] . ' for ' . $ban['mask']);
@@ -1373,7 +1378,7 @@ function mod_ban_appeals(Context $ctx) {
 	$query = query("SELECT *, ``ban_appeals``.`id` AS `id` FROM ``ban_appeals``
 		LEFT JOIN ``bans`` ON `ban_id` = ``bans``.`id`
 		LEFT JOIN ``mods`` ON ``bans``.`creator` = ``mods``.`id`
-		WHERE `denied` != 1 ORDER BY `time`") or error(db_error());
+		WHERE `denied` != 1 AND " . imgboard_my_boards_sql('``bans``.`board`') . ' ORDER BY `time`') or error(db_error());
 	$ban_appeals = $query->fetchAll(PDO::FETCH_ASSOC);
 	foreach ($ban_appeals as &$ban) {
 		if ($ban['post'])
@@ -1551,6 +1556,8 @@ function mod_move_reply(Context $ctx, $originBoard, $postID) {
 	$query->execute() or error(db_error($query));
 	if (!$post = $query->fetch(PDO::FETCH_ASSOC))
 		error($config['error']['404']);
+	if (!$post['thread'])
+		error('This is the opening post of a thread. Use "Move thread" instead, or its replies would be lost.');
 
 	if (isset($_POST['board'])) {
 		$targetBoard = $_POST['board'];
@@ -1560,6 +1567,8 @@ function mod_move_reply(Context $ctx, $originBoard, $postID) {
 		if (!is_string($targetBoard) || !preg_match("/^{$config['board_regex']}$/u", $targetBoard)
 				|| !in_array($targetBoard, listBoards(true), true) || !openBoard($targetBoard))
 			error($config['error']['noboard']);
+		if (!hasPermission($config['mod']['move'], $targetBoard))
+			error($config['error']['noaccess']);
 		if ($target !== '' && (!ctype_digit($target) || !threadExists($target)))
 			error($config['error']['nonexistant']);
 
@@ -1596,7 +1605,7 @@ function mod_move_reply(Context $ctx, $originBoard, $postID) {
 		header('Location: ?/' . sprintf($config['board_path'], $board['uri']) . $config['dir']['res'] . link_for($post) . '#' . $newID, true, $config['redirect_http']);
 	}
 	else {
-		$boards = listBoards();
+		$boards = imgboard_mod_boards();
 
 		$security_token = make_secure_link_token($originBoard . '/move_reply/' . $postID);
 
@@ -1638,6 +1647,8 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 
 		if ($targetBoard === $originBoard)
 			error(_('Target and source board are the same.'));
+		if (!hasPermission($config['mod']['move'], $targetBoard))
+			error($config['error']['noaccess']);
 
 		// link() if leaving a shadow thread behind; else, rename().
 		$clone = $shadow ? '_link_or_copy' : 'rename';
@@ -1773,7 +1784,7 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 		}
 	}
 
-	$boards = listBoards();
+	$boards = imgboard_mod_boards();
 	if (count($boards) <= 1)
 		error(_('Impossible to move thread; there is only one board.'));
 
@@ -1931,7 +1942,7 @@ function mod_ban_post(Context $ctx, $board, $delete, $post, $token = false) {
 			'imgboard_uid' => $_post['cookie_id'] ?? null,
 			'imgboard_fp'  => $_post['fp_hash'] ?? null,
 		]);
-		$fp_txt_hash = imgboard_fp_ref($_dev);
+		if ($_dev !== '' && imgboard_fp_reports($_dev)) $fp_txt_hash = imgboard_fp_ref($_dev);
 	}
 
 	$args = array(
@@ -2210,6 +2221,16 @@ function imgboard_can_manage_user(array $actor, array $target): bool {
 	return $rank === 40 || (int)$actor['id'] === (int)$target['id'] || (int)$target['type'] < $rank;
 }
 
+// The boards ticked on the account form. Staff who work on some boards can only give or take away those.
+function imgboard_boards_from_form(array $had = []): array {
+	global $mod;
+	$ticked = isset($_POST['allboards']) ? ['*']
+		: array_values(array_filter(listBoards(true), fn($uri) => isset($_POST['board_' . $uri])));
+	if (in_array('*', $mod['boards'], true) || (int)$mod['type'] === ADMIN) return $ticked;
+	if (in_array('*', $had, true)) return $had;
+	return array_values(array_unique(array_merge(array_diff($had, $mod['boards']), array_intersect($ticked, $mod['boards']))));
+}
+
 function mod_user(Context $ctx, $uid) {
 	global $mod;
 	$config = $ctx->get('config');
@@ -2231,24 +2252,14 @@ function mod_user(Context $ctx, $uid) {
 		imgboard_confirm_password();
 
 	if (hasPermission($config['mod']['editusers']) && isset($_POST['password'])) {
-		if (isset($_POST['allboards'])) {
-			$boards = array('*');
-		} else {
-			$_boards = listBoards();
-			foreach ($_boards as &$board) {
-				$board = $board['uri'];
-			}
-
-			$boards = [];
-			foreach ($_POST as $name => $value) {
-				if (preg_match('/^board_(' . $config['board_regex'] . ')$/u', $name, $matches) && in_array($matches[1], $_boards))
-					$boards[] = $matches[1];
-			}
-		}
+		$had = array_values(array_filter(explode(',', $user['boards'])));
+		$boards = imgboard_boards_from_form($had);
 
 		if (isset($_POST['delete'])) {
 			if (!hasPermission($config['mod']['deleteusers']))
 				error($config['error']['noaccess']);
+			if ((int)$user['type'] === ADMIN)
+				error('The site needs its Admin. Give the role to someone else first, then delete this account.');
 
 			if (preg_match('/^([a-z]+)(\d+)$/i', $user['username'], $m)) {
 				$seq = 'staff_seq_' . strtolower($m[1]);
@@ -2259,6 +2270,8 @@ function mod_user(Context $ctx, $uid) {
 			$query->bindValue(':id', $uid);
 			$query->execute() or error(db_error($query));
 			imgboard_twostep_delete((int)$uid);
+			imgboard_push_table();
+			query('DELETE FROM ``imgboard_push_subs`` WHERE `mod_id` = ' . (int)$uid) or error(db_error());
 
 			modLog('Deleted user ' . utf8tohtml($user['username']) . ' <small>(#' . $user['id'] . ')</small>');
 
@@ -2276,6 +2289,10 @@ function mod_user(Context $ctx, $uid) {
 		$query->bindValue(':id', $uid);
 		$query->bindValue(':boards', implode(',', $boards));
 		$query->execute() or error(db_error($query));
+		if (array_diff($boards, $had) || array_diff($had, $boards)) {
+			modLog('Changed the boards of ' . utf8tohtml($user['username']) . ' <small>(#' . $user['id'] . ')</small> from ' .
+				utf8tohtml(implode(', ', $had) ?: 'none') . ' to ' . utf8tohtml(implode(', ', $boards) ?: 'none'));
+		}
 
 		if ($_POST['password'] != '') {
 			if (function_exists('imgboard_require_strong_password'))
@@ -2366,20 +2383,7 @@ function mod_user_new(Context $ctx) {
 		if ($_POST['password'] == '')
 			error(sprintf($config['error']['required'], 'password'));
 
-		if (isset($_POST['allboards'])) {
-			$boards = array('*');
-		} else {
-			$_boards = listBoards();
-			foreach ($_boards as &$board) {
-				$board = $board['uri'];
-			}
-
-			$boards = [];
-			foreach ($_POST as $name => $value) {
-				if (preg_match('/^board_(' . $config['board_regex'] . ')$/u', $name, $matches) && in_array($matches[1], $_boards))
-					$boards[] = $matches[1];
-			}
-		}
+		$boards = imgboard_boards_from_form();
 
 		$type = (int)$_POST['type'];
 		if (!isset($config['mod']['groups'][$type]) || $type == DISABLED)
@@ -2404,7 +2408,7 @@ function mod_user_new(Context $ctx) {
 			if (mb_strlen($custom) > 30 || preg_match('/[\x00-\x1f\x7f]/', $custom))
 				error(sprintf($config['error']['invalidfield'], 'username'));
 
-			$check = prepare("SELECT 1 FROM ``mods`` WHERE BINARY `username` = :username LIMIT 1");
+			$check = prepare("SELECT 1 FROM ``mods`` WHERE LOWER(`username`) = LOWER(:username) LIMIT 1");
 			$check->bindValue(':username', $custom);
 			$check->execute() or error(db_error($check));
 			if ($check->fetchColumn())
@@ -2516,6 +2520,9 @@ function mod_user_promote(Context $ctx, $uid, $action) {
 	if (!$actor || !imgboard_can_manage_user($actor, $mod))
 		error($config['error']['noaccess']);
 
+	if ($action === 'demote' && (int)$mod['type'] === ADMIN)
+		error('The site needs its Admin. Give the role to someone else: this account then becomes a Manager.');
+
 	$new_group = false;
 
 	$groups = $config['mod']['groups'];
@@ -2578,8 +2585,8 @@ function mod_pm(Context $ctx, $id, $reply = false) {
 		$query->execute() or error(db_error($query));
 
 		$cache = $ctx->get(CacheDriver::class);
-		$cache->delete('pm_unread_' . $mod['id']);
-		$cache->delete('pm_unreadcount_' . $mod['id']);
+		$cache->delete('pm_unread_' . $pm['to']);
+		$cache->delete('pm_unreadcount_' . $pm['to']);
 
 		// Return to the inbox, not the dashboard, after deleting a message.
 		header('Location: ?/' . imgboard_mod_ext('inbox'), true, $config['redirect_http']);
@@ -2598,11 +2605,11 @@ function mod_pm(Context $ctx, $id, $reply = false) {
 	}
 
 	if ($reply) {
-		if (!$pm['to_username'])
-			error($config['error']['404']); // deleted?
+		if (!$pm['username'])
+			error('The account that sent this message no longer exists.');
 
 		mod_page(
-			sprintf('%s %s', _('New PM for'), $pm['to_username']),
+			sprintf('%s %s', _('New PM for'), $pm['username']),
 			$config['file_mod_new_pm'],
 			[
 				'username' => $pm['username'],
@@ -2826,7 +2833,7 @@ function mod_reports(Context $ctx) {
 	if (!hasPermission($config['mod']['reports']))
 		error($config['error']['noaccess']);
 
-	$query = prepare("SELECT * FROM ``reports`` ORDER BY `time` DESC LIMIT :limit");
+	$query = prepare("SELECT * FROM ``reports`` WHERE " . imgboard_my_boards_sql() . " ORDER BY `time` DESC LIMIT :limit");
 	$query->bindValue(':limit', $config['mod']['recent_reports'], PDO::PARAM_INT);
 	$query->execute() or error(db_error($query));
 	$reports = $query->fetchAll(PDO::FETCH_ASSOC);
@@ -2904,7 +2911,7 @@ function mod_reports(Context $ctx) {
 	// Imgboard: surface pending ban appeals here, under the Report queue.
 	if (!empty($config['ban_appeals']) && hasPermission($config['mod']['view_ban_appeals'] ?? 20)) {
 		$appeal_count = 0;
-		try { if ($aq = query('SELECT COUNT(*) FROM ``ban_appeals`` WHERE `denied` != 1')) { $appeal_count = (int)$aq->fetchColumn(); } } catch (\Throwable $e) {}
+		try { if ($aq = query('SELECT COUNT(*) FROM ``ban_appeals`` LEFT JOIN ``bans`` ON ``bans``.`id` = `ban_id` WHERE `denied` != 1 AND ' . imgboard_my_boards_sql('``bans``.`board`'))) { $appeal_count = (int)$aq->fetchColumn(); } } catch (\Throwable $e) {}
 		if ($appeal_count > 0) {
 			$body = '<div class="ban-appeals-banner" style="margin:6px 0;padding:8px 12px;background:#ffe9a8;border:1px solid #d9a600;border-radius:4px;">'
 				. '&#9878; <a href="?/ban-appeals"><strong>Ban appeals (' . $appeal_count . ')</strong></a> awaiting review.</div>' . $body;
@@ -3107,7 +3114,7 @@ function mod_recent_posts(Context $ctx, $lim) {
 	if (!hasPermission($config['mod']['recent']))
 		error($config['error']['noaccess']);
 
-	$limit = (is_numeric($lim))? $lim : 25;
+	$limit = is_numeric($lim) ? max(1, min(200, (int)$lim)) : 25;
 	$last_time = (isset($_GET['last']) && is_numeric($_GET['last'])) ? $_GET['last'] : 0;
 
 	$mod_boards = [];
@@ -3631,6 +3638,11 @@ function mod_theme_rebuild(Context $ctx, $theme_name) {
 	);
 }
 
+// Names of files that a board or the site makes itself: a static page would overwrite them.
+function imgboard_page_name_reserved(string $name): bool {
+	return ctype_digit($name) || in_array($name, ['index', 'catalog', 'bans', 'busy'], true);
+}
+
 // This needs to be done for `secure` CSRF prevention compatibility, otherwise the $board will be read in as the token if editing global pages.
 function delete_page_base(Context $ctx, $page = '', $board = false) {
 	global $config, $mod;
@@ -3655,6 +3667,8 @@ function delete_page_base(Context $ctx, $page = '', $board = false) {
 	}
 	$query->bindValue(':name', $page);
 	$query->execute() or error(db_error($query));
+	if ($query->rowCount() && !imgboard_page_name_reserved($page))
+		file_unlink(($board ? $board . '/' : '') . $page . '.html');
 
 	header('Location: ?/' . imgboard_mod_ext('edit_pages') . ($board ? ('/' . $board) : ''), true, $config['redirect_http']);
 }
@@ -3729,8 +3743,7 @@ function mod_edit_page(Context $ctx, $id) {
 			'config' => $config,
 			'boardlist' => createBoardlist(),
 			'body' => $body,
-			'title' => utf8tohtml($page['title']),
-			'pm' => create_pm_header()
+			'title' => utf8tohtml((string)$page['title'])
 		]);
 		file_write($fn, $html);
 	}
@@ -3791,8 +3804,11 @@ function mod_pages(Context $ctx, $board = false) {
 			if ($_POST['page'] === $p['name'])
 				error(_('Refusing to create a new page with the same name as an existing one.'));
 		}
+		$file = ($board ? $board . '/' : '') . $_POST['page'];
+		if (imgboard_page_name_reserved($_POST['page']) || file_exists($file . '.html') || file_exists($file . '.php'))
+			error('The site already has a page with that name. Choose another one.');
 
-		$title = ($_POST['title'] ? $_POST['title'] : NULL);
+		$title = is_string($_POST['title'] ?? null) && $_POST['title'] !== '' ? $_POST['title'] : NULL;
 
 		$query = prepare('INSERT INTO ``pages``(board, title, name) VALUES(:board, :title, :name)');
 		$query->bindValue(':board', ($board ? $board : NULL));
@@ -3817,100 +3833,4 @@ function mod_pages(Context $ctx, $board = false) {
 		],
 		$mod
 	);
-}
-
-function mod_debug_antispam(Context $ctx) {
-	global $pdo, $config, $mod;
-
-	$args = [];
-
-	if (isset($_POST['board'], $_POST['thread'])) {
-		$where = '`board` = ' . $pdo->quote($_POST['board']);
-		if ($_POST['thread'] != '')
-			$where .= ' AND `thread` = ' . $pdo->quote($_POST['thread']);
-
-		if (isset($_POST['purge'])) {
-			$query = prepare(', DATE ``antispam`` SET `expires` = UNIX_TIMESTAMP() + :expires WHERE' . $where);
-			$query->bindValue(':expires', $config['spam']['hidden_inputs_expire']);
-			$query->execute() or error(db_error());
-		}
-
-		$args['board'] = $_POST['board'];
-		$args['thread'] = $_POST['thread'];
-	} else {
-		$where = '';
-	}
-
-	$query = query('SELECT COUNT(*) FROM ``antispam``' . ($where ? " WHERE $where" : '')) or error(db_error());
-	$args['total'] = number_format($query->fetchColumn());
-
-	$query = query('SELECT COUNT(*) FROM ``antispam`` WHERE `expires` IS NOT NULL' . ($where ? " AND $where" : '')) or error(db_error());
-	$args['expiring'] = number_format($query->fetchColumn());
-
-	$query = query('SELECT * FROM ``antispam`` ' . ($where ? "WHERE $where" : '') . ' ORDER BY `passed` DESC LIMIT 40') or error(db_error());
-	$args['top'] = $query->fetchAll(PDO::FETCH_ASSOC);
-
-	$query = query('SELECT * FROM ``antispam`` ' . ($where ? "WHERE $where" : '') . ' ORDER BY `created` DESC LIMIT 20') or error(db_error());
-	$args['recent'] = $query->fetchAll(PDO::FETCH_ASSOC);
-
-	mod_page(_('Debug: Anti-spam'), $config['file_mod_debug_antispam'], $args, $mod);
-}
-
-function mod_debug_recent_posts(Context $ctx) {
-	global $pdo, $config, $mod;
-
-	$limit = 500;
-
-	$boards = listBoards();
-
-	// Manually build an SQL query
-	$query = 'SELECT * FROM (';
-	foreach ($boards as $board) {
-		$query .= sprintf('SELECT *, %s AS `board` FROM ``posts_%s`` UNION ALL ', $pdo->quote($board['uri']), $board['uri']);
-	}
-	// Remove the last "UNION ALL" separator and complete the query
-	$query = preg_replace('/UNION ALL $/', ') AS `all_posts` ORDER BY `time` DESC LIMIT ' . $limit, $query);
-	$query = query($query) or error(db_error());
-	$posts = $query->fetchAll(PDO::FETCH_ASSOC);
-
-	// Fetch recent posts from flood prevention cache
-	$query = query("SELECT * FROM ``flood`` ORDER BY `time` DESC") or error(db_error());
-	$flood_posts = $query->fetchAll(PDO::FETCH_ASSOC);
-
-	foreach ($posts as &$post) {
-		$post['snippet'] = pm_snippet($post['body']);
-		foreach ($flood_posts as $flood_post) {
-			if ($flood_post['time'] == $post['time'] &&
-				$flood_post['posthash'] == make_comment_hex($post['body_nomarkup']) &&
-				$flood_post['filehash'] == $post['filehash'])
-				$post['in_flood_table'] = true;
-		}
-	}
-
-	mod_page(_('Debug: Recent posts'), $config['file_mod_debug_recent_posts'], [ 'posts' => $posts, 'flood_posts' => $flood_posts ], $mod);
-}
-
-function mod_debug_sql(Context $ctx) {
-	global $mod;
-	$config = $ctx->get('config');
-
-	if (!hasPermission($config['mod']['debug_sql']))
-		error($config['error']['noaccess']);
-
-	$args['security_token'] = make_secure_link_token('debug/sql');
-
-	if (isset($_POST['query'])) {
-		$args['query'] = $_POST['query'];
-		if ($query = query($_POST['query'])) {
-			$args['result'] = $query->fetchAll(PDO::FETCH_ASSOC);
-			if (!empty($args['result']))
-				$args['keys'] = array_keys($args['result'][0]);
-			else
-				$args['result'] = 'empty';
-		} else {
-			$args['error'] = db_error();
-		}
-	}
-
-	mod_page(_('Debug: SQL'), $config['file_mod_debug_sql'], $args, $mod);
 }

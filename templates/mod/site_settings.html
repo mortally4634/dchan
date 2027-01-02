@@ -17,7 +17,7 @@
 	<p class="notice">{% if saved %}Saved {{ saved }} change{{ saved == 1 ? '' : 's' }}. The site is being rebuilt, so pages may take a moment to update.{% else %}Nothing was different, so nothing changed.{% endif %}</p>
 	{% endif %}
 
-	<p>These apply to the whole site as soon as you save. Per-board options are on <a href="?/boards">Boards</a>, and captcha keys are on <a href="?/apis">APIs &amp; integrations</a>.</p>
+	<p>These apply to the whole site as soon as you save. Per-board options are on <a href="?/boards">Boards</a>{% if mod|hasPermission(config.mod.edit_apis) %}, and captcha keys are on <a href="?/apis">APIs &amp; integrations</a>{% endif %}.</p>
 
 	<form method="post" action="?/settings">
 		<input type="hidden" name="token" value="{{ token }}">

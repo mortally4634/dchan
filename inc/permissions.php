@@ -10,7 +10,6 @@ const IMGBOARD_ADMIN_ONLY_PERMISSIONS = [
 	'edit_config' => 'Advanced configuration (every option)',
 	'themes'      => 'Themes',
 	'rawhtml'     => 'Raw HTML in posts and pages',
-	'debug_sql'   => 'Database queries (off for everyone)',
 	'schizo'      => 'Schizo (site reset)',
 ];
 
@@ -57,6 +56,7 @@ function imgboard_permission_list(): array {
 		'report_dismiss_ip'   => ['Queues', 'Dismiss all reports from one address', ''],
 		'approve_files'       => ['Queues', 'Approve and reject files', ''],
 		'approve_links'       => ['Queues', 'Approve and reject links', ''],
+		'reject_ban'          => ['Queues', 'Reject and block', 'The file or link of a rejected post can then never be posted again. Only in queues they may use.'],
 		'ppa_approve'         => ['Queues', 'Approve and reject held posts', ''],
 		'ppa_toggle'          => ['Queues', 'Choose which boards hold posts for approval', ''],
 		'vote_delete'         => ['Queues', 'Propose deleting a post', 'For roles that may not delete themselves.'],
@@ -112,7 +112,7 @@ function imgboard_permission_list(): array {
 		'change_password'    => ['Staff', 'Change their own password', ''],
 		'manageusers'        => ['Staff', 'See the list of staff', ''],
 		'createusers'        => ['Staff', 'Create accounts', 'Only for roles below their own.', true],
-		'editusers'          => ['Staff', 'Change passwords and boards of accounts', 'Only of roles below their own. They can also give themselves more boards.', true],
+		'editusers'          => ['Staff', 'Change passwords and boards of accounts', 'Only of roles below their own, and only boards they work on themselves.', true],
 		'promoteusers'       => ['Staff', 'Promote and demote', 'Only up to the role below their own.', true],
 		'deleteusers'        => ['Staff', 'Delete accounts', 'Also needs the permission to change accounts.', true],
 		'create_pm'          => ['Staff', 'Send private messages', ''],

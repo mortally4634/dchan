@@ -8,41 +8,28 @@ class Bans {
 		return $ban['expires'] && ($ban['seen'] || !$require_ban_view) && $ban['expires'] < time();
 	}
 
+	// An IPv4 address never lies inside an IPv6 range, although their bytes can be compared.
+	private const COVERS = '(`ipstart` = :ip OR (:ip >= `ipstart` AND :ip <= `ipend` AND LENGTH(:ip) = LENGTH(`ipstart`)))';
+
 	static private function deleteBans(array $ban_ids) {
-		$len = count($ban_ids);
-		if ($len === 1) {
-			if (function_exists('imgboard_ban_snapshot_thumb_delete')) imgboard_ban_snapshot_thumb_delete((int)$ban_ids[0]);
-			$query = prepare('DELETE FROM ``bans`` WHERE `id` = :id');
-			$query->bindValue(':id', $ban_ids[0], PDO::PARAM_INT);
-			$query->execute() or error(db_error());
+		if (!$ban_ids) return;
+		foreach ($ban_ids as $id) self::forgetDetails((int)$id);
+		query('DELETE FROM ``bans`` WHERE `id` IN (' . implode(',', array_map('intval', $ban_ids)) . ')') or error(db_error());
+		Vichan\Functions\Theme\rebuild_themes('bans');
+	}
 
-			Vichan\Functions\Theme\rebuild_themes('bans');
-		} elseif ($len >= 1) {
-			// Build the query.
-			$query = 'DELETE FROM ``bans`` WHERE `id` IN (';
-			for ($i = 0; $i < $len; $i++) {
-				$query .= ":id{$i},";
-			}
-			// Substitute the last comma with a parenthesis.
-			substr_replace($query, ')', strlen($query) - 1);
-
-			// Bind the params
-			$query = prepare($query);
-			for ($i = 0; $i < $len; $i++) {
-				$query->bindValue(":id{$i}", (int)$ban_ids[$i], PDO::PARAM_INT);
-			}
-
-			$query->execute() or error(db_error());
-
-			Vichan\Functions\Theme\rebuild_themes('bans');
-		}
+	// What is kept next to a ban: its picture, linked devices, type and note. Call before the ban itself is deleted.
+	static private function forgetDetails(int $ban_id): void {
+		if (function_exists('imgboard_ban_snapshot_thumb_delete')) imgboard_ban_snapshot_thumb_delete($ban_id);
+		if (function_exists('imgboard_fp_ban_delete')) imgboard_fp_ban_delete($ban_id);
+		if (function_exists('imgboard_ban_meta_delete')) imgboard_ban_meta_delete($ban_id);
 	}
 
 	static private function findSingleAutoGc(string $ip, int $ban_id, bool $require_ban_view) {
 		// Only bans covering this address: the ID alone must never reveal someone else's ban.
 		$query = prepare(
 			'SELECT ``bans``.* FROM ``bans``
-			 WHERE (`ipstart` = :ip OR (:ip >= `ipstart` AND :ip <= `ipend`))
+			 WHERE ' . self::COVERS . '
 			 ORDER BY `expires` IS NULL, `expires` DESC'
 		);
 
@@ -73,7 +60,7 @@ class Bans {
 	static private function findSingleNoGc(string $ip, int $ban_id) {
 		$query = prepare(
 			'SELECT ``bans``.* FROM ``bans``
-			 WHERE ``bans``.id = :id AND (`ipstart` = :ip OR (:ip >= `ipstart` AND :ip <= `ipend`))
+			 WHERE ``bans``.id = :id AND ' . self::COVERS . '
 			 LIMIT 1'
 		);
 
@@ -99,7 +86,7 @@ class Bans {
 		' . ($get_mod_info ? 'LEFT JOIN ``mods`` ON ``mods``.`id` = `creator`' : '') . '
 		WHERE
 			(' . ($board !== false ? '(`board` IS NULL OR `board` = :board) AND' : '') . '
-			(`ipstart` = :ip OR (:ip >= `ipstart` AND :ip <= `ipend`)) OR (``bans``.id = :id))
+			' . self::COVERS . ' OR (``bans``.id = :id))
 		ORDER BY `expires` IS NULL, `expires` DESC');
 
 		if ($board !== false) {
@@ -135,7 +122,7 @@ class Bans {
 		' . ($get_mod_info ? 'LEFT JOIN ``mods`` ON ``mods``.`id` = `creator`' : '') . '
 		WHERE
 			(' . ($board !== false ? '(`board` IS NULL OR `board` = :board) AND' : '') . '
-			(`ipstart` = :ip OR (:ip >= `ipstart` AND :ip <= `ipend`)) OR (``bans``.id = :id))
+			' . self::COVERS . ' OR (``bans``.id = :id))
 			AND (`expires` IS NULL OR `expires` >= :curr_time)
 		ORDER BY `expires` IS NULL, `expires` DESC');
 
@@ -386,20 +373,15 @@ class Bans {
 	}
 
 	static public function purge($require_seen, $moratorium) {
-		if ($require_seen) {
-			$query = prepare("DELETE FROM ``bans`` WHERE `expires` IS NOT NULL AND `expires` + :moratorium < :curr_time AND `seen` = 1");
-		} else {
-			$query = prepare("DELETE FROM ``bans`` WHERE `expires` IS NOT NULL AND `expires` + :moratorium < :curr_time");
-		}
+		$query = prepare('SELECT `id` FROM ``bans`` WHERE `expires` IS NOT NULL AND `expires` + :moratorium < :curr_time' .
+			($require_seen ? ' AND `seen` = 1' : ''));
 		$query->bindValue(':moratorium', $moratorium);
 		$query->bindValue(':curr_time', time());
 		$query->execute() or error(db_error($query));
 
-		$affected = $query->rowCount();
-		if ($affected > 0) {
-			Vichan\Functions\Theme\rebuild_themes('bans');
-		}
-		return $affected;
+		$expired = $query->fetchAll(PDO::FETCH_COLUMN);
+		self::deleteBans($expired);
+		return count($expired);
 	}
 
 	static public function delete($ban_id, $modlog = false, $boards = false, $dont_rebuild = false) {
@@ -418,28 +400,24 @@ class Bans {
 		                error($config['error']['noaccess']);
 
 			$mask = self::range_to_string([$ban['ipstart'], $ban['ipend']]);
+			$cloaked_mask = cloak_mask($mask);
 
 			modLog("Removed ban #{$ban_id} for " .
 				(filter_var($mask, FILTER_VALIDATE_IP) !== false ? "<a href=\"?/IP/$cloaked_mask\">$cloaked_mask</a>" : $cloaked_mask));
 		}
 
-		if (function_exists('imgboard_ban_snapshot_thumb_delete')) imgboard_ban_snapshot_thumb_delete((int)$ban_id);
+		self::forgetDetails((int)$ban_id);
 		query("DELETE FROM ``bans`` WHERE `id` = " . (int)$ban_id) or error(db_error());
-		if (function_exists('imgboard_fp_ban_delete')) imgboard_fp_ban_delete((int)$ban_id);
-		if (function_exists('imgboard_ban_meta_delete')) imgboard_ban_meta_delete((int)$ban_id);
 
 		if (!$dont_rebuild) Vichan\Functions\Theme\rebuild_themes('bans');
 
 		return true;
 	}
 
-	// $identity (a post row: cookie_id, fp_hash, ip) names the offender, so that the ban
-	// can follow them to another address. Pass it only when it is known to be theirs.
-	// Returns the new ban's id.
-	// When a ban of this length ends, or false if it cannot be read.
+	// When a ban of this length ends, or false if it cannot be read or is already over.
 	static public function parse_length($length) {
 		$end = is_int($length) || ctype_digit($length) ? time() + (int)$length : self::parse_time($length);
-		return $end === false || $end > 4294967295 ? false : $end; // all the column can hold
+		return $end === false || $end <= time() || $end > 4294967295 ? false : $end; // all the column can hold
 	}
 
 	// The network around a ban's address: 'narrow' or 'wide'. Never smaller than what it covers now.
@@ -503,6 +481,9 @@ class Bans {
 		Vichan\Functions\Theme\rebuild_themes('bans');
 	}
 
+	// $identity (a post row: cookie_id, fp_hash, ip) names the offender, so that the ban
+	// can follow them to another address. Pass it only when it is known to be theirs.
+	// Returns the new ban's id.
 	static public function new_ban($cloaked_mask, $reason, $length = false, $ban_board = false, $mod_id = false, $post = false, $identity = false) {
 		$mask = uncloak_mask($cloaked_mask);
 

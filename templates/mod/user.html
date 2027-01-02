@@ -55,7 +55,7 @@
 					<li>
 						<input type="checkbox" id="allboards" name="allboards"
 						{% if '*' in user.boards %} checked{% endif %}
-						{% if not mod|hasPermission(config.mod.editusers) %}
+						{% if not mod|hasPermission(config.mod.editusers) or not (mod.type >= 40 or '*' in mod.boards) %}
 						 disabled
 						{% endif %}
 						> 
@@ -65,7 +65,7 @@
 						<li>
 							<input type="checkbox" id="board_{{ board.uri }}" name="board_{{ board.uri }}"
 								{% if board.uri in user.boards %} checked{% endif %}
-								{% if not mod|hasPermission(config.mod.editusers) %}
+								{% if not mod|hasPermission(config.mod.editusers) or not (mod.type >= 40 or '*' in mod.boards or board.uri in mod.boards) %}
 								 disabled
 								{% endif %}
 								> 

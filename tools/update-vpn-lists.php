@@ -59,15 +59,17 @@ function vpn_fetch(string $url): ?string {
 
 imgboard_vpn_table();
 
+$last = json_decode((string)imgboard_setting_get('vpn_lists_meta', ''), true) ?: [];
+$bad = []; // sources we had last time that now failed, or sent much less
+
 $intervals = []; // list of [start_u32, end_u32] for IPv4
 $ipv6      = []; // ipv6-binary => source key
 $sources   = []; // source key => parsed-entry count
-$failed    = 0;
 
 foreach ($sources_def as $key => $def) {
 	list($url, ) = $def;
 	$body = vpn_fetch($url);
-	if ($body === null) { fwrite(STDERR, "WARN: failed to fetch $key ($url)\n"); $failed++; continue; }
+	if ($body === null) { fwrite(STDERR, "WARN: failed to fetch $key ($url)\n"); if (isset($last['sources'][$key])) $bad[] = $key; continue; }
 	$n = 0;
 	foreach (preg_split('/[\r\n]+/', $body) as $line) {
 		$line = trim($line);
@@ -94,8 +96,14 @@ foreach ($sources_def as $key => $def) {
 	}
 	$sources[$key] = $n;
 	echo "$key: $n\n";
+	if ($n < ($last['sources'][$key] ?? 0) / 2) $bad[] = $key;
 }
 
+// The old list, a few days old, is better than a new one with holes. After a week the source is probably gone for good.
+if ($bad && ($last['updated'] ?? 0) > time() - 7 * 86400) {
+	fwrite(STDERR, 'Kept the present list, because of: ' . implode(', ', $bad) . ".\n");
+	exit(1);
+}
 if (!$intervals && !$ipv6) { fwrite(STDERR, "No IPs fetched; leaving the tables unchanged.\n"); exit(1); }
 
 // Merge IPv4 intervals into a minimal, non-overlapping, sorted set.
@@ -153,4 +161,4 @@ imgboard_setting_set('vpn_lists_meta', json_encode([
 ]));
 
 echo 'Loaded ' . $total . ' merged IPv4 ranges (~' . number_format($addresses) . ' addresses) + ' . count($ipv6) . " IPv6 IPs.\n";
-if ($failed) echo "($failed source(s) failed to fetch; kept the rest.)\n";
+if ($bad) echo 'Without, or with less from: ' . implode(', ', $bad) . ".\n";

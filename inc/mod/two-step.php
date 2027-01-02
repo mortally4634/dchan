@@ -158,7 +158,13 @@ function mod_two_step(\Vichan\Context $ctx) {
 		}
 	} elseif (isset($_POST['turn_off'])) {
 		imgboard_confirm_password();
-		if (!imgboard_twostep_check($id, $_POST['code'] ?? '')) error('That code is not right.');
+		if (!imgboard_login_attempt('2:' . $id, IMGBOARD_LOGIN_MAX_FAILS))
+			error('Too many wrong codes. Try again in ' . ceil(IMGBOARD_LOGIN_LOCKOUT / 60) . ' minutes.');
+		if (!imgboard_twostep_check($id, $_POST['code'] ?? '')) {
+			modLog('Wrong code when turning off two-step login');
+			error('That code is not right.');
+		}
+		imgboard_login_clear('2:' . $id);
 		imgboard_twostep_delete($id);
 		modLog('Turned off two-step login');
 		header('Location: ?/' . imgboard_mod_ext('two-step'), true, $config['redirect_http']);

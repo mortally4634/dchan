@@ -35,6 +35,36 @@ function imgboard_hidden_mirrors(): array {
 	return $out;
 }
 
+// What takes reading every post of a board: how many people posted, and the bytes of the files that are
+// there and that ever were. Kept for ten minutes, because every new post builds the homepage again.
+function imgboard_home_totals(string $uri): array {
+	global $config;
+	$key = 'home_totals_' . $uri;
+	if (!empty($config['cache']['enabled']) && is_array($known = Cache::get($key))) return $known;
+	$q = query(sprintf("SELECT COUNT(DISTINCT `ip`) FROM ``posts_%s``", $uri));
+	$posters = $q ? (int)$q->fetchColumn() : 0;
+	// Active (non-deleted) and total (incl. since-deleted) stored bytes.
+	$csize = 0; $tsize = 0;
+	if ($q = query(sprintf("SELECT `files` FROM ``posts_%s`` WHERE `files` IS NOT NULL", $uri))) {
+		foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $fjson) {
+			$fs = json_decode($fjson);
+			if (is_array($fs)) {
+				foreach ($fs as $f) {
+					if (isset($f->size)) {
+						$tsize += (int)$f->size;
+						if (!isset($f->file) || $f->file !== 'deleted') {
+							$csize += (int)$f->size;
+						}
+					}
+				}
+			}
+		}
+	}
+	$totals = [$posters, $csize, $tsize];
+	if (!empty($config['cache']['enabled'])) Cache::set($key, $totals, 600);
+	return $totals;
+}
+
 function imgboard_render_home($mod = false): string {
 	global $config, $board;
 
@@ -51,8 +81,7 @@ function imgboard_render_home($mod = false): string {
 		$uri = $b['uri'];
 		$q = query(sprintf("SELECT COUNT(*) FROM ``posts_%s``", $uri));
 		$b['posts'] = $q ? (int)$q->fetchColumn() : 0;
-		$q = query(sprintf("SELECT COUNT(DISTINCT `ip`) FROM ``posts_%s``", $uri));
-		$b['posters'] = $q ? (int)$q->fetchColumn() : 0;
+		list($b['posters'], $b['content_size'], $b['total_content_size']) = imgboard_home_totals($uri);
 		$q = prepare(sprintf("SELECT COUNT(*) FROM ``posts_%s`` WHERE `time` >= :t", $uri));
 		$q->bindValue(':t', $stats_since, PDO::PARAM_INT);
 		$b['pph'] = $q->execute() ? (int)$q->fetchColumn() : 0;
@@ -60,25 +89,6 @@ function imgboard_render_home($mod = false): string {
 		$q = prepare(sprintf("SELECT COUNT(*) FROM ``posts_%s`` WHERE `time` >= :t", $uri));
 		$q->bindValue(':t', $stats_since_day, PDO::PARAM_INT);
 		$b['ppd'] = $q->execute() ? (int)$q->fetchColumn() : 0;
-		// Active (non-deleted) and total (incl. since-deleted) stored bytes.
-		$csize = 0; $tsize = 0;
-		if ($q = query(sprintf("SELECT `files` FROM ``posts_%s`` WHERE `files` IS NOT NULL", $uri))) {
-			foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $fjson) {
-				$fs = json_decode($fjson);
-				if (is_array($fs)) {
-					foreach ($fs as $f) {
-						if (isset($f->size)) {
-							$tsize += (int)$f->size;
-							if (!isset($f->file) || $f->file !== 'deleted') {
-								$csize += (int)$f->size;
-							}
-						}
-					}
-				}
-			}
-		}
-		$b['content_size'] = $csize;
-		$b['total_content_size'] = $tsize;
 	}
 	unset($b);
 

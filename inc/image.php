@@ -35,6 +35,20 @@ function imgboard_image_probe(string $path) {
 	return [$w, $h, $type];
 }
 
+// Decoding takes about five bytes a pixel, more than a request normally gets once a photo passes 20 megapixels.
+// Those get extra memory, one at a time so that several together cannot use up the server's.
+const IMGBOARD_MAX_PIXELS = 65000000;
+function imgboard_make_room_for_image(int $width, int $height): void {
+	$pixels = $width * $height;
+	if ($pixels > IMGBOARD_MAX_PIXELS)
+		error('This picture is ' . ceil($pixels / 1000000) . ' megapixels. The most we can handle is ' . IMGBOARD_MAX_PIXELS / 1000000 . '. Make it smaller and try again.');
+	if ($pixels < 20000000) return;
+	$q = query("SELECT GET_LOCK('" . md5(__DIR__ . 'big image') . "', 20)") or error(db_error());
+	if ((int)$q->fetchColumn() !== 1)
+		error('Several very large pictures are being processed right now. Try again in a minute.');
+	@ini_set('memory_limit', (string)($pixels * 6 + 128 * 1024 * 1024));
+}
+
 // The per-format handlers receive extra properties from resize().
 #[\AllowDynamicProperties]
 class Image {

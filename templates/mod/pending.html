@@ -40,6 +40,7 @@
 						{% if p.subject %}<strong>{{ p.subject|e }}</strong> {% endif %}
 						{% if p.name %}<span class="unimportant">by {{ p.name|e }}</span> {% endif %}
 						<span class="unimportant">&middot; {{ p.num_files }} file(s) &middot; {% if mod|hasPermission(config.mod.show_ip, p.board) %}{{ p.ip|e }}{% else %}IP:{{ p.ip|cloaked_ip }}{% endif %}{% if mod|hasPermission(config.mod.fp_hashed, p.board) %}{% set fpk = p.fp_hash|fp_key(p.cookie_id) %}{% if fpk %} &middot; FP: <a href="?/fp/{{ fpk|fp_ref }}">{{ fpk|fp_show }}</a>{% endif %}{% endif %} &middot; {{ p.time|date('Y-m-d H:i') }}</span>
+						{% if p.held_for %}<div style="margin-top:4px;"><strong>Held by the word filter.</strong> {{ p.held_for|e }}</div>{% endif %}
 						<div style="margin-top:4px;white-space:pre-wrap;word-break:break-word;">{{ p.body_preview|e }}</div>
 					</div>
 				</fieldset>
@@ -67,10 +68,12 @@
 						&nbsp;
 						<a class="approve-link" href="?/{{ post.board }}/{{ post.approve_action }}/{{ post.id }}/{{ post.approve_token }}">[Approve]</a>
 						<a class="reject-link" style="color:#b00" href="?/{{ post.board }}/{{ post.reject_action }}/{{ post.id }}/{{ post.reject_token }}" onclick="return confirm('Reject (delete) this post?')">[Reject]</a>
+						{% if post.reject_extra_action %}
 						{% if s.kind == 'file' %}
 							<a class="reject-link" style="color:#b00" href="?/{{ post.board }}/{{ post.reject_extra_action }}/{{ post.id }}/{{ post.reject_extra_token }}" onclick="return confirm('Reject this post and hash-ban the file so it cannot be reposted?')">[Reject + hashban]</a>
 						{% else %}
 							<a class="reject-link" style="color:#b00" href="?/{{ post.board }}/{{ post.reject_extra_action }}/{{ post.id }}/{{ post.reject_extra_token }}" onclick="return confirm('Reject this post and block its link(s) site-wide?')">[Reject + ban link]</a>
+						{% endif %}
 						{% endif %}
 					</legend>
 

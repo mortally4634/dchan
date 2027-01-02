@@ -403,7 +403,8 @@
 	$config['filters'][] = array(
 		'condition' => array(
 			'flood-match' => array('body'), // Match only post body
-			'flood-time' => &$config['flood_time_same']
+			'flood-time' => &$config['flood_time_same'],
+			'!body' => '/^$/', // Two posts with only a picture are not the same
 		),
 		'action' => 'reject',
 		'message' => &$config['error']['flood']
@@ -1379,7 +1380,8 @@
  * ====================
  */
 
-	$config['error'] = [
+	// Set one by one: the filters above point at some of these messages.
+	foreach ([
 		// General error messages
 		'bot' 					=> _('You look like a bot.'),
 		'referer'				=> _('Your browser sent an invalid or no HTTP referer.'),
@@ -1459,7 +1461,7 @@
 		'invalidtheme'	=> _('That theme doesn\'t exist!'),
 		'csrf'			=> _('Invalid security token! Please go back and try again.'),
 		'badsyntax'		=> _('Your code contained PHP syntax errors. Please go back and correct them. PHP says: ')
-	];
+	] as $key => $text) $config['error'][$key] = $text;
 
 /*
  * =========================
@@ -1557,9 +1559,6 @@
 	$config['file_mod_pages'] = 'mod/pages.html';
 	$config['file_mod_edit_page'] = 'mod/edit_page.html';
 
-	$config['file_mod_debug_antispam'] = 'mod/debug/antispam.html';
-	$config['file_mod_debug_recent_posts'] = 'mod/debug/recent_posts.html';
-	$config['file_mod_debug_sql'] = 'mod/debug/sql.html';
 
 	// Board directory, followed by a forward-slash (/).
 	$config['board_path'] = '%s/';
@@ -2052,6 +2051,8 @@
 	// a permission set in inc/mod/ would be gone by then.
 	$config['mod']['approve_files'] = MEDIATOR;
 	$config['mod']['approve_links'] = MEDIATOR;
+	// In those queues: reject and also block the file or the link for good.
+	$config['mod']['reject_ban'] = MEDIATOR;
 	// Post darknet links while $config['imgboard_block_darknet_links'] is on. Everyone below, pass
 	// holders included, is refused.
 	$config['mod']['post_darknet_links'] = JANITOR;
@@ -2075,8 +2076,6 @@
 	$config['mod']['news'] = MANAGER;
 	// Delete news entries
 	$config['mod']['news_delete'] = MANAGER;
-	// Execute un-filtered SQL queries on the database (?/debug/sql)
-	$config['mod']['debug_sql'] = DISABLED;
 	// Edit the current configuration (via web interface)
 	$config['mod']['edit_config'] = ADMIN;
 	// View ban appeals
