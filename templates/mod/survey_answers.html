@@ -1,0 +1,50 @@
+{# ?/surveys/<id>/answers - what one person answered, then the totals (inc/mod/surveys.php, mod_survey_answers). #}
+{% include 'survey_style.html' %}
+<style>
+	.surveys .steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0; }
+	.surveys .who { margin: 8px 0; }
+	.surveys .given { margin: 12px 0; }
+	.surveys .given ul { list-style: none; margin: 3px 0; padding: 0; }
+	.surveys .given li { margin: 2px 0; }
+	.surveys .given li.no { opacity: .6; }
+	.surveys .given blockquote { margin: 4px 0; padding: 4px 8px; border-left: 3px solid rgba(128,128,128,.5); }
+</style>
+<div class="surveys staff">
+	<p><a href="?/surveys">Back to all surveys</a></p>
+	<h2>{{ survey.title|e }}</h2>
+	{% if row %}
+	<div class="steps">
+		<strong>Answer {{ around.place }} of {{ around.total }}</strong>
+		{% if around.older %}<a href="?/surveys/{{ survey.id }}/answers/{{ around.older }}" rel="prev">[Older]</a>{% endif %}
+		{% if around.newer %}<a href="?/surveys/{{ survey.id }}/answers/{{ around.newer }}" rel="next">[Newer]</a>{% endif %}
+		{% if around.unread %}<a href="?/surveys/{{ survey.id }}/answers/{{ around.unread }}">[Next new one] ({{ around.new }})</a>{% endif %}
+	</div>
+	<fieldset>
+		<legend>What this person answered</legend>
+		<div class="who">
+			{{ row.time|date('Y-m-d H:i') }} UTC
+			&middot; IP: <a href="?/IP/{{ row.ip|e('url') }}">{% if can_ip %}{{ row.ip|e }}{% else %}{{ row.ip|cloaked_ip }}{% endif %}</a>
+			&middot; FP: {% if row.fp %}<a href="?/fp/{{ row.fp|fp_ref }}">{{ row.fp|fp_show }}</a>{% else %}<span class="unimportant">none on record</span>{% endif %}
+		</div>
+		{% for q in survey.questions %}
+		{% set a = given[loop.index0] is defined ? given[loop.index0] : '' %}
+		<div class="given">
+			<strong>{{ q.text|e }}</strong>
+			{% if a is empty and a != '0' %}
+			<br><span class="unimportant">Not answered</span>
+			{% elseif q.kind == 'text' %}
+			<blockquote>{{ a|e|nl2br }}</blockquote>
+			{% else %}
+			<ul>{% for o in q.options %}{% set picked = loop.index0 in a %}<li class="{{ picked ? 'yes' : 'no' }}">{% if picked %}&#9745;&#xFE0E; <b>{{ o|e }}</b>{% else %}&#9744; {{ o|e }}{% endif %}</li>{% endfor %}</ul>
+			{% endif %}
+		</div>
+		{% endfor %}
+	</fieldset>
+	<fieldset>
+		<legend>Everyone together</legend>
+		{% include 'mod/survey_results.html' %}
+	</fieldset>
+	{% else %}
+	<p class="unimportant">Nobody has answered yet.</p>
+	{% endif %}
+</div>

@@ -1,12 +1,10 @@
 {# Counted answers of one survey: "results" from imgboard_survey_results(). #}
 {% for r in results.questions %}
-	{% if r.kind != 'text' %}
 	<div class="survey-result">
 		<strong>{{ r.text|e }}</strong>
 		{% for o in r.options %}
 		<div class="survey-bar"><span class="fill" style="width:{{ o.share }}%"></span><span class="label">{{ o.text|e }}</span><span class="count">{{ o.n }} ({{ o.share }}%)</span></div>
-		{% endfor %}
+		{% else %}<br>{% endfor %}
 		<span class="unimportant">{{ r.answered }} answered{% if r.kind == 'many' %}; several choices were allowed, so this can add up to more than 100%{% endif %}</span>
 	</div>
-	{% endif %}
 {% endfor %}

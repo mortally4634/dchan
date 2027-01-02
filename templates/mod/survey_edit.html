@@ -17,6 +17,7 @@
 		{% if answers %}
 		<p><strong>{{ answers }} answer{{ answers == 1 ? '' : 's' }} came in, so the questions can no longer be changed.</strong></p>
 		{% else %}
+		<label><input type="checkbox" name="required" value="1"{{ required ? ' checked' : '' }}> Every question must be answered <span class="unimportant">(untick it to let people skip questions)</span></label>
 		<p class="unimportant">For a poll, fill in one question. Empty questions are left out.</p>
 		{% for i in 0..(slots - 1) %}
 		{% set q = survey.questions[i] is defined ? survey.questions[i] : null %}

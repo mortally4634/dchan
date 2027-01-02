@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Manager', 40 => 'Admin'];
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798858359;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798862618;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -111,7 +111,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'If that is not enough during a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. The Admin has to add the Cloudflare keys once.',
 			'<b>Changed: Server red logs</b> (dashboard, Security &amp; blocks) lists requests that look like an attack, with the address, fingerprints and what they tried. Tick lines and press <b>Banish</b>: the address and the fingerprints seen there are blocked from every page (403). That is not a ban, so the ban list stays clean. Tick <b>Also place a ban</b> only if you want one in the ban list, for example for the Screamer. Read the request first: a trick link can send an innocent visitor there.',
 			'<b>New: Blocked fingerprints</b> on the <b>Blocks</b> page. A fingerprint or cookie on that list gets a 403 on every page, from any address. You can add one there or from its fingerprint page, and unblock it again. Identical phones share a fingerprint, so look at who has it before you block it.',
-			'<b>New: Surveys &amp; polls</b> (dashboard, Content). Make a survey with up to 15 questions (pick one, pick several, or a written answer), or a poll with one. Each one has its own link: press <b>Copy link</b> and share it. Nothing on the site lists them, so only people with the link can answer, once each. You read all the answers on one page, and only Managers and up can see them. Questions cannot be changed once somebody has answered.',
+			'<b>Changed: Surveys &amp; polls</b> (dashboard, Content). Make a survey with up to 15 questions (pick one, pick several, or a written answer), or a poll with one, and choose whether <b>every question must be answered</b>. Each one has its own link: press <b>Copy link</b> and share it. Nothing on the site lists them, so only people with the link can answer, once each. Press <b>Answers</b> to read them one person at a time, with their address and fingerprint; the totals are below. The number on the dashboard is how many answers you have not read yet. Only Managers and up can see them. Questions cannot be changed once somebody has answered.',
 			'<b>New: Server yellow logs</b> (dashboard, Logs &amp; data) lists errors and refused requests. Look here when someone says a page is broken.',
 			'Turn <b>VPN / proxy blocking</b> on or off from the <b>Blocks</b> page (its own "panic mode" section, off by default): two switches &mdash; block VPN/proxy users from posting, refuse them the whole site, or both. The blocklist now covers commercial VPNs plus datacenter / hosting ranges (where most open proxies live), so it is a blunt instrument &mdash; enabling it can also catch cloud/CDN traffic. A nightly cron keeps the list current via <code>tools/update-vpn-lists.php</code>.',
 			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Maintenance).',

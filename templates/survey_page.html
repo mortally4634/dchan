@@ -16,12 +16,13 @@
 		<fieldset class="question">
 			<legend>{{ q.text|e }}{% if not q.required %} <span class="unimportant">(optional)</span>{% endif %}</legend>
 			{% if q.kind == 'text' %}
-			<textarea name="answer[{{ n }}]" maxlength="2000" aria-label="{{ q.text|e }}">{{ mine is iterable ? '' : mine|e }}</textarea>
+			<textarea name="answer[{{ n }}]" maxlength="2000"{{ q.required ? ' required' : '' }} aria-label="{{ q.text|e }}">{{ mine is iterable ? '' : mine|e }}</textarea>
 			{% else %}
 			{% if q.kind == 'many' %}<span class="unimportant">You can pick several.</span>{% endif %}
 			{% for o in q.options %}
-			<label><input type="{{ q.kind == 'many' ? 'checkbox' : 'radio' }}" name="answer[{{ n }}]{{ q.kind == 'many' ? '[]' : '' }}" value="{{ loop.index0 }}"{{ q.kind == 'one' ? ' required' : '' }}{{ (mine is iterable ? (loop.index0 ~ '') in mine : mine is not null and mine == loop.index0 ~ '') ? ' checked' : '' }}> {{ o|e }}</label>
+			<label><input type="{{ q.kind == 'many' ? 'checkbox' : 'radio' }}" name="answer[{{ n }}]{{ q.kind == 'many' ? '[]' : '' }}" value="{{ loop.index0 }}"{{ q.kind == 'one' and q.required ? ' required' : '' }}{{ (mine is iterable ? (loop.index0 ~ '') in mine : mine is not null and mine == loop.index0 ~ '') ? ' checked' : '' }}> {{ o|e }}</label>
 			{% endfor %}
+			{% if q.kind == 'one' and not q.required %}<label><input type="radio" name="answer[{{ n }}]" value=""{{ mine is empty and mine != '0' ? ' checked' : '' }}> <span class="unimportant">No answer</span></label>{% endif %}
 			{% endif %}
 		</fieldset>
 		{% endfor %}

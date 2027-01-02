@@ -169,6 +169,7 @@ class Tinyboard extends Twig\Extension\AbstractExtension
 			// Imgboard: open Mediator-proposal count for the dashboard badge.
 			new Twig\TwigFunction('imgboard_modreq_count', 'imgboard_modreq_count'),
 			new Twig\TwigFunction('imgboard_fp_alerts_count', 'imgboard_fp_alerts_count'),
+			new Twig\TwigFunction('imgboard_survey_new_count', 'imgboard_survey_new_count'),
 			// Imgboard: Post Pending approval state + queue size for the dashboard.
 			new Twig\TwigFunction('imgboard_ppa_enabled', 'imgboard_ppa_enabled'),
 			new Twig\TwigFunction('imgboard_ppa_count', 'imgboard_ppa_count'),

@@ -1,24 +1,22 @@
-{# ?/surveys - every survey and poll with its answers (inc/mod/surveys.php, mod_surveys). #}
+{# ?/surveys - every survey and poll (inc/mod/surveys.php, mod_surveys). #}
 {% include 'survey_style.html' %}
 <style>
-	.surveys.staff { max-width: 900px; }
 	.surveys .tools { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 	.surveys .link { flex: 1; min-width: 0; }
 	.surveys form.inline { margin: 0; }
-	.surveys .texts { max-height: 320px; overflow: auto; margin: 4px 0; border: 1px solid rgba(128,128,128,.5); padding: 0 8px; }
-	.surveys .texts p { margin: 6px 0; }
 </style>
 <div class="surveys staff">
 	<p>
 		<a href="?/surveys/new"><strong>Make a new survey or poll</strong></a>.
 		Each one has its own link. Only people you give the link to can find it, and only Managers and up see the answers.
+		Pick <b>Answers</b> to read them, one person at a time.
 	</p>
 	{% for s in surveys %}
 	<fieldset id="s{{ s.id }}">
 		<legend>{{ s.title|e }}</legend>
 		<p>
 			<strong>{{ s.running ? 'Open' : 'Closed' }}</strong>{% if s.running and s.closes %} until {{ (s.closes - 1)|date('Y-m-d') }}{% endif %}
-			&middot; {{ s.results.total }} answer{{ s.results.total == 1 ? '' : 's' }}
+			&middot; {% if s.total %}<a href="?/surveys/{{ s.id }}/answers"><strong>Answers ({{ s.total }}{% if s.new %}, {{ s.new }} new{% endif %})</strong></a>{% else %}no answers yet{% endif %}
 			&middot; <span class="unimportant">made by {{ s.created_by|e }} on {{ s.created|date('Y-m-d') }}</span>
 		</p>
 		<div class="tools">
@@ -28,21 +26,10 @@
 		</div>
 		<div class="tools">
 			<a href="?/surveys/{{ s.id }}">[Edit]</a>
+			{% if s.new %}<form class="inline" method="post" action="?/surveys"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="action" value="read"><input type="submit" value="Mark all as read"></form>{% endif %}
 			<form class="inline" method="post" action="?/surveys"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="action" value="{{ s.running ? 'close' : 'open' }}"><input type="submit" value="{{ s.running ? 'Close' : 'Open again' }}"></form>
 			<form class="inline" method="post" action="?/surveys" onsubmit="return confirm('Delete this survey and all its answers? This cannot be undone.');"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="action" value="delete"><input type="submit" value="Delete"></form>
 		</div>
-		{% include 'mod/survey_results.html' with { 'results': s.results } %}
-		{% for r in s.results.questions %}{% if r.kind == 'text' %}
-		<div class="survey-result">
-			<strong>{{ r.text|e }}</strong>
-			{% if r.texts %}
-			<div class="texts">
-				{% for t in r.texts %}<p>{{ t.text|e|nl2br }}<br><span class="unimportant">{{ t.time|date('Y-m-d H:i') }}{% if can_ip %} &middot; <a href="?/IP/{{ t.ip|e }}">{{ t.ip|e }}</a>{% endif %}</span></p>{% endfor %}
-			</div>
-			{% else %}<br>{% endif %}
-			<span class="unimportant">{{ r.answered }} answered</span>
-		</div>
-		{% endif %}{% endfor %}
 	</fieldset>
 	{% else %}
 	<p class="unimportant">Nothing yet.</p>

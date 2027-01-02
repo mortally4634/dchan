@@ -190,7 +190,8 @@
 			<li><a href="?/reasons" title="Predefined ban reasons and visitor-facing messages">Ban reasons &amp; messages</a></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.manage_surveys) %}
-			<li><a href="?/surveys" title="Make surveys and community polls, and read the answers">Surveys &amp; polls</a></li>
+			{% set survey_new = imgboard_survey_new_count() %}
+			<li>{% if survey_new > 0 %}<strong>{% endif %}<a href="?/surveys" title="Make surveys and community polls, and read the answers. The number is how many answers you have not read yet.">Surveys &amp; polls ({{ survey_new }})</a>{% if survey_new > 0 %}</strong>{% endif %}</li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_board_names) %}
 			<li><a href="?/boards">Boards</a></li>

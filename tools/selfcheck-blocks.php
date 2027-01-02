@@ -44,8 +44,12 @@ foreach ([null, [], '', '12', '12-', '12-0123456789abcdef', imgboard_survey_code
 	chk(imgboard_survey_by_code($bad) === null, 'refused link: ' . json_encode($bad));
 }
 
-list($s, $error) = imgboard_survey_form(['title' => " T\n", 'closes' => '2027-01-31', 'q' => ['', 'Q'], 'kind' => ['one', 'one'], 'options' => ['', "a\n\n a \r\nb"]], true);
+list($s, $error) = imgboard_survey_form(['title' => " T\n", 'closes' => '2027-01-31', 'q' => ['', 'Q'], 'kind' => ['one', 'one'], 'options' => ['', "a\n\n a \r\nb"], 'required' => '1'], true);
 chk($error === null && $s['title'] === 'T' && $s['questions'] === [['text' => 'Q', 'kind' => 'one', 'options' => ['a', 'b'], 'required' => true]] && $s['closes'] === gmmktime(0, 0, 0, 2, 1, 2027), 'a survey form');
+foreach (['1' => true, '' => false] as $tick => $want) {
+	$q = imgboard_survey_form(['title' => 'T', 'q' => ['Q', 'W'], 'kind' => ['many', 'text'], 'options' => ["a\nb"], 'required' => (string)$tick], true)[0]['questions'];
+	chk(array_column($q, 'required') === [$want, $want], 'every question or none must be answered: ' . json_encode($want));
+}
 foreach ([['title' => ''], ['closes' => '2027-02-31'], ['q' => []], ['q' => ['']], ['options' => ['a']], ['kind' => 'x', 'options' => 'a']] as $bad) {
 	chk(imgboard_survey_form($bad + ['title' => 'T', 'q' => ['Q'], 'kind' => ['one'], 'options' => ["a\nb"]], true)[1] !== null, 'refused form: ' . json_encode($bad));
 }
