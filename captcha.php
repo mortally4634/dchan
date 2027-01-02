@@ -75,7 +75,6 @@ header('Content-Type: image/png');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 imagepng($im);
-imagedestroy($im);
 
 /* ----------------------------------------------------------------------- *
  *  Rendering helpers
@@ -133,7 +132,6 @@ function imgboard_captcha_text_line($im, string $s, int $cx, int $cy, int $maxw,
 		imagestring($tmp, $font, 0, 0, $ch, $fg);
 		$y = $cy - intdiv($gh, 2) + random_int(-4, 4);
 		imagecopyresampled($im, $tmp, $x, $y, 0, 0, $gw, $gh, $fw, $fh);
-		imagedestroy($tmp);
 		$x += $step;
 	}
 }

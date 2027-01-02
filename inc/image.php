@@ -182,7 +182,8 @@ class ImageBase extends ImageGD {
 		if (method_exists($this, 'destroy'))
 			return $this->destroy();
 		// use default GD functions
-		return imagedestroy($this->image);
+		$this->image = null; // frees it
+		return true;
 	}
 	public function _resize($original, $width, $height) {
 		$this->original = &$original;

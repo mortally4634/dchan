@@ -21,6 +21,14 @@ function imgboard_api_request(string $method, string $url, array $headers = [], 
 	return $out === false ? [0, ''] : [$status, (string)$out];
 }
 
+/* ---- Staff push notifications ------------------------------------------- */
+
+// The server posts to this address itself, so only the browsers' own push services are taken: anything
+// else could be a machine on the server's network.
+function imgboard_push_endpoint_ok(string $url): bool {
+	return strlen($url) <= 512 && preg_match('~\Ahttps://(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*(?:push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com))/[\x21-\x7e]+\z~i', $url) === 1;
+}
+
 /* ---- AbuseIPDB ---------------------------------------------------------- */
 
 function imgboard_abuseipdb_on(): bool {

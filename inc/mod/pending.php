@@ -12,8 +12,8 @@
  *    /blocked-(words|links)/approve/(\d+) -> blocklist_approve (CSRF-secured)
  *    /blocked-(words|links)/delete/(\d+)  -> blocklist_delete  (CSRF-secured)
  *
- *  Permissions (from instance-config):
- *    approve_files / approve_links : Mods + Managers (MOD, 20)
+ *  Permissions (set in inc/config.php):
+ *    approve_files / approve_links : Mediator and up (5)
  *    edit_blocklists               : Mods + Managers (MOD, 20) - add/approve/delete
  *    suggest_blocklists            : Janitors (JANITOR, 10) - suggest only
  */
@@ -64,12 +64,7 @@ $config['twig_auto_reload'] = true;
 // the /pending queue. Open to Mediator (5) and up so that role can work the
 // queues. NOTE: because hasPermission is a linear threshold, lowering these to 5
 // also grants them to Janitors (10) - an unavoidable consequence of the model.
-$config['mod']['approve_files']      = 5;   // MPA - Mediator + up
-$config['mod']['approve_links']      = 5;   // LPA - Mediator + up
 // Mediators may read the noticeboard (posting stays Mod+, deleting Manager+).
-$config['mod']['noticeboard']        = 5;
-$config['mod']['edit_blocklists']    = 20;  // Mods + Managers
-$config['mod']['suggest_blocklists'] = 10;  // Janitors
 
 $config['mod']['custom_pages']['/pending']                             = 'pending_all';
 $config['mod']['custom_pages']['/(\%b)/approvefile/(\d+)']             = 'secure approve_file';
@@ -89,7 +84,6 @@ $config['mod']['custom_pages']['/fp-bans']                             = 'fp_ban
 $config['mod']['custom_pages']['/fp-bans/delete/(\d+)']                = 'secure fp_ban_delete';
 $config['mod']['custom_pages']['/fp-precise']                          = 'secure_POST fp_precise';
 $config['mod']['custom_pages']['/upgrade-db']                         = 'upgrade_db';
-$config['mod']['upgrade_db'] = 30;  // Managers only
 
 // Imgboard: Mediator moderation-by-proposal.
 //   Mediators PROPOSE a post deletion / ban (GET = form, POST = file request);
@@ -107,9 +101,7 @@ $config['mod']['custom_pages']['/mod-requests/deny/(\d+)']    = 'secure modreq_d
 //  inc/config.php, which re-runs on every loadConfig - see the note there.)
 
 // Manager-editable site pages (rules / news), edited from the homepage/pages.
-$config['mod']['edit_pages_content'] = 30;  // Managers only
 // Steganography check: read-only, Mediator and up (inc/mod/steg.php).
-$config['mod']['steg'] = 5;
 $config['mod']['custom_pages']['/steg/(\%b)/([0-9A-Za-z][0-9A-Za-z._-]*)'] = 'steg';
 require_once __DIR__ . '/steg.php';
 require_once __DIR__ . '/staff-roles.php';
@@ -128,47 +120,38 @@ $config['mod']['custom_pages']['/rules'] = 'view_rules';
 $config['mod']['custom_pages']['/news']  = 'view_news';
 
 // Per-board name settings (default anon name + whether the name field shows).
-$config['mod']['edit_board_names'] = 30;  // Managers only
 $config['mod']['custom_pages']['/boards'] = 'secure_POST boards';
 $config['mod']['custom_pages']['/nameroll']     = 'secure_POST nameroll';  // same permission as board names
 
 // Site killswitch: JSID (permanent, Owner only) and Maintenance (temporary, any
 // admin). GET renders the control screen; POST (CSRF-checked) toggles it.
-$config['mod']['killswitch_temp'] = 30;  // Maintenance: any Manager
 $config['mod']['custom_pages']['/jsid']        = 'secure_POST jsid';
 $config['mod']['custom_pages']['/maintenance'] = 'secure_POST temp_jsid';
 
 // Proof-of-work check + Tor/I2P block: Turnstile-style settings pages (Manager+), shown as
 // their own dashboard links next to Cloudflare Turnstile. Both default off.
-$config['mod']['pow_check'] = 30;  // Managers only
 $config['mod']['custom_pages']['/pow-check'] = 'secure_POST pow_settings';
-$config['mod']['edit_protection'] = 30;  // Managers only
 $config['mod']['custom_pages']['/tor-i2p'] = 'secure_POST anon_settings';
 
 // Admin-editable moderation log (edit / delete / add entries, and wipe it whole).
 // Surfaced inline on the ?/log page itself; this POST route does the work.
-$config['mod']['edit_modlog'] = 40;  // Admin only
 $config['mod']['custom_pages']['/modlog-edit'] = 'secure_POST modlog_edit';
 
 // Manager-editable staff capcode styles (colour / pattern per role capcode).
-$config['mod']['edit_capcodes'] = 30;  // Managers only
 $config['mod']['custom_pages']['/capcode-styles'] = 'secure_POST capcode_styles';
 
 // Manager-editable IP blocker: listed IPs/CIDRs get a 403 on every page but the mod panel.
-$config['mod']['edit_ipblock'] = 30;  // Managers only
 $config['mod']['custom_pages']['/ip-block'] = 'secure_POST ip_block';
 $config['mod']['custom_pages']['/fp-block'] = 'secure_POST fp_block';
 
 // Cloudflare Turnstile: the Admin (40) turns it on and pastes the keys from the
 // dashboard (?/turnstile) - no code change. Stored keys override the env defaults.
-$config['mod']['edit_turnstile'] = 40;  // Admin only
 $config['mod']['custom_pages']['/turnstile'] = 'secure_POST turnstile';
 
 // APIs & integrations dashboard (?/apis): one place for the Admin to configure the
 // external services this board uses - Cloudflare Turnstile (captcha), StopForumSpam and
 // proxycheck.io (VPN/proxy). Toggles + keys live in imgboard_settings and override the env
 // defaults at load; no code change. Shares the Turnstile permission level.
-$config['mod']['edit_apis'] = 40;  // Admin only: it holds secret keys
 $config['mod']['custom_pages']['/apis'] = 'secure_POST apis';
 
 // Predefined ban reasons + curated visitor-facing messages, Manager-editable from
@@ -182,7 +165,6 @@ $config['mod']['custom_pages']['/role-guide'] = 'secure_POST roleguide';
 // Drag-to-reorder top bar editor (reorder/hide nav links + boards). The
 // dashboard link lives in the Administration section (mod/dashboard.html),
 // gated by edit_topbar so it only shows for roles that may use it.
-$config['mod']['edit_topbar'] = 30;  // Managers only
 $config['mod']['custom_pages']['/topbar'] = 'secure_POST topbar_edit';
 
 // Overboard in mod mode: ?/o renders the ukko overboard with per-post moderation
@@ -6944,8 +6926,7 @@ function mod_notify_subscribe(Context $ctx) {
 	$ep = is_array($d) ? ($d['endpoint'] ?? '') : '';
 	$p  = is_array($d) ? ($d['keys']['p256dh'] ?? '') : '';
 	$a  = is_array($d) ? ($d['keys']['auth'] ?? '') : '';
-	// The server posts to this address later, so only a public https push-service URL is taken.
-	if (!is_string($ep) || strlen($ep) > 512 || !preg_match('~^https://[a-z0-9.-]+(?::\d+)?/~i', $ep) || !is_string($p) || $p === '' || !is_string($a) || $a === '') { echo '{"ok":0}'; return; }
+	if (!is_string($ep) || !imgboard_push_endpoint_ok($ep) || !is_string($p) || $p === '' || !is_string($a) || $a === '') { echo '{"ok":0}'; return; }
 	imgboard_push_table();
 	$q = prepare("INSERT INTO ``imgboard_push_subs`` (`mod_id`,`endpoint`,`p256dh`,`auth`,`time`)
 		VALUES (:m,:e,:p,:a,:t)
@@ -7003,6 +6984,7 @@ function imgboard_push_send(string $title, string $body, string $url): void {
 		$payload = json_encode([ 'title' => $title, 'body' => $body, 'url' => $url ]);
 		$byEndpoint = [];
 		foreach ($subs as $s) {
+			if (!imgboard_push_endpoint_ok($s['endpoint'])) continue;
 			$byEndpoint[$s['endpoint']] = $s['id'];
 			$webPush->queueNotification(
 				Minishlink\WebPush\Subscription::create([

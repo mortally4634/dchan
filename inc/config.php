@@ -1975,8 +1975,7 @@
 	//   approve_mod_requests        : who may APPROVE/DENY those proposals (Janitor+).
 	// The post-control "propose" links are shown only to roles that can vote but
 	// cannot approve (i.e. Mediators), so Janitors+ never see redundant links.
-	// (approve_files / approve_links - the MPA/LPA pending queues - are lowered to
-	// Mediator in inc/mod/pending.php, where they are defined.)
+	// (approve_files / approve_links - the MPA/LPA pending queues - are set further down.)
 	$config['mod']['vote_delete']          = MEDIATOR;
 	$config['mod']['vote_ban']             = MEDIATOR;
 	$config['mod']['approve_mod_requests'] = JANITOR;
@@ -2021,6 +2020,8 @@
 	$config['mod']['createusers'] = MANAGER;
 	// View the moderation log
 	$config['mod']['modlog'] = MANAGER;
+	// The same for one board: ?/log:b:<board>
+	$config['mod']['mod_board_log'] = MANAGER;
 	// View IP addresses of other mods in ?/log
 	$config['mod']['show_ip_modlog'] = MANAGER;
 	// View relevant moderation log entries on IP address pages (ie. ban history, etc.) Warning: Can be
@@ -2038,7 +2039,7 @@
 	// certain board)
 	$config['mod']['search_posts'] = JANITOR;
 	// Read the moderator noticeboard
-	$config['mod']['noticeboard'] = JANITOR;
+	$config['mod']['noticeboard'] = MEDIATOR;
 	// Post to the moderator noticeboard
 	$config['mod']['noticeboard_post'] = MOD;
 	// Delete entries from the noticeboard
@@ -2047,6 +2048,27 @@
 	$config['mod']['public_ban'] = MOD;
 	// Manage and install themes for homepage
 	$config['mod']['themes'] = ADMIN;
+
+	// Pages of inc/mod/. Defined here because this file runs again each time a board is opened:
+	// a permission set in inc/mod/ would be gone by then.
+	$config['mod']['approve_files'] = MEDIATOR;
+	$config['mod']['approve_links'] = MEDIATOR;
+	$config['mod']['edit_blocklists'] = MOD;
+	$config['mod']['suggest_blocklists'] = JANITOR;
+	$config['mod']['upgrade_db'] = MANAGER;
+	$config['mod']['edit_pages_content'] = MANAGER;
+	$config['mod']['steg'] = MEDIATOR;
+	$config['mod']['edit_board_names'] = MANAGER;
+	$config['mod']['killswitch_temp'] = MANAGER;
+	$config['mod']['pow_check'] = MANAGER;
+	$config['mod']['edit_protection'] = MANAGER;
+	$config['mod']['edit_modlog'] = ADMIN;
+	$config['mod']['edit_capcodes'] = MANAGER;
+	$config['mod']['edit_ipblock'] = MANAGER;
+	$config['mod']['edit_turnstile'] = ADMIN;
+	$config['mod']['edit_apis'] = ADMIN;
+	$config['mod']['edit_topbar'] = MANAGER;
+	$config['mod']['manage_surveys'] = MANAGER;
 	// Post news entries
 	$config['mod']['news'] = MANAGER;
 	// Delete news entries

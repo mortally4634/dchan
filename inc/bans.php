@@ -46,7 +46,7 @@ class Bans {
 			 ORDER BY `expires` IS NULL, `expires` DESC'
 		);
 
-		$query->bindValue(':ip', inet_pton($ip));
+		$query->bindValue(':ip', $ip === null ? null : inet_pton($ip));
 
 		$query->execute() or error(db_error($query));
 
@@ -78,7 +78,7 @@ class Bans {
 		);
 
 		$query->bindValue(':id', $ban_id);
-		$query->bindValue(':ip', inet_pton($ip));
+		$query->bindValue(':ip', $ip === null ? null : inet_pton($ip));
 
 		$query->execute() or error(db_error($query));
 		$ret = $query->fetch(PDO::FETCH_ASSOC);
@@ -107,7 +107,7 @@ class Bans {
 		}
 
 		$query->bindValue(':id', $ban_id);
-		$query->bindValue(':ip', inet_pton($ip));
+		$query->bindValue(':ip', $ip === null ? null : inet_pton($ip));
 		$query->execute() or error(db_error($query));
 
 		$ban_list = [];
@@ -144,7 +144,7 @@ class Bans {
 		}
 
 		$query->bindValue(':id', $ban_id);
-		$query->bindValue(':ip', inet_pton($ip));
+		$query->bindValue(':ip', $ip === null ? null : inet_pton($ip));
 		$query->bindValue(':curr_time', time());
 		$query->execute() or error(db_error($query));
 

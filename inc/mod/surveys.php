@@ -17,7 +17,6 @@ defined('TINYBOARD') or exit;
 
 global $config;
 
-$config['mod']['manage_surveys'] = 30; // Managers only
 $config['mod']['custom_pages']['/surveys']            = 'secure_POST surveys';
 $config['mod']['custom_pages']['/surveys/(new|\d+)']  = 'survey_edit';
 $config['mod']['custom_pages']['/surveys/(\d+)/answers(?:/(\d+))?'] = 'survey_answers';

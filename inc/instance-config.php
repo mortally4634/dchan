@@ -198,10 +198,6 @@
 	$config['pending']['thumb_height']      = 50;   // (keep its 2.8:1 ratio, no stretch)
 
 	// Permission levels (Janitor = 10, Mod = 20, Manager = 30).
-	$config['mod']['approve_files']     = 20;  // approve pending files   (Mods + Managers)
-	$config['mod']['approve_links']     = 20;  // approve pending links   (Mods + Managers)
-	$config['mod']['edit_blocklists']   = 20;  // add/approve/delete      (Mods + Managers)
-	$config['mod']['suggest_blocklists'] = 10; // suggest entries         (Janitors)
 	$config['mod']['edit_vpn_block']    = 30;  // VPN/proxy panic mode    (Managers + up)
 
 	// Custom moderator pages (dispatched by mod.php without editing core).
@@ -313,7 +309,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.8.1';
+	$config['imgboard_dchan_version']     = '2.8.2';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

@@ -690,6 +690,12 @@ function hasPermission($action = null, $board = null, $_mod = null) {
 	if (!is_array($mod))
 		return false;
 
+	if ($action === null && func_num_args() > 0) {
+		// A permission that is not defined would otherwise be open to all staff.
+		error_log('hasPermission: undefined permission, refused');
+		return false;
+	}
+
 	if (isset($action) && $mod['type'] < $action)
 		return false;
 

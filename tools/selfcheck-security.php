@@ -8,6 +8,7 @@ if (!is_file("$inc/salts.php")) { $inc = '/var/www/inc'; }
 require "$inc/mod/auth.php";
 require "$inc/mod/pages.php";
 require "$inc/salts.php";
+require "$inc/integrations.php";
 require "$inc/lib/webm/ffmpeg.php";
 
 $fail = 0;
@@ -56,7 +57,28 @@ chk(is_valid_webm($mp4([['video', 'h264'], ['audio', 'pcm_s16le']])) !== null, '
 chk(is_valid_webm($mp4([['video', 'h264']], 'hls')) !== null, 'wrong container rejected');
 
 // deployment files (present in a source checkout only)
+// push addresses: only the browsers' own services
+foreach (['https://fcm.googleapis.com/fcm/send/abc:DEF', 'https://updates.push.services.mozilla.com/wpush/v2/gAAA', 'https://db5p.notify.windows.com/w/?token=a%2b', 'https://web.push.apple.com/QOx'] as $u) chk(imgboard_push_endpoint_ok($u), "push address taken: $u");
+foreach (['https://192.168.50.1/x', 'https://db:3306/x', 'https://localhost/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.example/x', 'https://evil.example/fcm.googleapis.com/x', 'https://fcm.googleapis.com@10.0.0.1/x', 'https://evilpush.apple.com/x', 'https://fcm.googleapis.com:22/x', "https://fcm.googleapis.com/x\n", ''] as $u) chk(!imgboard_push_endpoint_ok($u), 'push address refused: ' . json_encode($u));
+
 $root = __DIR__ . '/..';
+// Every permission that is asked for must exist: an undefined one used to be open to all staff.
+$asked = $defined = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$root/inc", FilesystemIterator::SKIP_DOTS)) as $f) {
+	if ($f->getExtension() !== 'php') continue;
+	$code = preg_replace('~^\s*(?://|\*|#).*$~m', '', file_get_contents($f));
+	if (preg_match_all("/hasPermission\\(\\s*\\$\\w*config\\['mod'\\]\\['(\\w+)'\\]/i", $code, $m)) $asked += array_flip($m[1]);
+	if (preg_match_all("/\\\$config\\['mod'\\]\\['(\\w+)'\\]\\s*=[^=]/", $code, $m)) $defined += array_flip($m[1]);
+}
+foreach (is_dir("$root/templates") ? new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$root/templates", FilesystemIterator::SKIP_DOTS | FilesystemIterator::FOLLOW_SYMLINKS)) : [] as $f) {
+	if ($f->getExtension() === 'html' && preg_match_all('/hasPermission\(config\.mod\.(\w+)/', file_get_contents($f), $m)) $asked += array_flip($m[1]);
+}
+// A permission set in inc/mod/ is lost when a board is opened, because the config is loaded again.
+foreach (glob("$root/inc/mod/*.php") as $f) {
+	if (preg_match_all("/^\\s*\\\$config\\['mod'\\]\\['(?!custom_pages)(\\w+)'\\]\\s*=[^=]/m", file_get_contents($f), $m)) chk(false, basename($f) . ' sets ' . implode(', ', $m[1]) . ': move it to inc/config.php');
+}
+chk(count($asked) > 80 && count($defined) > 80, 'permissions found');
+foreach (array_keys(array_diff_key($asked, $defined)) as $name) chk(false, "permission $name is not defined");
 if (is_file("$root/compose.yml")) {
 	$compose = file_get_contents("$root/compose.yml");
 	$env = file_get_contents("$root/.env.example");
