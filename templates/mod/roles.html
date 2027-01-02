@@ -1,0 +1,50 @@
+<style>
+.roles { max-width: 760px; margin: 0 auto; }
+.roles fieldset { margin: 0 0 10px; }
+.roles table { width: 100%; }
+.roles th { width: 50%; text-align: left; padding: 2px 5px; }
+.roles input[type=password] { margin: 0 5px; }
+</style>
+<div class="roles">
+{% if saved is not null %}
+<p style="text-align:center"><strong>{% if saved %}Saved {{ saved }} change{{ saved == 1 ? '' : 's' }}.{% else %}Nothing was different, so nothing changed.{% endif %}</strong></p>
+{% endif %}
+<p>Choose the lowest role that may do each thing. Every role above it may do it too. "Nobody" includes you. Roles that gain or lose something get a new role guide.</p>
+
+<form method="post" action="?/roles" autocomplete="off">
+	<input type="hidden" name="token" value="{{ token }}">
+	{% for section, items in sections %}
+	<fieldset>
+		<legend>{{ section|e }}</legend>
+		<table>
+			{% for p in items %}
+			<tr>
+				<th><label for="perm-{{ p.name|e }}">{{ p.label|e }}</label></th>
+				<td>
+					<select id="perm-{{ p.name|e }}" name="perm[{{ p.name|e }}]">{% for level, name in roles %}<option value="{{ level }}"{% if level == p.level %} selected{% endif %}>{{ name|e }}</option>{% endfor %}</select>
+					{% if p.default %} <small>Default: {{ p.default|e }}</small>{% endif %}
+					{% if p.risky or p.help %}<br><small>{% if p.risky %}<strong>Careful.</strong> {% endif %}{{ p.help|e }}</small>{% endif %}
+				</td>
+			</tr>
+			{% endfor %}
+		</table>
+	</fieldset>
+	{% endfor %}
+
+	<fieldset>
+		<legend>Always Admin only</legend>
+		<ul>
+			<li>This page</li>
+			{% for label in admin_only %}<li>{{ label|e }}</li>{% endfor %}
+			<li>JSID</li>
+			<li>Appointing Managers and handing over the Admin role</li>
+		</ul>
+	</fieldset>
+
+	<ul style="padding:0;text-align:center;list-style:none">
+		{% if changed %}<li><label><input type="checkbox" name="reset_all" value="1"> Put everything back to default ({{ changed }} changed)</label></li>{% endif %}
+		<li>{% include 'mod/confirm_password.html' %}</li>
+		<li><input type="submit" value="Save changes"></li>
+	</ul>
+</form>
+</div>

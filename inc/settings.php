@@ -6,6 +6,7 @@
  */
 defined('TINYBOARD') or exit;
 
+require_once __DIR__ . '/permissions.php';
 require_once __DIR__ . '/cache.php'; // imgboard_ddl_once() needs it, and this runs before anything else loads it
 
 function imgboard_settings_table(): string {
@@ -80,7 +81,7 @@ function imgboard_refuse_array_input(): void {
 	if ($done || PHP_SAPI === 'cli' || defined('IMGBOARD_INSTALLER')) return;
 	$done = true;
 	if (preg_match('~^/(config|themes)\b~', (string)($_SERVER['QUERY_STRING'] ?? ''))) return;
-	$lists = ['choices', 'poll-choices', 'fp', 'pms', 'msg', 's', 'row', 'reset', 'custom_name', 'custom_style', 'custom_minrole', 'custom_members', 'q', 'kind', 'options', 'answer'];
+	$lists = ['perm', 'choices', 'poll-choices', 'fp', 'pms', 'msg', 's', 'row', 'reset', 'custom_name', 'custom_style', 'custom_minrole', 'custom_members', 'q', 'kind', 'options', 'answer'];
 	foreach ([$_GET, array_diff_key($_POST, array_flip($lists)), $_COOKIE] as $input) {
 		foreach ($input as $value) {
 			if (!is_array($value)) continue;
@@ -245,6 +246,7 @@ function imgboard_apply_stored_settings(): void {
 		if ($anon !== '') $config['imgboard_block_tor'] = $config['imgboard_block_i2p'] = $anon === '1';
 		imgboard_apply_site_settings();
 		imgboard_apply_api_settings();
+		imgboard_apply_permissions();
 	} catch (\Throwable $e) {
 		error_log('stored settings not applied: ' . $e->getMessage());
 	}

@@ -136,7 +136,7 @@
 {% endif %}
 
 {# Security & blocks — blockers, challenges and emergency switches. #}
-{% if mod|hasPermission(config.mod.suggest_blocklists) or mod|hasPermission(config.mod.edit_blocklists) or mod|hasPermission(config.mod.edit_ipblock) or (mod|hasPermission(config.mod.ban) and mod|hasPermission(config.mod.show_ip)) or mod|hasPermission(config.mod.view_banlist) or mod|hasPermission(config.mod.edit_turnstile) or mod|hasPermission(config.mod.pow_check) or mod|hasPermission(config.mod.edit_protection) or mod|hasPermission(config.mod.server_logs) or mod.type >= 30 %}
+{% if mod|hasPermission(config.mod.suggest_blocklists) or mod|hasPermission(config.mod.edit_blocklists) or mod|hasPermission(config.mod.edit_ipblock) or (mod|hasPermission(config.mod.ban) and mod|hasPermission(config.mod.show_ip)) or mod|hasPermission(config.mod.view_banlist) or mod|hasPermission(config.mod.edit_turnstile) or mod|hasPermission(config.mod.pow_check) or mod|hasPermission(config.mod.edit_protection) or mod|hasPermission(config.mod.server_logs) or mod|hasPermission(config.mod.attack_mode) or mod|hasPermission(config.mod.edit_apis) or mod|hasPermission(config.mod.killswitch_temp) %}
 <fieldset>
 	<legend>Security &amp; blocks</legend>
 	<ul>
@@ -166,7 +166,7 @@
 		{% if mod|hasPermission(config.mod.edit_protection) %}
 			<li><a href="?/tor-i2p">Darknet block</a></li>
 		{% endif %}
-		{% if mod.type >= 30 %}
+		{% if mod|hasPermission(config.mod.killswitch_temp) %}
 			<li><a href="?/maintenance">Maintenance</a> <span class="unimportant">(close the site temporarily)</span></li>
 		{% endif %}
 		{% if mod.type >= config.mod.schizo %}
@@ -245,6 +245,9 @@
 			<li><a href="?/users">{% trans 'Manage users' %}</a></li>
 		{% elseif mod|hasPermission(config.mod.change_password) %}
 			<li><a href="?/users/{{ mod.id }}">{% trans 'Change password' %}</a></li>
+		{% endif %}
+		{% if mod.type >= 40 %}
+			<li><a href="?/roles">Roles &amp; permissions</a> <span class="unimportant">(what each role may do)</span></li>
 		{% endif %}
 		<li><a href="?/two-step">Two-step login</a> <span class="unimportant">({{ twostep_on ? 'on' : 'off' }}) - ask for a code from your phone when you log in</span></li>
 		{% if mod|hasPermission(config.mod.manage_passes) %}

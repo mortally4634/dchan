@@ -55,6 +55,18 @@
 	}
 	function shortHash(v) { return hash(v).slice(0, 8); }
 
+	// Firefox adds a "deBG" chunk with a random value, new at every start, to each PNG a page
+	// reads back. The picture itself is not touched, so leave the chunk out when comparing.
+	// inc/mod/dteg-insight.php does the same: keep them alike.
+	function plainPng(url) {
+		var head = 'data:image/png;base64,';
+		if (String(url).slice(0, head.length) !== head) { return url; }
+		var b = atob(url.slice(head.length)), at = b.lastIndexOf('deBG') - 4;
+		if (at < 8) { return url; }
+		var end = at + 12 + b.charCodeAt(at + 2) * 256 + b.charCodeAt(at + 3);
+		return end + 12 === b.length ? head + btoa(b.slice(0, at) + b.slice(end)) : url; // only IEND may follow
+	}
+
 	// Run a probe safely; record the raw value or an error marker.
 	function probe(obj, key, fn) {
 		try {
@@ -115,6 +127,7 @@
 	window.DTEG = {
 		hash: hash,
 		shortHash: shortHash,
+		plainPng: plainPng,
 		probe: probe,
 		lie: lie,
 		note: note,
@@ -321,6 +334,8 @@
 			var data = c.toDataURL();
 			o.hash = shortHash(data);
 			o.data = data; // the rendering itself, not only its hash
+			var plain = plainPng(data);
+			if (plain !== data) { o.image = shortHash(plain); } // what stays the same; `hash` is part of the stable id
 			o.winding = (typeof ctx.isPointInPath === 'function');
 			// Noise detection -- two independent tells of a randomising canvas:
 			//   per-read:   two reads of the SAME canvas differ.

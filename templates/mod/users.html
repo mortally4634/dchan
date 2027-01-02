@@ -54,7 +54,7 @@
 				</td>
 			{% endif %}
 			<td>
-				{% if mod|hasPermission(config.mod.promoteusers) and user.type < constant(config.mod.groups[0:-1]|last|upper) and (user.type < 20 or mod.type >= 40) %}
+				{% if mod|hasPermission(config.mod.promoteusers) and user.type < constant(config.mod.groups[0:-1]|last|upper) and (mod.type >= 40 or config.mod.groups|keys|filter(g => g > user.type and g < mod.type)|length) %}
 					<a style="float:left;text-decoration:none" href="?/users/{{ user.id }}/promote/{{ user.promote_token }}" title="{% trans 'Promote' %}"{% if user.type >= 30 %} onclick="return confirm('{% trans 'This hands the whole site over: this account becomes the Admin and you become a Manager. Are you sure?' %}')"{% endif %}>&#9650;</a>
 				{% endif %}
 				{% if mod|hasPermission(config.mod.promoteusers) and user.type > constant(config.mod.groups|first|upper) %}

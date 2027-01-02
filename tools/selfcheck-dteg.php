@@ -41,6 +41,44 @@ chk($h === ['watch' => [], 'info' => []], 'a privacy browser gets none: ' . json
 chk(imgboard_fp_hints([], []) === ['watch' => [], 'info' => []], 'an empty report gets none');
 chk(imgboard_fp_hints(['nav' => ['languages' => ['x']], 'locale' => 'x', 'behavior' => 'x'], ['accept-language' => '*'])['watch'] === [], 'malformed parts are ignored');
 
+// the random chunk Firefox adds to a PNG, new at every start
+$chunk = fn(string $type, string $d) => pack('N', strlen($d)) . $type . $d . pack('N', crc32($type . $d));
+$png = fn(string $tag, string $idat = 'picture') => 'data:image/png;base64,' . base64_encode("\x89PNG\r\n\x1a\n" . $chunk('IHDR', str_repeat("\0", 13)) . $chunk('IDAT', $idat) . ($tag === '' ? '' : $chunk('deBG', $tag)) . $chunk('IEND', ''));
+chk(imgboard_fp_plain_png($png('5E6A5769C5723B7B')) === $png(''), 'the chunk is left out');
+foreach (['no chunk' => $png(''), 'not a picture' => 'deBG', 'broken' => 'data:image/png;base64,@@deBG', 'cut short' => substr($png('5E6A5769C5723B7B'), 0, -8), 'the letters inside the picture' => $png('', 'xxxxxdeBGxxxx')] as $what => $url) {
+	chk(imgboard_fp_plain_png($url) === $url, "left alone: $what");
+}
+$firefox = fn(int $version, string $tag, array $v) => ['nav' => ['userAgent' => "Mozilla/5.0 (X11; Linux x86_64; rv:$version.0) Gecko/20100101 Firefox/$version.0"],
+	'canvas' => ['hash' => substr(md5($tag), 0, 8), 'data' => $png($tag)], 'precise' => ['v' => ['canvas' => substr(md5($tag), 0, 8), 'emoji' => substr(md5("e$tag"), 0, 8)] + $v]];
+$same = array_fill_keys(['fonts', 'text', 'intl', 'intlx', 'math', 'hw', 'screen', 'glyphs', 'added', 'audio', 'codecs', 'css', 'look'], 'aaaaaaaa');
+// what changed between real versions on one computer: 158 to 162, and 161 to 162
+$old = $firefox(158, 'E0FE54EFD84C3431', ['audio' => 'bbbbbbbb', 'codecs' => 'bbbbbbbb', 'css' => 'bbbbbbbb', 'look' => 'bbbbbbbb'] + $same);
+$now = $firefox(162, '5E6A5769C5723B7B', $same); $again = $firefox(162, '1F5CD723FB7F9599', $same);
+$score = fn(array $a, array $b) => imgboard_fp_score_vector(imgboard_fp_vector($a), imgboard_fp_vector($b), 0);
+chk(imgboard_fp_vector($now)['canvas'] === imgboard_fp_vector($again)['canvas'] && imgboard_fp_vector($now)['emoji'] === '', 'an old report gets its canvas repaired and its emoji dropped');
+chk(imgboard_fp_score_vector($now['precise']['v'], $again['precise']['v'], 0)['score'] < 85 && $score($now, $again)['score'] === 100, 'a restart of Firefox is a full match');
+$m = $score($old, $now);
+chk($m['score'] >= 85 && $m['diff'] === [] && count($m['updated']) === 4 && !$m['exact'], 'an update of Firefox still matches: ' . json_encode($m));
+$m = $score($firefox(162, 'A', ['audio' => 'bbbbbbbb', 'codecs' => 'bbbbbbbb', 'css' => 'bbbbbbbb', 'look' => 'bbbbbbbb'] + $same), $now);
+chk($m['score'] < 85 && count($m['diff']) === 4, 'the same differences in one version do count: ' . json_encode($m));
+$m = $score($firefox(158, 'A', ['fonts' => 'bbbbbbbb', 'glyphs' => 'bbbbbbbb', 'text' => 'bbbbbbbb', 'screen' => 'bbbbbbbb'] + $same), $now);
+chk($m['score'] < 85 && $m['updated'] === [], 'another computer is not excused by its version: ' . json_encode($m));
+$b = fn(string $ua) => imgboard_fp_vector(['nav' => ['userAgent' => $ua], 'precise' => ['v' => ['hw' => 'a1']]])['build'];
+chk(imgboard_fp_other_version($b($chrome), $b(str_replace('159', '158', $chrome))) && !imgboard_fp_other_version($b($chrome), $b($chrome)), 'two versions of Chrome');
+chk(!imgboard_fp_other_version($b($chrome), $b($now['nav']['userAgent'])) && !imgboard_fp_other_version($b($chrome), $b('?')) && !imgboard_fp_other_version($b('?'), ''), 'other browsers and unknown ones are never an update');
+chk(!imgboard_fp_other_version($b($chrome), $b(str_replace(['Windows NT 10.0; Win64; x64', '159'], ['X11; Linux x86_64', '158'], $chrome))), 'another system is not an update');
+foreach ([[], ['precise' => 'x'], ['precise' => ['v' => []]]] as $i => $c) chk(imgboard_fp_vector($c) === [], "no vector for thin report $i");
+chk(imgboard_fp_vector(['precise' => ['v' => ['hw' => ['x']]], 'nav' => 'x', 'canvas' => ['data' => ['x']]])['hw'] === '', 'malformed parts are ignored');
+
+// people, not fingerprints
+$seen = fn(string $d, string $c, string $ip) => ['stable_hash' => $d, 'cookie_id' => $c, 'ip' => $ip];
+chk(imgboard_fp_count_people(array_map(fn($i) => $seen("d$i", 'one', "93.1.2.$i"), range(1, 20))) === 1, 'twenty restarts are one visitor');
+chk(imgboard_fp_count_people(array_map(fn($i) => $seen("d$i", '', '93.1.2.3'), range(1, 20))) === 1, 'without a cookie the address tells');
+chk(imgboard_fp_count_people(array_map(fn($i) => $seen("d$i", "c$i", "93.1.2.$i"), range(1, 20))) === 20, 'twenty phones of one carrier are twenty people');
+chk(imgboard_fp_count_people(array_map(fn($i) => $seen("d$i", "c$i", 'fdd0::1'), range(1, 20))) === 20, 'a shared mirror address proves nothing');
+$one = imgboard_fp_one_per_browser([['hash' => 'a', 'cookie' => 'x', 'ip' => null], ['hash' => 'b', 'cookie' => 'x', 'ip' => null], ['hash' => 'c', 'cookie' => '', 'ip' => null], ['hash' => 'd', 'cookie' => '', 'ip' => null]]);
+chk(array_column($one, 'more') === [1, 0, 0] && array_column($one, 'hash') === ['a', 'c', 'd'], 'one row per browser: ' . json_encode($one));
+
 // stored reports: packed, readable again, and the old form still opens
 $long = json_encode(['a' => str_repeat('canvas webgl audio ', 400)]);
 $config['cookies']['salt'] = 'x'; $config['secure_trip_salt'] = 'y';

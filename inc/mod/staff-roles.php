@@ -15,12 +15,17 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Manager', 40 => 'Admin'];
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798862618;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798871739;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
 	global $config;
 	return isset($config['mod']['capcode'][$type]) ? (IMGBOARD_ROLE_CAPCODES[$type] ?? null) : null;
+}
+
+// What the Admin changed for this role on ?/roles: [gained, lost].
+function imgboard_role_guide_changes(int $type): array {
+	return function_exists('imgboard_permission_changes') ? imgboard_permission_changes($type) : [[], []];
 }
 
 // The role guide PM (HTML) for a staff rank, or null. $rules is imgboard_rules_list().
@@ -33,7 +38,10 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 	$mediator = $type < 10;
 	$ban = $mediator ? 'propose a ban' : 'ban';
 
-	$out = "<p><strong>$role Role Guide, Updated " . IMGBOARD_ROLE_GUIDE_VERSION . "</strong></p>";
+	list($gained, $lost) = imgboard_role_guide_changes($type);
+	$updated = IMGBOARD_ROLE_GUIDE_VERSION;
+	if ($gained || $lost) $updated = max($updated, (int)imgboard_setting_get('role_permissions_time', '0'));
+	$out = "<p><strong>$role Role Guide, Updated $updated</strong></p>";
 
 	if ($type < 40) {
 		$anon = $type < 20
@@ -66,10 +74,10 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 	$duties = [
 		5 => [ 'Work the pending queues: media (MPA), links (LPA) and held posts.',
 			'Outside the pending queues you cannot delete or ban directly: use the propose delete and propose ban controls on the post, and say which rule it breaks.',
+			'Next to a post you only see the address and the FP hash, each as far as your role allows. Everything else is on the IP and device pages.',
+			'<b>Changed: Mediators see cloaked fingerprints too</b>, next to posts and in the queue of held posts. A tiny <b>cloak</b> in front of an address or fingerprint means it is a hash that stands for the real value. The same visitor always gets the same cloak, so you can compare posts and open the page of a fingerprint to see what else it posted. Mediators and Janitors see cloaked addresses and fingerprints, Mods see real addresses and cloaked fingerprints, and Managers and up see everything.',
 			'Keep notes on posters, run the file steganography check and read the noticeboard.' ],
 		10 => [ 'Delete posts and files, spoiler images, and ban &mdash; up to <b>Ban &amp; Delete all posts by this IP on the board</b> (B&amp;D++). The cross-board version stays with Mods and up.',
-			'Next to a post you only see the address and the FP hash, each as far as your role allows. Everything else is on the IP and device pages.',
-			'You see posters <b>cloaked</b>. A tiny <b>cloak</b> in front of an address or fingerprint means it is a hash that stands for the real value. The same visitor always gets the same cloak, so you can still compare posts, open their page and ban them. Mods see real addresses and cloaked fingerprints; Managers and up see everything.',
 			'<b>New: tick several posts</b> in a thread or on a board page and a bar appears. It deletes them, deletes or spoilers their files, bans everyone who made them, or deletes every reply those people made in the thread.',
 			'<b>New: Ban reporter</b> in the report queue, for people who send false reports. It also removes everything else they reported.',
 			'Your ban form is the short one: IP/subnet, reason, length, boards, <b>Also block</b> and <b>Show this post in the ban list</b>. The Screamer / Blacklist ban types, the public attached message and the fingerprint .txt are Mod-and-up options.',
@@ -95,6 +103,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>New on device pages:</b> the verdict points out a clock that does not fit the country the visitor connects from (usually a VPN, or someone travelling), two different languages, typing with a machine\'s rhythm, and more than four networks in a day. These are hints and cost no trust. Two new spoof tells do cost trust: a report that is <b>an exact copy</b> of another visitor\'s, and a script that <b>only claims to be a browser</b>.',
 			'An alert of the type <b>Flood</b> means the site noticed far more requests than usual and is checking new visitors by itself. Search is closed until it is over. You do not have to do anything.',
 			'An alert can also say that a poster looks like <b>the same computer as a banned device</b> with another browser. That is a hint, not proof: two people in one home can look the same. Nobody is blocked because of it, so compare the posts before you act.',
+			'<b>New on device pages: Same browser.</b> Firefox changes its fingerprint every time it starts, and a browser update can change it too. Other fingerprints with the same cookie are now listed on that line. They are one visitor, not alts.',
+			'<b>Better at recognising Firefox.</b> A banned visitor who deletes their cookies or updates their browser now usually raises a near match alert; before, Firefox users slipped through. Expect more alerts, and compare the posts before you act: two people can have the same kind of computer.',
 			'What happens to a near match is set on the <b>Blocks</b> page: <b>Warn</b> (the default) or <b>Enforce</b>, which also bans the match. Devices that many people share are never matched this way.',
 			'An IP page lists every fingerprint seen there again, including visitors known only by a cookie. A browser that staff have used is marked (staff).',
 			'Post on the noticeboard.' ],
@@ -122,6 +132,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>New in Site settings:</b> how long a new visitor has to wait before they can read a restricted thread. The default is 24 hours.',
 			'If a staff login may have been stolen, use <b>Log out all other staff</b> on the Manage users page.' ],
 		40 => [ 'You own the site. <b>Changed:</b> your role was called Root. These are yours alone: JSID, the config editor, themes, raw HTML, the keys on <b>APIs &amp; integrations</b>, everyone\'s private messages, the full visitor fingerprint data and the Schizo reset.',
+			'<b>New: Roles &amp; permissions</b> (Users &amp; staff on the dashboard). Choose the lowest role that may do each thing. Only you can open the page. Whoever gains or loses something gets a new role guide that says so.',
 			'Only you can appoint Managers. There is one Admin: if you promote a Manager, they become the Admin and you become a Manager, so the site asks first.',
 			'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you. Everyone else only ever sees their own inbox.',
 			'Open and export visitor fingerprint data.',
@@ -139,6 +150,12 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		if ($rank <= $type) $mine = array_merge($mine, $items);
 	}
 	$out .= $section('What you do', $list($mine));
+
+	if ($gained || $lost) {
+		$labels = fn(array $names) => '<ul><li>' . implode('</li><li>', array_map('htmlspecialchars', $names)) . '</li></ul>';
+		$out .= $section('Changed on this site', '<p>The Admin changed what your role may do. Where this differs from the rest of the guide, this counts.</p>'
+			. ($gained ? '<p>You may now also:</p>' . $labels($gained) : '') . ($lost ? '<p>You may no longer:</p>' . $labels($lost) : ''));
+	}
 
 	$out .= $section('Pass holders in the queues', $list([
 		"Pass holders' media and links now go through the same MPA and LPA queues as everyone else. Their items are floated to the top of the queue and marked <b>PASS &middot; priority</b> &mdash; review those first.",
@@ -248,8 +265,11 @@ function imgboard_deliver_role_guide(array $mod): bool {
 	// current guide.
 	if (imgboard_roleguide_optout($id)) return false;
 	$key = 'role_guide_' . $id;
-	// The stored marker is "<rank>:<guide version>"; a change in either re-delivers.
+	// The stored marker is "<rank>:<guide version>", plus a hash of what the Admin changed for the
+	// role. A change in any of them re-delivers.
 	$want = $type . ':' . IMGBOARD_ROLE_GUIDE_VERSION;
+	$changes = imgboard_role_guide_changes($type);
+	if ($changes !== [[], []]) $want .= ':' . substr(hash('sha256', json_encode($changes)), 0, 12);
 	if (imgboard_setting_get($key) === $want) return false;
 
 	// Claim before sending: of simultaneous page loads, only the one that changes the row sends.

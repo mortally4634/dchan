@@ -287,9 +287,6 @@
 	$config['imgboard_block_darknet_links'] = false;
 	// Optional explicit Tor exit-node IP list (checked in addition to the Cloudflare T1 label).
 	$config['imgboard_tor_exits']           = array();
-	// Minimum staff rank allowed to post darknet links when the link block is on; everyone
-	// below (regular users and pass members included) is refused. JANITOR by default.
-	$config['mod']['post_darknet_links']    = 10;
 	$config['error']['darknet_link']        = 'Links to darknets are not allowed here.';
 	$config['error']['tor_blocked']         = 'Access over Tor is not allowed here.';
 	$config['error']['i2p_blocked']         = 'Access over I2P is not allowed here.';
@@ -2055,6 +2052,9 @@
 	// a permission set in inc/mod/ would be gone by then.
 	$config['mod']['approve_files'] = MEDIATOR;
 	$config['mod']['approve_links'] = MEDIATOR;
+	// Post darknet links while $config['imgboard_block_darknet_links'] is on. Everyone below, pass
+	// holders included, is refused.
+	$config['mod']['post_darknet_links'] = JANITOR;
 	$config['mod']['edit_blocklists'] = MOD;
 	$config['mod']['suggest_blocklists'] = JANITOR;
 	$config['mod']['upgrade_db'] = MANAGER;

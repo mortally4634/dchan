@@ -488,8 +488,8 @@ function mod_edit_board(Context $ctx, $boardName) {
 
 	if (isset($_POST['title'], $_POST['subtitle'])) {
 		if (isset($_POST['delete'])) {
-			if (!hasPermission($config['mod']['manageboards'], $board['uri']))
-				error($config['error']['deleteboard']);
+			if (!hasPermission($config['mod']['deleteboard'], $board['uri']))
+				error($config['error']['noaccess']);
 
 			$query = prepare('DELETE FROM ``boards`` WHERE `uri` = :uri');
 			$query->bindValue(':uri', $board['uri']);
@@ -1073,10 +1073,11 @@ function mod_ip(Context $ctx, $cip) {
 	$args['posts'] = [];
 
 	// Device fingerprints seen at this address, so the picture is complete from the IP
-	// page too (the reverse of the IPs already listed on each ?/fp page). Needs the same
-	// rank that lets a mod open a ?/fp page at all; each entry links straight to it.
+	// page too (the reverse of the IPs already listed on each ?/fp page). Only for staff who see
+	// addresses or ban by them: for anyone else it would tell whose address a cloak stands for.
 	$args['fp_keys'] = [];
-	if (hasPermission($config['mod']['fp_hashed']) && function_exists('imgboard_fp_seen_at')) {
+	$may_link = hasPermission($config['mod']['fp_hashed']) && (hasPermission($config['mod']['show_ip']) || hasPermission($config['mod']['ban']));
+	if ($may_link && function_exists('imgboard_fp_seen_at')) {
 		try {
 			foreach (imgboard_fp_seen_at($ip) as $k => $by_staff) {
 				$k = (string)$k; // an all-digit key comes back as a number
@@ -1158,7 +1159,7 @@ function mod_ip(Context $ctx, $cip) {
 			$n['scope_label'] = $ip; $n['scope_url'] = '?/IP/' . $cip;
 			$notes[] = $n;
 		}
-		if (function_exists('imgboard_fp_seen_at') && function_exists('imgboard_fp_cookies')) {
+		if ($may_link && function_exists('imgboard_fp_seen_at') && function_exists('imgboard_fp_cookies')) {
 			try {
 				$keys = [];
 				foreach (array_keys(imgboard_fp_seen_at($ip)) as $k) { foreach (imgboard_fp_cookies((string)$k) as $c) { $keys[$c] = true; } }
@@ -2387,6 +2388,8 @@ function mod_user_new(Context $ctx) {
 		// Imgboard: only the owner (Admin, 40) may create a Manager (30) or hand over the Admin role.
 		if ($type >= 30 && (int)($mod['real_type'] ?? $mod['type'] ?? 0) !== 40)
 			error('Only the Admin can appoint a Manager or hand over the Admin role.');
+		if (!imgboard_may_give_role($mod, $type))
+			error('You can only give roles below your own.');
 
 		if (function_exists('imgboard_require_strong_password'))
 			imgboard_require_strong_password($_POST['password']);
@@ -2535,6 +2538,8 @@ function mod_user_promote(Context $ctx, $uid, $action) {
 	// Imgboard: only the owner (Admin, 40) may appoint a Manager (30) or hand over the Admin role.
 	if ($new_group >= 30 && (int)($actor['real_type'] ?? $actor['type'] ?? 0) !== 40)
 		error('Only the Admin can appoint a Manager or hand over the Admin role.');
+	if (!imgboard_may_give_role($actor, (int)$new_group))
+		error('You can only give roles below your own.');
 
 	$query = prepare("UPDATE ``mods`` SET `type` = :group_value WHERE `id` = :id");
 	$query->bindValue(':id', $uid);

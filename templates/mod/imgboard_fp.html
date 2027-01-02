@@ -16,7 +16,7 @@
 	<p>Nothing on record for <code>FP {{ can_raw ? '' : 'cloak ' }}{{ tag|e }}</code>.</p>
 {% else %}
 	<p>
-		[<a href="?/search/posts/{{ hash|e }}">Search posts</a>]
+		{% if mod|hasPermission(config.mod.search) %}[<a href="?/search/posts/{{ hash|e }}">Search posts</a>]{% endif %}
 		{% if report_text %}
 			[<a href="#" onclick="return imgboardCopyReport(this)">Copy report</a>]
 			[<a href="?/fp/{{ hash|e }}&amp;format=txt" download="fingerprint-{{ hash|e }}.txt">Download .txt</a>]
@@ -85,6 +85,11 @@
 		{% if can_ip %}
 			<tr><td class="k">IPs</td><td>{% for ip in ips %}<a href="?/IP/{{ ip|e }}">{{ ip|e }}</a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
 			<tr><td class="k">Cookies</td><td>{% for c in cookie_ids %}<a href="?/{{ can_raw ? 'search/posts/' : 'fp/' }}{{ c|fp_ref|e }}"><code>{{ c|fp_id(12) }}</code></a>{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
+		{% endif %}
+		{% if earlier %}
+			<tr id="earlier"><td class="k">Same browser</td><td>{{ earlier|length }} other fingerprint{{ earlier|length == 1 ? '' : 's' }} with the same cookie:
+				{% for e in earlier|slice(0, 10) %}<a href="?/fp/{{ e.hash|fp_ref|e }}">{{ e.hash|fp_show }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if earlier|length > 10 %} and {{ earlier|length - 10 }} more{% endif %}
+				<br><span class="unimportant">A browser update changes the fingerprint, and Firefox changes it at every start. These are not alts.</span></td></tr>
 		{% endif %}
 		{% if trust is not null %}
 			<tr><td class="k">Trust</td><td>
@@ -199,7 +204,7 @@
 		(<a href="?/fp/{{ ban_near.device|e }}" style="color:#fff;text-decoration:underline;">{{ ban_near.tag|e }}</a>,
 		{{ ban_near.score }}% identity match{% if ban_near.board %} on /{{ ban_near.board|e }}/{% else %} site-wide{% endif %})
 		&mdash; ban #{{ ban_near.ban_id }}: {{ ban_near.reason }}
-		<span style="font-weight:normal">({{ ban_near_mode == 'enforce' ? 'enforced: this device is blocked too' : 'detection only (not enforced)' }}{% if ban_near.common %}; this kind of device is common here, so it may be someone else{% endif %})</span>
+		<span style="font-weight:normal">({{ ban_near_mode == 'enforce' ? 'enforced: this device is blocked too' : 'detection only (not enforced)' }}{% if ban_near.updated %}; the browser has another version than the banned one{% endif %}{% if ban_near.common %}; this kind of device is common here, so it may be someone else{% endif %})</span>
 	</p>
 	{% endif %}
 
@@ -233,7 +238,7 @@
 			{% for r in rarity %}
 			<tr>
 				<td class="k">{{ r.group|e }}</td>
-				<td class="k">{% if r.unique %}<span class="capcode">unique (1 device)</span>{% else %}{{ r.count }} devices{% endif %}</td>
+				<td class="k">{% if r.unique %}<span class="capcode">unique (1 visitor)</span>{% else %}{{ r.count }} visitors{% endif %}</td>
 				<td class="k">{{ r.weight }}</td>
 			</tr>
 			{% endfor %}
@@ -248,7 +253,7 @@
 		Scored on the DTEG precise identity vector (per-signal sub-hashes). <b>Conf</b> is the
 		rarity-weighted confidence (agreement on <em>rare</em> signals counts far more than on common
 		ones); <b>overlap</b> is the plain weighted match. A high score with a different cookie/IP is a
-		strong ban-evasion / alt tell; <b>shares ID</b> means it also shares a network or cookie. <b>Common</b> means many devices look like this,
+		strong ban-evasion / alt tell. What a <b>browser update</b> is known to change hardly counts. <b>Shares ID</b> means it also shares a network or cookie. <b>Common</b> means many devices look like this,
 		so it may be a different person.
 	</p>
 	<table class="modlog">
@@ -257,9 +262,9 @@
 		<tr>
 			<td class="k"><b>{{ m.confidence is defined ? m.confidence : m.score }}%</b>{% if m.rare_hit %} <span class="capcode" title="matched {{ m.rare_hit }} signal(s) that almost no other device shares">★{{ m.rare_hit }}</span>{% endif %}</td>
 			<td class="k">{{ m.score }}%{% if m.exact %} <span class="capcode">[exact]</span>{% endif %}{% if m.common %} <span class="quote">common</span>{% endif %} <span class="unimportant">({{ m.shared }} grp)</span></td>
-			<td class="k"><a href="?/fp/{{ m.hash|e }}">{{ m.tag|e }}</a></td>
+			<td class="k"><a href="?/fp/{{ m.hash|e }}">{{ m.tag|e }}</a>{% if m.more %} <span class="unimportant">+{{ m.more }} more of this browser</span>{% endif %}</td>
 			<td class="k">{% if m.hard %}<span class="capcode">yes</span>{% else %}<span class="unimportant">signal only</span>{% endif %}</td>
-			<td>{% for d in m.diff %}<span class="quote">{{ d|e }}</span>{% if not loop.last %} {% endif %}{% else %}<span class="unimportant">nothing</span>{% endfor %}</td>
+			<td>{% for d in m.diff %}<span class="quote">{{ d|e }}</span>{% if not loop.last %} {% endif %}{% else %}<span class="unimportant">nothing</span>{% endfor %}{% if m.updated %} <span class="unimportant">(browser update: {{ m.updated|join(', ')|e }})</span>{% endif %}</td>
 			{% if can_ip %}<td class="k">{% if m.ip %}<a href="?/IP/{{ m.ip|e }}">{{ m.ip|e }}</a>{% endif %}</td>{% endif %}
 			<td class="k">{{ m.last|date('Y-m-d H:i') }}</td>
 			<td class="k">{{ m.trust is null ? '?' : m.trust }}</td>
@@ -278,7 +283,7 @@
 		<tr><th>Fingerprint</th><th>Browser</th>{% if can_ip %}<th>Last IP</th>{% endif %}<th>Last seen</th><th>How sure</th></tr>
 		{% for m in same_machine %}
 		<tr>
-			<td class="k"><a href="?/fp/{{ m.hash|e }}">{{ m.tag|e }}</a></td>
+			<td class="k"><a href="?/fp/{{ m.hash|e }}">{{ m.tag|e }}</a>{% if m.more %} <span class="unimportant">+{{ m.more }} more of this browser</span>{% endif %}</td>
 			<td>{{ m.browser|e }}</td>
 			{% if can_ip %}<td class="k"><a href="?/IP/{{ m.ip|e }}">{{ m.ip|e }}</a></td>{% endif %}
 			<td class="k">{{ m.last|date('Y-m-d H:i') }}</td>

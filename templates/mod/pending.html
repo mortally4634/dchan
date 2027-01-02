@@ -39,7 +39,7 @@
 					<div style="padding:4px 2px;">
 						{% if p.subject %}<strong>{{ p.subject|e }}</strong> {% endif %}
 						{% if p.name %}<span class="unimportant">by {{ p.name|e }}</span> {% endif %}
-						<span class="unimportant">&middot; {{ p.num_files }} file(s) &middot; {% if mod|hasPermission(config.mod.show_ip, p.board) %}{{ p.ip|e }}{% else %}IP:{{ p.ip|cloaked_ip }}{% endif %} &middot; {{ p.time|date('Y-m-d H:i') }}</span>
+						<span class="unimportant">&middot; {{ p.num_files }} file(s) &middot; {% if mod|hasPermission(config.mod.show_ip, p.board) %}{{ p.ip|e }}{% else %}IP:{{ p.ip|cloaked_ip }}{% endif %}{% if mod|hasPermission(config.mod.fp_hashed, p.board) %}{% set fpk = p.fp_hash|fp_key(p.cookie_id) %}{% if fpk %} &middot; FP: <a href="?/fp/{{ fpk|fp_ref }}">{{ fpk|fp_show }}</a>{% endif %}{% endif %} &middot; {{ p.time|date('Y-m-d H:i') }}</span>
 						<div style="margin-top:4px;white-space:pre-wrap;word-break:break-word;">{{ p.body_preview|e }}</div>
 					</div>
 				</fieldset>

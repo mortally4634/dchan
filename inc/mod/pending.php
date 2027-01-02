@@ -24,6 +24,7 @@ defined('TINYBOARD') or exit;
 require_once __DIR__ . '/dteg-browser.php';
 require_once __DIR__ . '/dteg-insight.php';
 require_once __DIR__ . '/site-settings.php';
+require_once __DIR__ . '/roles.php';
 require_once __DIR__ . '/two-step.php';
 require_once dirname(__DIR__) . '/sanitize.php';
 
@@ -533,7 +534,7 @@ function mod_pending_all(Context $ctx) {
 	$ppa_board_toggles = [];
 	if ($may_posts) {
 		imgboard_ppa_table();
-		if ($q = query("SELECT `id`,`board`,`thread`,`is_op`,`subject`,`name`,`body_preview`,`num_files`,`ip`,`time` FROM ``imgboard_pending_posts`` ORDER BY `time` ASC")) {
+		if ($q = query("SELECT `id`,`board`,`thread`,`is_op`,`subject`,`name`,`body_preview`,`num_files`,`ip`,`cookie_id`,`fp_hash`,`time` FROM ``imgboard_pending_posts`` ORDER BY `time` ASC")) {
 			$pending_posts = $q->fetchAll(PDO::FETCH_ASSOC);
 		}
 		foreach ($pending_posts as &$pp) {
@@ -5098,7 +5099,7 @@ function imgboard_fp_activity(string $key): array {
 		if (!hasPermission($config['mod']['ppa_approve'] ?? 10, $p['board'])) continue;
 		$counts['held']++;
 		if ($p['ip']) $ips[$p['ip']] = true;
-		$add('Held', $p['time'], $p['board'], $p['ip'], $p['subject'] . ' ' . $p['body_preview'], '?/pending-posts');
+		$add('Held', $p['time'], $p['board'], $p['ip'], $p['subject'] . ' ' . $p['body_preview'], '?/pending#pending-posts');
 	}
 
 	// The history keeps every submission, so one with no post left was deleted, pruned or refused.
@@ -5281,6 +5282,10 @@ const IMGBOARD_FP_PRECISE_WEIGHTS = [
 	'look' => 8, 'glyphs' => 10, 'added' => 10,
 ];
 
+// Signals that a browser update changed in recordings of Chrome 152 to 160 and Firefox 153 to 162
+// on one computer (2027-01). Fonts, glyphs, text, screen, canvas and the rest stayed the same.
+const IMGBOARD_FP_UPDATE_GROUPS = ['webgl', 'audio', 'codecs', 'css', 'look'];
+
 // The high-entropy, hardware-rooted groups used to SELECT match candidates from the
 // signal index (two devices that share one of these are worth scoring in full). Soft,
 // OS-shared groups (css/intl/math/hw/screen) are great for scoring but too common to
@@ -5314,7 +5319,7 @@ function imgboard_fp_sig_table(): void {
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
-// Project a device's precise vector ([grp => subhash]) into the index. Called from
+// Project a device's vector from imgboard_fp_vector() ([grp => subhash], '' = forget it) into the index. Called from
 // fp.php on each report (hot path, cheap: a handful of upserts) and lazily from the
 // mod view to backfill devices recorded before the index existed.
 function imgboard_fp_sig_index(string $stable_hash, $vector, ?int $now = null): void {
@@ -5325,10 +5330,15 @@ function imgboard_fp_sig_index(string $stable_hash, $vector, ?int $now = null): 
 	try {
 		$q = prepare("INSERT INTO ``imgboard_fp_sig`` (`stable_hash`, `grp`, `subhash`, `last_seen`)
 			VALUES (:s, :g, :h, :t) ON DUPLICATE KEY UPDATE `subhash` = :h2, `last_seen` = :t2");
+		$gone = prepare("DELETE FROM ``imgboard_fp_sig`` WHERE `stable_hash` = :s AND `grp` = :g");
 		foreach ($vector as $g => $h) {
 			$g = substr(preg_replace('/[^a-z0-9]/i', '', (string)$g), 0, 16);
 			$h = substr(preg_replace('/[^a-f0-9]/i', '', (string)$h), 0, 16);
-			if ($g === '' || $h === '' || ($g === 'voices' && $h === IMGBOARD_FP_NO_VOICES)) { continue; }
+			if ($g === '' || ($g === 'voices' && $h === IMGBOARD_FP_NO_VOICES)) { continue; }
+			if ($h === '') {
+				$gone->execute([':s' => $stable_hash, ':g' => $g]);
+				continue;
+			}
 			$q->bindValue(':s', $stable_hash);
 			$q->bindValue(':g', $g);
 			$q->bindValue(':h', $h);
@@ -5348,25 +5358,47 @@ function imgboard_fp_sig_population(): int {
 	} catch (\Throwable $e) { return 0; }
 }
 
-// Rarity (k-anonymity) of each group's sub-hash: how many distinct devices share it.
-// A count of 1 means this signal is unique to this device across the whole index.
+// Rarity (k-anonymity) of each group's sub-hash: how many visitors share it.
+// A count of 1 means nobody else on record has it.
 function imgboard_fp_sig_rarity($vector): array {
 	if (!is_array($vector) || !$vector) { return []; }
 	imgboard_fp_sig_table();
 	$out = [];
 	try {
-		$q = prepare("SELECT COUNT(DISTINCT `stable_hash`) FROM ``imgboard_fp_sig`` WHERE `grp` = :g AND `subhash` = :h");
-		foreach ($vector as $g => $h) {
-			$g = substr(preg_replace('/[^a-z0-9]/i', '', (string)$g), 0, 16);
+		foreach (array_intersect_key($vector, IMGBOARD_FP_PRECISE_WEIGHTS) as $g => $h) {
 			$h = substr(preg_replace('/[^a-f0-9]/i', '', (string)$h), 0, 16);
-			if ($g === '' || $h === '') { continue; }
-			$q->bindValue(':g', $g);
-			$q->bindValue(':h', $h);
-			$q->execute();
-			$out[$g] = (int)$q->fetchColumn();
+			if ($h !== '') { $out[$g] = imgboard_fp_sig_holders($g, $h); }
 		}
 	} catch (\Throwable $e) { return []; }
 	return $out;
+}
+
+// How many visitors have this sub-hash. One browser can leave many fingerprints (Firefox makes a
+// new one at every start), so this takes the lowest of fingerprints, cookies and addresses.
+function imgboard_fp_sig_holders(string $group, string $subhash): int {
+	$q = prepare("SELECT COUNT(DISTINCT `stable_hash`) FROM ``imgboard_fp_sig`` WHERE `grp` = :g AND `subhash` = :h");
+	$q->execute([':g' => $group, ':h' => $subhash]);
+	$devices = (int)$q->fetchColumn();
+	if ($devices < 2) { return $devices; }
+	$q = prepare("SELECT DISTINCT s.`stable_hash`, f.`cookie_id`, f.`ip` FROM ``imgboard_fp_sig`` s
+		INNER JOIN ``imgboard_fp`` f ON f.`stable_hash` = s.`stable_hash`
+		WHERE s.`grp` = :g AND s.`subhash` = :h LIMIT " . IMGBOARD_FP_HOLDER_ROWS);
+	$q->execute([':g' => $group, ':h' => $subhash]);
+	$rows = $q->fetchAll(PDO::FETCH_ASSOC);
+	return $rows && count($rows) < IMGBOARD_FP_HOLDER_ROWS ? min($devices, imgboard_fp_count_people($rows)) : $devices;
+}
+const IMGBOARD_FP_HOLDER_ROWS = 2000; // with more sightings than this it is common anyway
+
+// The most people these sightings (stable_hash, cookie_id, ip) can reasonably stand for.
+function imgboard_fp_count_people(array $rows): int {
+	$cookies = []; $addresses = [];
+	foreach ($rows as $r) {
+		$cookie = (string)$r['cookie_id'] !== '' ? 'c' . $r['cookie_id'] : 's' . $r['stable_hash'];
+		$cookies[$cookie] = true;
+		// the address itself, not its network: phones of one carrier share a network
+		$addresses[imgboard_net_key((string)$r['ip']) !== '' ? imgboard_client_key((string)$r['ip']) : $cookie] = true;
+	}
+	return min(count($cookies), count($addresses));
 }
 
 // Overall uniqueness verdict for a device from its per-signal rarity + population.
@@ -5396,8 +5428,8 @@ function imgboard_fp_uniqueness($vector, array $rarity, int $population): array 
 
 // Quick "possibly linked" counts for list / IP views: how many OTHER devices share at
 // least one RARE strong signal with each given device (one that thousands of identical
-// phones or every Chrome on Linux has says nothing about the person). An index self-join, one query for the
-// whole batch -- a cheap indicator; the ?/fp near-match panel does the full weighted
+// phones or every Chrome on Linux has says nothing about the person). Fingerprints with the same
+// cookie are the same browser and do not count. An index self-join, one query for the whole batch -- a cheap indicator; the ?/fp near-match panel does the full weighted
 // scoring. Returns [stable_hash => count].
 function imgboard_fp_signal_alt_counts(array $stables): array {
 	global $pdo;
@@ -5418,6 +5450,8 @@ function imgboard_fp_signal_alt_counts(array $stables): array {
 					GROUP BY p.`grp`, p.`subhash` HAVING COUNT(*) <= " . IMGBOARD_FP_COMMON_DEVICES . ") r
 				ON r.`grp` = a.`grp` AND r.`subhash` = a.`subhash`
 			WHERE a.`stable_hash` IN ($in) AND a.`grp` IN ($groups)
+				AND NOT EXISTS (SELECT 1 FROM ``imgboard_fp`` x JOIN ``imgboard_fp`` y ON y.`cookie_id` = x.`cookie_id`
+					WHERE x.`stable_hash` = a.`stable_hash` AND y.`stable_hash` = b.`stable_hash` AND x.`cookie_id` <> '')
 			GROUP BY a.`stable_hash`");
 		foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $r) { $out[$r['s']] = (int)$r['n']; }
 	} catch (\Throwable $e) { /* best-effort indicator */ }
@@ -5508,7 +5542,7 @@ function imgboard_fp_precise_ban_match(string $device, ?array $vector = null, ?i
 		$ban = $b->fetch(PDO::FETCH_ASSOC);
 	} catch (\Throwable $e) { return null; }
 	if (!$ban) { return null; }
-	$ban['precise'] = ['score' => $best['score'], 'device' => $best['device'], 'tag' => imgboard_fp_tag($best['device']), 'diff' => $best['diff'],
+	$ban['precise'] = ['score' => $best['score'], 'device' => $best['device'], 'tag' => imgboard_fp_tag($best['device']), 'diff' => $best['diff'], 'updated' => $best['updated'],
 		'common' => ($held = imgboard_fp_sig_rarity(array_intersect_key($vector, array_flip($best['same'])))) && min($held) > IMGBOARD_FP_COMMON_DEVICES];
 	return $ban;
 }
@@ -5529,20 +5563,25 @@ function imgboard_fp_rarity_boost(int $count): float {
 // `score` is the plain weighted overlap %. When $self_rarity (group => device-count)
 // is supplied, `confidence` re-weights each shared group by rarity, so a match that
 // agrees on the RARE signals reads as high-confidence even if a common one differs.
+// When only the version of the browser differs, signals that updates are known to change
+// (IMGBOARD_FP_UPDATE_GROUPS) hardly count against the match; they are listed in `updated`.
 function imgboard_fp_score_vector(array $self, array $other, int $min = 55, array $self_rarity = []): ?array {
 	$W = IMGBOARD_FP_PRECISE_WEIGHTS;
 	$matchedW = 0; $sharedW = 0; $shared = 0; $diff = []; $same = [];
 	$matchedC = 0.0; $sharedC = 0.0; $rareHit = 0;
+	$update = imgboard_fp_other_version((string)($self['build'] ?? ''), (string)($other['build'] ?? '')); $updated = [];
 	foreach ($W as $g => $w) {
 		$a = $self[$g] ?? ''; $b = $other[$g] ?? '';
 		if ($a === '' || $b === '') { continue; }
+		$expected = $update && $a !== $b && in_array($g, IMGBOARD_FP_UPDATE_GROUPS, true);
+		if ($expected) { $w /= 4; }
 		$boost = $self_rarity ? imgboard_fp_rarity_boost((int)($self_rarity[$g] ?? 0)) : 1.0;
 		$cw = $w * $boost;
 		$sharedW += $w; $sharedC += $cw; $shared++;
 		if ($a === $b) {
 			$matchedW += $w; $matchedC += $cw; $same[] = $g;
 			if ($boost >= 2.2) { $rareHit++; } // matched a signal <=2 devices share
-		} else { $diff[] = $g; }
+		} elseif ($expected) { $updated[] = $g; } else { $diff[] = $g; }
 	}
 	if ($sharedW < 24 || $shared < 3) { return null; }
 	$score = (int)round(100 * $matchedW / $sharedW);
@@ -5553,6 +5592,7 @@ function imgboard_fp_score_vector(array $self, array $other, int $min = 55, arra
 		'confidence' => $confidence,
 		'shared'     => $shared,
 		'diff'       => $diff,
+		'updated'    => $updated,
 		'same'       => $same,
 		'rare_hit'   => $rareHit,
 		'exact'      => $matchedW === $sharedW,
@@ -5563,10 +5603,10 @@ function imgboard_fp_score_vector(array $self, array $other, int $min = 55, arra
 // signal index to SELECT candidates (any device sharing a strong signal) across the
 // WHOLE table, then scores each from its indexed vector -- no `components` decrypt.
 // Falls back to a recent-window decrypt scan when the index is still empty.
-function imgboard_fp_precise_match(string $hash, array $self_components, array $self_ips = [], array $self_cookies = [], int $limit = 25, int $min = 55): array {
+// Fingerprints in $skip (the same browser, by its cookie) are left out.
+function imgboard_fp_precise_match(string $hash, array $self, array $self_ips = [], array $self_cookies = [], array $skip = [], int $limit = 25, int $min = 55): array {
 	global $pdo;
-	$self = $self_components['precise']['v'] ?? null;
-	if (!is_array($self) || !$self) { return []; }
+	if (!$self) { return []; }
 
 	$self_ips     = array_fill_keys(array_map(fn($a) => imgboard_client_key((string)$a), $self_ips), true);
 	$self_cookies = array_fill_keys(array_filter($self_cookies), true);
@@ -5576,7 +5616,7 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 	$self_rarity = imgboard_fp_sig_rarity($self);
 
 	// Staff devices are left out of the user-linkage view, as elsewhere.
-	$staff_stable = [];
+	$staff_stable = array_fill_keys($skip, true);
 	try {
 		if ($q = query("SELECT DISTINCT `stable_hash` FROM ``imgboard_staff_fp``")) {
 			foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $s) { $staff_stable[$s] = true; }
@@ -5633,6 +5673,7 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 				'common' => $held && min($held) > IMGBOARD_FP_COMMON_DEVICES,
 				'hash'  => $st,
 				'tag'   => imgboard_fp_tag($st),
+				'cookie' => $r['cookie_id'] ?? '',
 				'ip'    => $r['ip'] ?? null,
 				'last'  => (int)($r['last_seen'] ?? 0),
 				'trust' => isset($r['trust']) && $r['trust'] !== null ? (int)$r['trust'] : null,
@@ -5650,8 +5691,8 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 				$st = (string)$r['stable_hash'];
 				if ($st === $hash || isset($staff_stable[$st])) { continue; }
 				$comp  = json_decode((string)imgboard_fp_decrypt($r['components'] ?? ''), true);
-				$other = is_array($comp) ? ($comp['precise']['v'] ?? null) : null;
-				if (!is_array($other)) { continue; }
+				$other = is_array($comp) ? imgboard_fp_vector($comp) : [];
+				if (!$other) { continue; }
 				$sc = imgboard_fp_score_vector($self, $other, $min);
 				if ($sc === null) { continue; }
 				$hard = (!empty($r['ip']) && isset($self_ips[imgboard_client_key((string)$r['ip'])]))
@@ -5659,6 +5700,7 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 				$out[] = $sc + [
 					'hash'  => $st,
 					'tag'   => imgboard_fp_tag($st),
+					'cookie' => $r['cookie_id'],
 					'ip'    => $r['ip'],
 					'last'  => (int)$r['last_seen'],
 					'trust' => $r['trust'] === null ? null : (int)$r['trust'],
@@ -5669,9 +5711,9 @@ function imgboard_fp_precise_match(string $hash, array $self_components, array $
 	}
 
 	// Rank by confidence (rarity-weighted) first, then raw overlap, then breadth.
-	usort($out, fn($x, $y) => [$y['confidence'] ?? $y['score'], $y['score'], $y['shared']]
-		<=> [$x['confidence'] ?? $x['score'], $x['score'], $x['shared']]);
-	return array_slice($out, 0, $limit);
+	usort($out, fn($x, $y) => [$y['confidence'] ?? $y['score'], $y['score'], $y['shared'], $y['last']]
+		<=> [$x['confidence'] ?? $x['score'], $x['score'], $x['shared'], $x['last']]);
+	return array_slice(imgboard_fp_one_per_browser($out), 0, $limit);
 }
 
 function imgboard_fp_notes_table(): void {
@@ -6042,17 +6084,17 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 
 	// Near-pinpoint: other devices whose precise identity vector closely matches this
 	// one (same user across cookies/IPs/a spoofed signal). Manager-gated (raw signals).
+	$earlier = $can_ip ? imgboard_fp_same_browser($hash, array_keys($cookie_ids)) : [];
 	$near_matches = []; $rarity = []; $uniqueness = null; $cluster = null; $same_machine = [];
-	if ($can_raw && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
-		$vector = $components['precise']['v'];
+	$vector = $can_raw ? imgboard_fp_vector($components) : [];
+	if ($vector) {
 		// Backfill this device into the signal index (devices seen before the index, or
 		// whose beacon never reached fp.php, still get indexed when a mod opens the page).
-		$machine = imgboard_fp_machine_key($components);
-		imgboard_fp_sig_index($latest['stable_hash'] ?? $hash, $vector + ['machine' => $machine]);
-		$same_machine = imgboard_fp_same_machine((string)($latest['stable_hash'] ?? $hash), $machine,
+		imgboard_fp_sig_index($latest['stable_hash'] ?? $hash, $vector);
+		$same_machine = imgboard_fp_same_machine((string)($latest['stable_hash'] ?? $hash), $vector['machine'],
 			array_map(fn($a) => imgboard_net_key((string)$a), array_keys($ips)));
 
-		$near_matches = imgboard_fp_precise_match($hash, $components, array_keys($ips), array_keys($cookie_ids));
+		$near_matches = imgboard_fp_precise_match($hash, $vector, array_keys($ips), array_keys($cookie_ids), array_column($earlier, 'hash'));
 
 		// Rarity (k-anonymity) + overall uniqueness of this device across the index.
 		$population = imgboard_fp_sig_population();
@@ -6078,10 +6120,10 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	// Precise-match-aware bans: when the feature is on (warn or enforce), flag that this
 	// device near-matches a BANNED device's identity vector, so staff see the evasion.
 	$ban_near = null; $ban_near_mode = 'off';
-	if ($can_raw && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
+	if ($vector) {
 		$ban_near_mode = imgboard_fp_precise_ban_mode();
 		if ($ban_near_mode !== 'off') {
-			$bn = imgboard_fp_precise_ban_match($latest['stable_hash'] ?? $hash, $components['precise']['v']);
+			$bn = imgboard_fp_precise_ban_match($latest['stable_hash'] ?? $hash, $vector);
 			if ($bn !== null && isset($bn['precise'])) {
 				$ban_near = [
 					'ban_id' => (int)$bn['id'],
@@ -6091,6 +6133,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 					'reason' => $bn['reason'],
 					'board'  => $bn['board'],
 					'common' => $bn['precise']['common'],
+					'updated' => (bool)$bn['precise']['updated'],
 				];
 			}
 		}
@@ -6109,6 +6152,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'tells'       => $lies,
 		'sfs'         => $sfs && $sfs['listed'],
 		'alts'        => $cluster['strong'] ?? 0,
+		'earlier'     => count($earlier),
 		'browsers'    => count(array_filter($same_machine, fn($m) => !$m['common'])),
 		'machine_ban' => $can_bans && $can_raw && $latest ? imgboard_fp_machine_ban((string)$latest['stable_hash'], (string)$latest['ip'], '') : null,
 		'cookies'     => $can_ip ? count($cookie_ids) : 0,
@@ -6127,6 +6171,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 		'verdict'     => $verdict,
 		'browser'     => $browser,
 		'same_machine' => $same_machine,
+		'earlier'     => $earlier,
 		'timeline'    => $can_ip ? imgboard_fp_timeline($hash, $can_raw) : [],
 		'privacy'     => $can_ip ? $privacy : '',
 		'privacy_notes' => $can_raw && is_array($components['privacy']['notes'] ?? null) ? array_filter($components['privacy']['notes'], 'is_string') : [],
@@ -6348,15 +6393,17 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 	$L[] = '';
 	$L[] = '--- Suspected alts ' . str_repeat('-', 45);
 	$L[] = sprintf('%-17s: %s', 'Signal-linked', $alt_count . ' other device(s) share a rare signal');
-	if ($with_matches && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
-		$matches = imgboard_fp_precise_match($hash, $components, array_keys($ips), array_keys($cookie_ids), 15);
+	$earlier = array_column(imgboard_fp_same_browser($hash, array_keys($cookie_ids)), 'hash');
+	if ($earlier) $L[] = sprintf('%-17s: %s', 'Same browser', count($earlier) . ' other fingerprint(s) with its cookie: ' . $ids(array_fill_keys(array_slice($earlier, 0, 10), true)));
+	if ($with_matches && ($vector = imgboard_fp_vector($components))) {
+		$matches = imgboard_fp_precise_match($hash, $vector, array_keys($ips), array_keys($cookie_ids), $earlier, 15);
 		if ($matches) {
 			$L[] = sprintf('%-3s %-6s %-8s %-22s %-8s %s', '#', 'Conf', 'Overlap', 'Fingerprint', 'SharesID', 'Differs on');
 			$i = 1;
 			foreach ($matches as $m) {
 				$L[] = sprintf('%-3d %-6s %-8s %-22s %-8s %s', $i++,
 					(($m['confidence'] ?? $m['score']) . '%'), ($m['score'] . '%'), $can_raw ? $m['tag'] : $id($m['hash']),
-					(!empty($m['hard']) ? 'yes' : '-'), ($m['diff'] ? implode(',', $m['diff']) : 'nothing'));
+					(!empty($m['hard']) ? 'yes' : '-'), ($m['diff'] ? implode(',', $m['diff']) : 'nothing') . (!empty($m['updated']) ? ' (browser update: ' . implode(',', $m['updated']) . ')' : ''));
 			}
 		} else {
 			$L[] = '  (no close vector matches)';
@@ -6556,9 +6603,12 @@ function mod_imgboard_fp_intel(Context $ctx) {
 			JOIN (SELECT `grp`, `subhash` FROM ``imgboard_fp_sig`` WHERE `grp` IN ($strong)
 				GROUP BY `grp`, `subhash` HAVING COUNT(*) BETWEEN 2 AND " . IMGBOARD_FP_COMMON_DEVICES . ") r ON r.`grp` = a.`grp` AND r.`subhash` = a.`subhash`
 			WHERE a.`grp` IN ($strong) AND a.`last_seen` > $since
-			GROUP BY a.`stable_hash` ORDER BY n DESC LIMIT 20");
-		foreach (($q ? $q->fetchAll(PDO::FETCH_ASSOC) : []) as $r) {
-			$clusters[] = ['hash' => $r['s'], 'tag' => imgboard_fp_tag($r['s']), 'alts' => (int)$r['n']];
+			GROUP BY a.`stable_hash` ORDER BY n DESC LIMIT 100");
+		// counted again without other fingerprints of the same browser
+		$counts = imgboard_fp_signal_alt_counts($q ? $q->fetchAll(PDO::FETCH_COLUMN) : []);
+		arsort($counts);
+		foreach (array_slice(array_filter($counts), 0, 20, true) as $s => $n) {
+			$clusters[] = ['hash' => (string)$s, 'tag' => imgboard_fp_tag($s), 'alts' => $n];
 		}
 	} catch (\Throwable $e) {}
 

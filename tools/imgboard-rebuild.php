@@ -253,4 +253,6 @@ foreach (listBoards() as $b) {
 	echo "rebuilt /{$b['uri']}/\n";
 }
 
+if ($n = imgboard_fp_reindex()) echo "brought $n fingerprint(s) up to date\n";
+
 echo "imgboard-rebuild complete\n";

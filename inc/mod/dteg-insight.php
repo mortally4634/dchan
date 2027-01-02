@@ -180,6 +180,90 @@ function imgboard_fp_trust_from(array $tells): int {
 	return max(0, 100 - $sum);
 }
 
+/* ---- The identity vector ------------------------------------------------ */
+
+// A PNG as a data URL without the "deBG" chunk that Firefox adds: a random value, new at every
+// start, beside an unchanged picture. Must mirror plainPng() in dteg-collect.js.
+function imgboard_fp_plain_png(string $url): string {
+	$head = 'data:image/png;base64,';
+	if (strncmp($url, $head, strlen($head)) !== 0) return $url;
+	$b = (string)base64_decode(substr($url, strlen($head)), true);
+	$tag = strrpos($b, 'deBG');
+	if ($tag === false || $tag < 12) return $url;
+	$at = $tag - 4;
+	$end = $at + 12 + ord($b[$at + 2]) * 256 + ord($b[$at + 3]);
+	return $end + 12 === strlen($b) ? $head . base64_encode(substr($b, 0, $at) . substr($b, $end)) : $url;
+}
+
+// What is compared between devices: [group => sub-hash], '' where a stored value must go. Adds two
+// groups that are not scored: `machine` and `build` (browser and version). [] for a thin report.
+function imgboard_fp_vector(array $c): array {
+	$v = $c['precise']['v'] ?? null;
+	if (!is_array($v) || !$v) return [];
+	$v = array_map(fn($h) => is_string($h) ? $h : '', $v);
+	$short = fn(string $s) => substr(imgboard_fp_cyrb53($s), 0, 8);
+	$png = $c['canvas']['data'] ?? '';
+	if (is_string($png) && $png !== '' && empty($c['canvas']['noise']) && empty($c['canvas']['image']) && ($plain = imgboard_fp_plain_png($png)) !== $png) {
+		// From a page loaded before 2.8.4, which hashed the random chunk too.
+		$v['canvas'] = $short($short($plain));
+		$v['emoji'] = '';
+	}
+	$ua = imgboard_fp_ua_brief(is_string($c['nav']['userAgent'] ?? null) ? $c['nav']['userAgent'] : '');
+	$v['machine'] = imgboard_fp_machine_key($c);
+	$v['build'] = $ua['version'] === '' ? '00000000' : substr(md5($ua['browser'] . '|' . $ua['os']), 0, 4) . sprintf('%04x', min(65535, (int)$ua['version']));
+	return $v;
+}
+
+// True when two `build` values are the same browser on the same system in another version.
+function imgboard_fp_other_version(string $a, string $b): bool {
+	return strlen($a) === 8 && strlen($b) === 8 && $a !== $b && substr($a, 0, 4) === substr($b, 0, 4) && $a !== '00000000' && $b !== '00000000';
+}
+
+// Other fingerprints that came with one of these cookies, newest first. A cookie belongs to one
+// browser, so this is certain: an update or a restart of Firefox changed the fingerprint.
+function imgboard_fp_same_browser(string $device, array $cookies, int $limit = 200): array {
+	global $pdo;
+	$cookies = array_filter(array_map('strval', $cookies), fn($c) => $c !== '');
+	if (!$cookies) return [];
+	$in = implode(',', array_map([$pdo, 'quote'], $cookies));
+	$q = prepare("SELECT `stable_hash` AS `hash`, MIN(`first_seen`) AS `first`, MAX(`last_seen`) AS `last` FROM ``imgboard_fp``
+		WHERE `cookie_id` IN ($in) AND `stable_hash` <> :d GROUP BY `stable_hash` ORDER BY `last` DESC LIMIT " . $limit);
+	$q->execute([':d' => $device]);
+	return $q->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// One row per browser, the first of each; `more` = how many fingerprints were left out. Without a
+// cookie the address stands in for it.
+function imgboard_fp_one_per_browser(array $rows): array {
+	$out = [];
+	foreach ($rows as $r) {
+		$ip = (string)($r['ip'] ?? '');
+		$key = ($r['cookie'] ?? '') ?: (imgboard_net_key($ip) !== '' ? imgboard_client_key($ip) : $r['hash']);
+		if (isset($out[$key])) { $out[$key]['more']++; continue; }
+		$out[$key] = $r + ['more' => 0];
+	}
+	return array_values($out);
+}
+
+// Bring vectors stored before 2.8.4 up to date. Run by the rebuild after a deploy; finished ones are skipped.
+function imgboard_fp_reindex(int $max = 5000): int {
+	imgboard_fp_sig_table();
+	$q = query("SELECT MAX(f.`id`) FROM ``imgboard_fp`` f
+		INNER JOIN (SELECT `stable_hash` FROM ``imgboard_fp_sig`` GROUP BY `stable_hash` HAVING SUM(`grp` = 'build') = 0) s ON s.`stable_hash` = f.`stable_hash`
+		GROUP BY f.`stable_hash` LIMIT " . $max);
+	$done = 0;
+	$get = prepare("SELECT `stable_hash`, `components`, `last_seen` FROM ``imgboard_fp`` WHERE `id` = :i");
+	foreach ($q ? $q->fetchAll(PDO::FETCH_COLUMN) : [] as $id) {
+		$get->execute([':i' => $id]);
+		if (!$r = $get->fetch(PDO::FETCH_ASSOC)) continue;
+		$c = json_decode((string)imgboard_fp_decrypt($r['components']), true);
+		$v = is_array($c) ? imgboard_fp_vector($c) : [];
+		imgboard_fp_sig_index((string)$r['stable_hash'], $v ?: ['build' => '00000000'], (int)$r['last_seen']);
+		$done++;
+	}
+	return $done;
+}
+
 /* ---- The computer behind the browser ------------------------------------ */
 
 // A key for the machine rather than the browser: what Firefox and Chrome on one computer both
@@ -220,7 +304,8 @@ function imgboard_fp_device_nets(array $devices): array {
 
 // Devices on the same kind of computer and the same network that use a different browser.
 // 'common' = many computers on record look like this one, so it may well be somebody else.
-function imgboard_fp_same_machine(string $device, string $key, array $nets, int $limit = 20): array {
+// One row per browser, unless $every asks for each fingerprint.
+function imgboard_fp_same_machine(string $device, string $key, array $nets, int $limit = 20, bool $every = false): array {
 	global $pdo;
 	$nets = array_fill_keys(array_filter($nets), true);
 	if ($key === '' || !$nets) return [];
@@ -234,7 +319,7 @@ function imgboard_fp_same_machine(string $device, string $key, array $nets, int 
 	$brief = fn($ua) => imgboard_fp_ua_brief((string)$ua);
 	$in = implode(',', array_map([$pdo, 'quote'], array_map('strval', [...$found, $device])));
 	$info = [];
-	$q = query("SELECT t.`stable_hash`, t.`user_agent`, t.`components`, t.`last_seen`, t.`ip` FROM ``imgboard_fp`` t
+	$q = query("SELECT t.`stable_hash`, t.`user_agent`, t.`components`, t.`last_seen`, t.`ip`, t.`cookie_id` FROM ``imgboard_fp`` t
 		JOIN (SELECT MAX(`id`) AS `id` FROM ``imgboard_fp`` WHERE `stable_hash` IN ($in) GROUP BY `stable_hash`) m ON m.`id` = t.`id`");
 	foreach ($q ? $q->fetchAll(PDO::FETCH_ASSOC) : [] as $r) $info[$r['stable_hash']] = $r;
 	$name = function (string $d) use ($info) {
@@ -242,7 +327,7 @@ function imgboard_fp_same_machine(string $device, string $key, array $nets, int 
 		return $names[$d] ??= imgboard_browser_identify((array)json_decode((string)imgboard_fp_decrypt($info[$d]['components']), true), [], (string)$info[$d]['user_agent']);
 	};
 	$own = isset($info[$device]) ? $brief($info[$device]['user_agent'])['browser'] : '';
-	$out = [];
+	$out = []; $common = imgboard_fp_sig_holders('machine', $key) > IMGBOARD_FP_COMMON_MACHINES;
 	foreach ($found as $d) {
 		$d = (string)$d;
 		$b = isset($info[$d]) ? $brief($info[$d]['user_agent']) : null;
@@ -251,10 +336,10 @@ function imgboard_fp_same_machine(string $device, string $key, array $nets, int 
 		// so look closer, but only when both reports are new enough to be sure.
 		if ($b['browser'] === $own && !($name($device)['tested'] && $name($d)['tested'] && $name($device)['name'] !== $name($d)['name'])) continue;
 		$out[] = ['hash' => $d, 'tag' => imgboard_fp_tag($d), 'browser' => $name($d)['label'],
-			'ip' => $info[$d]['ip'], 'last' => (int)$info[$d]['last_seen'], 'common' => count($all) > IMGBOARD_FP_COMMON_MACHINES];
+			'ip' => $info[$d]['ip'], 'cookie' => $info[$d]['cookie_id'], 'last' => (int)$info[$d]['last_seen'], 'common' => $common];
 	}
 	usort($out, fn($a, $b) => $b['last'] <=> $a['last']);
-	return array_slice($out, 0, $limit);
+	return array_slice($every ? $out : imgboard_fp_one_per_browser($out), 0, $limit);
 }
 const IMGBOARD_FP_COMMON_MACHINES = 12;
 
@@ -262,7 +347,7 @@ const IMGBOARD_FP_COMMON_MACHINES = 12;
 // told, and nothing is ever blocked because of it.
 function imgboard_fp_machine_ban(string $device, string $ip, string $board): ?array {
 	$key = imgboard_fp_sig_vector($device)['machine'] ?? '';
-	$near = array_filter(imgboard_fp_same_machine($device, $key, [imgboard_net_key($ip)], 100), fn($m) => !$m['common']);
+	$near = array_filter(imgboard_fp_same_machine($device, $key, [imgboard_net_key($ip)], 100, true), fn($m) => !$m['common']);
 	if (!$near) return null;
 	global $pdo;
 	imgboard_fp_ban_ids_table();
@@ -288,7 +373,8 @@ function imgboard_fp_verdict(array $f): array {
 
 	if (!empty($f['active_bans'])) $act[] = 'Has ' . $n($f['active_bans'], 'active ban', 'active bans') . '.';
 	if (!empty($f['ban_near'])) {
-		$line = 'Matches a banned device by ' . $f['ban_near']['score'] . '% (FP ' . $f['ban_near']['tag'] . ', ban #' . $f['ban_near']['ban_id'] . ').';
+		$line = 'Matches a banned device by ' . $f['ban_near']['score'] . '% (FP ' . $f['ban_near']['tag'] . ', ban #' . $f['ban_near']['ban_id'] . ').'
+			. (!empty($f['ban_near']['updated']) ? ' The browser has another version than the banned one.' : '');
 		if (!empty($f['ban_near']['common'])) $watch[] = $line . ' That kind of device is common here, so this may be a different person.';
 		else $act[] = $line;
 	}
@@ -308,6 +394,7 @@ function imgboard_fp_verdict(array $f): array {
 	}
 	if (!empty($f['privacy'])) $info[] = 'Privacy protection: ' . $f['privacy'] . '. This is not suspicious by itself.';
 	foreach ($f['hints']['info'] ?? [] as $line) $info[] = $line;
+	if (!empty($f['earlier'])) $info[] = 'The same browser is on record with ' . $n($f['earlier'], 'other fingerprint', 'other fingerprints') . '. Updates change it, and Firefox changes it at every start.';
 	if (($f['networks'] ?? 0) > 1) $info[] = 'Seen on ' . $f['networks'] . ' networks.';
 	$age = !empty($f['first']) ? time() - (int)$f['first'] : 0;
 	$new = $age < 86400;

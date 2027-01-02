@@ -63,7 +63,7 @@
 		var canvasNoise = !!(c.canvas && c.canvas.noise), audioNoise = !!(c.audio && c.audio.noise);
 
 		// --- strong: tied to the physical GPU / audio stack / rasteriser ---
-		v.canvas = canvasNoise ? '' : sub([pick(c, 'canvas', 'hash')]);
+		v.canvas = canvasNoise ? '' : sub([pick(c, 'canvas', 'image') || pick(c, 'canvas', 'hash')]);
 		v.audio  = audioNoise ? '' : sub([pick(c, 'audio', 'hash')]);
 		v.webgl  = sub([
 			pick(c, 'webgl', 'unmaskedRenderer') || pick(c, 'webgl', 'renderer'),

@@ -72,11 +72,11 @@
 	//                                breakdown. Everyone below gets a cloak: a second hash, marked
 	//   show_ip     (Mod, 20)      - real IP + fp tag + ALT flag (set in config.php);
 	//                                ?/fp/ adds addresses, cookies and sightings
-	//   fp_hashed   (Janitor, 10)  - hashed IP + fp tag; ?/fp/ shows posts only
-	//   fp_ip_token (Mediator, 5)  - only a super-hashed IP token, nothing else
+	//   fp_hashed   (Mediator, 5)  - cloaked IP + cloaked fp; ?/fp/ shows posts only
+	//   fp_ip_token (Mediator, 5)  - a cloaked IP only, for roles without fp_hashed
 	$config['mod']['fp_raw']      = 30; // Manager
 	$config['mod']['fp_staff']    = 20; // Mod: staff accounts seen on a fingerprint
-	$config['mod']['fp_hashed']   = 10; // Janitor
+	$config['mod']['fp_hashed']   = 5;  // Mediator
 	$config['mod']['fp_ip_token'] = 5;  // Mediator
 	$config['mod']['fp_trust']    = 10; // Janitor: add/remove a staff trust adjustment on a fingerprint
 	// Fingerprint bans: besides the per-browser cookie, also match the device fingerprint
@@ -218,6 +218,9 @@
 	$config['mod']['site_settings'] = 30; // MANAGER
 	$config['mod']['custom_pages']['/settings']                            = 'secure_POST site_settings';
 
+	// What each role may do (inc/permissions.php). Admin only, checked in the handler.
+	$config['mod']['custom_pages']['/roles']                               = 'secure_POST roles';
+
 	// Cloudflare attack mode switch. The keys are set at ?/apis.
 	$config['mod']['attack_mode'] = 30; // MANAGER
 	$config['mod']['custom_pages']['/attack-mode']                         = 'secure_POST attack_mode';
@@ -309,7 +312,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.8.3';
+	$config['imgboard_dchan_version']     = '2.8.4';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.

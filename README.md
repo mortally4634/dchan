@@ -212,6 +212,9 @@ Linear levels: Mediator 5 < Janitor 10 < Mod 20 < Manager 30 < Admin 40.
 - Before 2.7.7 the owner was called Root, with Admin (30) and Manager (35) below. The first rebuild converts accounts and posts.
 
 A permission is a minimum level, so lowering one also grants it to every higher rank.
+The Admin changes them at `?/roles` ("Roles & permissions" on the dashboard): pick the lowest role that may do each thing.
+Only differences from the config files are stored. The config editor, themes, raw HTML, SQL and Schizo are never offered there.
+A new permission needs a line in `inc/permissions.php`; a site lists its own with `$config['mod']['more_permissions']`.
 New sensitive features should pick an explicit level in `inc/instance-config.php`.
 
 ### Approval systems
@@ -260,11 +263,15 @@ A poster account, separate from staff accounts. Managers rename it on `?/passes`
   the address is stored with an answer (`?/edit-privacy`).
 
 ### Moderation and visibility
-- Tiered identifier visibility: Mediators see only a super-hashed IP token, Janitors a
-  hashed IP, Mods the IP, Managers the full fingerprint breakdown. Staff from Janitor up get one
+- Tiered identifier visibility: Mediators and Janitors see a cloaked IP and a cloaked fingerprint, Mods
+  the IP and a cloaked fingerprint, Managers the full fingerprint breakdown. All staff get one
   hash per poster; clicking it lists that fingerprint's posts (plus bans, addresses and reports for Mods).
 - DTEG browser fingerprinting (`js/dteg/`: device and headless checks, traces of extensions, input-cadence timing without keystroke content, all passive — no permission-prompting probes) with a trust score, an append-only history of every report and its request headers (also recorded for each post, with or without JavaScript), a per-visitor list and bulk export
   (Admin only), plus VPN/proxy detection (proxycheck.io) beside the IP.
+- **Firefox and updates**: Firefox adds a random value to every picture a page reads back, new at each start,
+  so its fingerprint (the `stable` hash) changes each time. The value is left out when devices are compared, and what a
+  browser update is known to change hardly counts. `?/fp/<hash>` lists fingerprints with the same cookie as
+  **Same browser**. Older reports are brought up to date by `tools/imgboard-rebuild.php`, which every deploy runs.
 - **Near-match devices** (`?/fp/<hash>`, Manager): the DTEG "precise" identity vector (one sub-hash
   per signal group) is scored against every other recorded device, so staff can near-pinpoint the
   same user across different cookies/IPs — even when a single signal is spoofed — for alt and
@@ -473,7 +480,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.8.3 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.8.4 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 
