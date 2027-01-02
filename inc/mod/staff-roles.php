@@ -289,8 +289,6 @@ function imgboard_migrate_roles(): bool {
 	}
 
 	$get = fn(string $name) => (string)imgboard_setting_get($name, '');
-	// The owner keeps their capcode's look.
-	if ($get('capcode_style_Root') !== '') imgboard_setting_set('capcode_style_Admin', $get('capcode_style_Root'));
 	// Lists of who may use a capcode. An empty list means everyone with the role.
 	$both = [$get('capcode_members_Admin'), $get('capcode_members_Manager')];
 	imgboard_setting_set('capcode_members_Manager', in_array('', $both, true) ? '' : implode(', ', $both));
@@ -349,4 +347,14 @@ function imgboard_rename_account(string $old, string $new): ?string {
 	$run('UPDATE ``mods`` SET `username` = :new WHERE `id` = :id', [':new' => $new, ':id' => $id]);
 	imgboard_setting_set('former_name_' . strtolower($new), $old);
 	return "account $old is now called $new";
+}
+
+// Once: ## Admin is vichan's red, whatever colour was saved for it or for Root before. It can still
+// be changed on ?/capcode-styles.
+function imgboard_admin_capcode_red(): bool {
+	if (imgboard_setting_get('admin_capcode_red') === '1') return false;
+	imgboard_setting_set('capcode_style_Admin', 'color:red');
+	imgboard_setting_set('admin_capcode_red', '1');
+	imgboard_apply_capcode_styles();
+	return true;
 }

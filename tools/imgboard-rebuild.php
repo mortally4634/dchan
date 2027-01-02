@@ -156,6 +156,7 @@ if ($q && !$q->fetch()) {
 
 // Before the pages are built, as it changes the capcodes on posts.
 if (imgboard_migrate_roles()) echo "roles: Root is now Admin, the old Admins are Managers\n";
+if (imgboard_admin_capcode_red()) echo "the Admin capcode is red\n";
 
 $new_password = secure_admin_account();
 if ($new_password !== null) {
