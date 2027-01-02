@@ -1,10 +1,7 @@
 <div class="tor-i2p-settings">
 	<p>
-		Refuse <strong>Tor</strong> exit nodes (Cloudflare <code>T1</code>) and <strong>I2P</strong>.
-		<strong>Off by default.</strong> Enforced in PHP, and &mdash; where the nginx edge rule is
-		present &mdash; at the edge via the <code>anon-allow.flag</code> this toggle manages. The mod
-		panel stays reachable so you can't lock yourself out. (Suspicious individual IPs are handled
-		separately on the <a href="?/Blocks">Blocks page</a>.) Changes take effect immediately.
+		Refuse visitors who come through a darknet. They get a 403 on every page. <strong>Off by default.</strong>
+		The mod panel stays reachable, so you cannot lock yourself out. Changes take effect immediately.
 	</p>
 	<p class="unimportant">Status: <strong>{{ enabled ? 'on' : 'off' }}</strong>.</p>
 
@@ -18,4 +15,29 @@
 		</table>
 		<p><input type="submit" value="Save"></p>
 	</form>
+
+	<h2>What is refused</h2>
+	<table class="modlog" style="width:auto">
+		<tr><th>Network</th><th>Visitors</th><th>Last updated</th></tr>
+		{% for key, name in {'tor': 'Tor', 'nym': 'Nym mixnet'} %}
+			<tr>
+				<td>{{ name }}</td>
+				<td>{% if lists[key].count %}{{ lists[key].count }} exit addresses{% else %}<strong>no list yet</strong>: press the button below{% endif %}{% if key == 'tor' %}, and everyone Cloudflare marks as Tor{% endif %}</td>
+				<td>{% if lists[key].updated %}{{ lists[key].updated|ago }} ago{% else %}never{% endif %}</td>
+			</tr>
+		{% endfor %}
+		<tr><td>I2P</td><td>StormyCloud, the outproxy I2P uses by default, and this site's own I2P address</td><td>built in</td></tr>
+		<tr><td>Yggdrasil, cjdns</td><td>their whole address ranges</td><td>built in</td></tr>
+		<tr><td>GNUnet, Lokinet, Hyphanet (Freenet), ZeroNet</td><td>cannot be recognised: they have no exits to the normal web, or no public list of them</td><td></td></tr>
+	</table>
+	<form method="post" action="?/tor-i2p">
+		<input type="hidden" name="token" value="{{ token }}">
+		<p><input type="submit" name="update" value="Update the lists now"> <span class="unimportant">They also update every night. This can take half a minute.</span></p>
+	</form>
+
+	<h2>Links in posts</h2>
+	<p>
+		Links to all of these networks are <strong>{{ links ? 'refused' : 'allowed' }}</strong>.
+		This is a separate switch: <b>Refuse links to darknets</b> in <a href="?/settings">Site settings</a> (Manager and up).
+	</p>
 </div>

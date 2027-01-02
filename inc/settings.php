@@ -141,7 +141,7 @@ function imgboard_site_settings(): array {
 		'image_hard_limit'     => ['Threads', 'Most files in a thread', 'int', '0 means no limit.', 0, 10000],
 
 		'imgboard_captcha'     => ['Protection', 'Captcha for new threads', 'bool', 'The built-in one. It turns off by itself while Turnstile, reCAPTCHA or hCaptcha is on.'],
-		'imgboard_block_darknet_links' => ['Protection', 'Refuse .onion and .i2p links', 'bool', 'In posts.'],
+		'imgboard_block_darknet_links' => ['Protection', 'Refuse links to darknets', 'bool', 'In posts: Tor, I2P, Nym, GNUnet, Lokinet, Hyphanet (Freenet), ZeroNet, Yggdrasil, and websites that open .onion or .i2p pages. Staff from Janitor up can still post them.'],
 		'busy_max_threads'     => ['Protection', 'Most new threads an hour', 'int', 'On each board. After that only staff can start threads until it calms down. 0 means no limit.', 0, 10000],
 		'busy_hold_posts'      => ['Protection', 'Hold posts when a board is busier than', 'int', 'In posts an hour. New posts then wait for approval until it calms down. 0 means never.', 0, 100000],
 		'pow_level'            => ['Protection', 'Proof-of-work difficulty', 'range', 'How long the check keeps a new visitor waiting. Each step is about 16 times more work than the one before: 1 to 3 pass almost at once, 4 is short, 5 is the default, and 6 can take many minutes on a phone. Lower is easier for scrapers too. After a change everyone has to pass the check once more.', 1, 6],
@@ -241,9 +241,8 @@ function imgboard_apply_stored_settings(): void {
 	global $config;
 	try {
 		// ?/tor-i2p
-		if (imgboard_setting_get('anon_block_enabled', '') === '1') {
-			$config['imgboard_block_tor'] = $config['imgboard_block_i2p'] = true;
-		}
+		$anon = imgboard_setting_get('anon_block_enabled', '');
+		if ($anon !== '') $config['imgboard_block_tor'] = $config['imgboard_block_i2p'] = $anon === '1';
 		imgboard_apply_site_settings();
 		imgboard_apply_api_settings();
 	} catch (\Throwable $e) {

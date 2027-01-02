@@ -276,7 +276,8 @@
 	 * All OFF by default, like the PoW -- a live site opts in from inc/instance-config.php.
 	 *   imgboard_block_tor        : refuse clearnet access from Tor exit nodes
 	 *   imgboard_block_i2p        : refuse access arriving over the I2P front door
-	 *   imgboard_block_darknet_links : reject posts carrying .onion/.i2p (and alt-root) links
+	 *   imgboard_block_darknet_links : reject posts with links to Tor, I2P, Nym, GNUnet, Lokinet, Hyphanet, ZeroNet and others
+	 * Either of the first two also turns on the address lists of inc/darknet.php (Tor, Nym and fixed ranges).
 	 * Suspicious IPs (noted malicious / CSAM spammers) reuse the dashboard IP blocker
 	 * (?/ip-block, imgboard_enforce_ip_block), which already 403s listed IPs/ranges.
 	 * Enforced by imgboard_enforce_access_block() (connections) and, for links, in post.php.
@@ -286,10 +287,10 @@
 	$config['imgboard_block_darknet_links'] = false;
 	// Optional explicit Tor exit-node IP list (checked in addition to the Cloudflare T1 label).
 	$config['imgboard_tor_exits']           = array();
-	// Minimum staff rank allowed to post .onion/.i2p links when the link block is on; everyone
+	// Minimum staff rank allowed to post darknet links when the link block is on; everyone
 	// below (regular users and pass members included) is refused. JANITOR by default.
 	$config['mod']['post_darknet_links']    = 10;
-	$config['error']['darknet_link']        = 'Posting .onion or .i2p links is not allowed here.';
+	$config['error']['darknet_link']        = 'Links to darknets are not allowed here.';
 	$config['error']['tor_blocked']         = 'Access over Tor is not allowed here.';
 	$config['error']['i2p_blocked']         = 'Access over I2P is not allowed here.';
 
@@ -1106,21 +1107,11 @@
 	// Custom stylesheets available for the user to choose. See the "stylesheets/" folder for a list of
 	// available stylesheets (or create your own).
 	$config['stylesheets'] = [
-		// The classic 4chan themes. 'Yotsuba B' is the default (no extra sheet).
+		// 'Yotsuba B' is the default (no extra sheet).
 		'Yotsuba B' => '',
 		'Yotsuba'   => 'yotsuba.css',
-		'Futaba'    => 'futaba.css',
-		'Burichan'  => 'burichan.css',
-		'Tomorrow'  => 'tomorrow.css',
-		'Photon'    => 'photon.css',
-		// vichan's built-in dark theme.
 		'Dark'      => 'dark.css',
 	];
-	// Imgboard: themes with special effects (ported from soyjakparty). The
-	// effects are driven by js/theme-effects.js, keyed on the selected theme.
-	$config['stylesheets']['Frooty']  = 'froot.css';     // froot snowfall
-	$config['stylesheets']['America'] = 'america.css';   // burger rain
-	$config['stylesheets']['Solunar'] = 'solunar.css';   // dynamic day/night sky
 
 	// The prefix for each stylesheet URI. Defaults to $config['root']/stylesheets/
 	// $config['uri_stylesheets'] = 'http://static.example.org/stylesheets/';
@@ -1234,6 +1225,8 @@
 	// submits full-page, the hook never fires, the file is never sent, and (with
 	// force_image_op on) every new thread fails with "You must upload an image."
 	$config['additional_javascript'][] = 'js/ajax.js';              // Ajax posting (required by file-selector)
+	$config['additional_javascript'][] = 'js/show-own-posts.js';    // "(You)" on the visitor's own posts and on links to them (needs ajax.js)
+	$config['additional_javascript'][] = 'js/show-op.js';           // "(OP)" on links to the thread's first post
 	$config['additional_javascript'][] = 'js/file-selector.js';     // General: Drag and drop file selection
 	$config['additional_javascript'][] = 'js/webm-settings.js';     // WebM tab (setting() helpers)
 	$config['additional_javascript'][] = 'js/expand-video.js';      // inline webm/mp4 expansion
@@ -1268,9 +1261,6 @@
 	// the poll toggle (poll-integration.js) and the oekaki "Draw" trigger
 	// (tegaki). Replaces the former separate poll-toggle.js / tegaki-toggle.js.
 	$config['additional_javascript'][] = 'js/post-options.js';
-
-	// Imgboard: theme special effects (froot snow / burger rain / solunar sky).
-	$config['additional_javascript'][] = 'js/theme-effects.js';
 
 	// Imgboard: MathJax (LaTeX). Config must precede the library; the
 	// wrapper re-typesets ajax-inserted posts. Posts use [math]/[eqn] markup.

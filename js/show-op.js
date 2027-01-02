@@ -16,13 +16,7 @@
 
 $(document).ready(function(){
 	var showOPLinks = function() {
-		var OP;
-		
-		if ($('div.banner').length == 0) {
-			OP = parseInt($(this).parent().find('div.post.op a.post_no:eq(1)').text());
-		} else {
-			OP = parseInt($('div.post.op a.post_no:eq(1)').text());
-		}
+		var OP = ($(this).closest('[id^="thread_"]').attr('id') || '').split('_')[1];
 		
 		$(this).find('div.body a:not([rel="nofollow"])').each(function() {
 			var postID;
@@ -33,7 +27,8 @@ $(document).ready(function(){
 				return;
 			
 			if (postID == OP) {
-				$(this).after(' <small>(OP)</small>');
+				var $you = $(this).next('small.own_ref');
+				($you.length ? $you : $(this)).after('<small class="op_ref"> '+_('(OP)')+'</small>');
 			}
 		});
 	};

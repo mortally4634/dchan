@@ -192,6 +192,12 @@ function changeStyle(styleName, link) {
 
 {% endverbatim %}
 var resourceVersion = document.currentScript.getAttribute('data-resource-version');
+
+// Forget a saved theme file the site no longer has, or 404.html would keep asking for it.
+if (localStorage.stylesheet_uri && !Object.values(styles).includes(localStorage.stylesheet_uri)) {
+	localStorage.removeItem('stylesheet_uri');
+}
+
 {% if config.stylesheets_board %}
 	{% verbatim %}
 

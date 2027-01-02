@@ -283,7 +283,7 @@ function imgboard_link_tlds(): array {
 	if ($set !== null) return $set;
 	$list = file(__DIR__ . '/../tlds.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
 	if (!$list) { throw new RuntimeException('inc/tlds.txt is missing: links cannot be detected.'); }
-	$set = array_fill_keys(['onion', 'i2p', 'eth', 'loki', 'bit', 'exit', 'gnu', 'crypto'], true);
+	$set = array_fill_keys(['onion', 'i2p', 'eth', 'loki', 'snode', 'bit', 'exit', 'gnu', 'zkey', 'ygg', 'crypto'], true);
 	foreach ($list as $tld) {
 		$tld = strtolower(trim($tld));
 		if ($tld === '' || $tld[0] === '#') continue;
@@ -2068,13 +2068,16 @@ function imgboard_anon_allow_flag(): string {
 	return dirname(imgboard_killswitch_flag()) . '/anon-allow.flag';
 }
 
-// Master switch for the Tor / I2P block: drives the PHP block (inc/instance-config.php reads
-// it) and, with the flag above, the nginx edge block. Off by default, like the PoW.
+// Master switch for the darknet block: drives the PHP block (inc/instance-config.php reads it)
+// and, with the flag above, the nginx edge block. Off by default, like the PoW; until staff use
+// the switch, a site's own config decides.
 function imgboard_anon_block_on(): bool {
-	return imgboard_setting_get('anon_block_enabled', '') === '1';
+	global $config;
+	$stored = imgboard_setting_get('anon_block_enabled', '');
+	return $stored !== '' ? $stored === '1' : !empty($config['imgboard_block_tor']) || !empty($config['imgboard_block_i2p']);
 }
 
-// Tor / I2P block settings page (Turnstile-style on/off). Stored setting drives the PHP block;
+// Darknet block settings page (Turnstile-style on/off). Stored setting drives the PHP block;
 // the anon-allow.flag drives the nginx edge. Shown as its own dashboard link.
 function mod_anon_settings(Context $ctx) {
 	global $mod, $config;
@@ -2082,20 +2085,31 @@ function mod_anon_settings(Context $ctx) {
 		error($config['error']['noaccess']);
 
 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+		if (isset($_POST['update'])) {
+			imgboard_darknet_update();
+			modLog('Updated the darknet address lists');
+			header('Location: ?/' . imgboard_mod_ext('tor-i2p'), true, $config['redirect_http']);
+			return;
+		}
 		$want = !empty($_POST['enabled']);
 		if ($want !== imgboard_anon_block_on()) {
 			imgboard_setting_set('anon_block_enabled', $want ? '1' : '0');
 			$allow = imgboard_anon_allow_flag();
 			// Block ON -> remove the allow flag (nginx blocks); OFF -> create it (nginx lets in).
 			if ($want) { @unlink($allow); } else { @touch($allow); }
-			modLog($want ? 'Turned the Tor / I2P block on' : 'Turned the Tor / I2P block off');
+			modLog($want ? 'Turned the darknet block on' : 'Turned the darknet block off');
+			// The lists are kept fresh every night. The first time there is nothing yet.
+			if ($want && !array_sum(array_column(imgboard_darknet_meta(), 'count'))) imgboard_darknet_update();
+			else imgboard_darknet_flags();
 		}
 		header('Location: ?/' . imgboard_mod_ext('tor-i2p'), true, $config['redirect_http']);
 		return;
 	}
 
-	echo mod_page('Tor / I2P block', 'mod/tor_i2p.html', [
+	echo mod_page('Darknet block', 'mod/tor_i2p.html', [
 		'enabled' => imgboard_anon_block_on(),
+		'lists'   => imgboard_darknet_meta(),
+		'links'   => !empty($config['imgboard_block_darknet_links']),
 		'token'   => make_secure_link_token('tor-i2p'),
 	], $mod);
 }
@@ -2734,7 +2748,7 @@ function imgboard_enforce_ip_block(): void {
 }
 
 /* ----------------------------------------------------------------------- *
- *  Darknet connection blocking (Tor / I2P)
+ *  Darknet connection blocking (Tor, I2P, Nym and others: inc/darknet.php)
  *
  *  General mechanic, OFF by default (set $config['imgboard_block_tor'] /
  *  ['imgboard_block_i2p'] on in a live site). Enforced on every request from
@@ -2767,7 +2781,8 @@ function imgboard_enforce_access_block(): void {
 	if (PHP_SAPI === 'cli' || empty($_SERVER['REMOTE_ADDR'])) return;
 	if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'mod.php') return;
 	$deny = (!empty($config['imgboard_block_tor']) && imgboard_request_is_tor())
-		|| (!empty($config['imgboard_block_i2p']) && imgboard_request_is_i2p());
+		|| (!empty($config['imgboard_block_i2p']) && imgboard_request_is_i2p())
+		|| imgboard_request_is_darknet();
 	if ($deny) {
 		http_response_code(403);
 		header('Content-Type: text/plain; charset=utf-8');
@@ -2775,36 +2790,29 @@ function imgboard_enforce_access_block(): void {
 	}
 }
 
-// Darknet links (.onion / .i2p and alt-roots) in a post. Separate from imgboard_post_has_link
+// Links to darknets in a post (inc/darknet.php says which). Separate from imgboard_post_has_link
 // so a site can hard-block these for non-staff while still routing ordinary links through LPA.
 function imgboard_post_darknet_links(array $post): array {
-	static $tlds = null;
-	if ($tlds === null) $tlds = array_fill_keys(['onion', 'i2p', 'loki', 'exit'], true);
+	$parts = imgboard_post_text_parts($post);
+	if (!empty($post['embed'])) $parts[] = (string)$post['embed'];
 	$hits = [];
-	foreach (imgboard_post_text_parts($post) as $part) {
+	foreach ($parts as $part) {
 		foreach (imgboard_detect_links($part) as $url) {
-			$host = $url;
-			if (preg_match('~^[a-z][a-z0-9+.\-]*://([^/\s]+)~i', $url, $m)) $host = $m[1];
-			$host = preg_replace('~[:/?#].*$~', '', $host);
-			$labels = explode('.', strtolower(trim($host)));
-			$last = end($labels);
-			if (isset($tlds[$last])) $hits[] = $url;
+			if (imgboard_darknet_host($url) !== null) $hits[] = $url;
 		}
-	}
-	if (!empty($post['embed']) && preg_match('~\.(?:onion|i2p|loki|exit)\b~i', (string)$post['embed'])) {
-		$hits[] = (string)$post['embed'];
+		$hits = array_merge($hits, imgboard_darknet_addresses(imgboard_deobfuscate($part)));
 	}
 	return array_values(array_unique($hits));
 }
 
-// Called from post.php: refuse .onion/.i2p links from anyone below post_darknet_links rank
+// Called from post.php: refuse darknet links from anyone below post_darknet_links rank
 // (regular users and pass members included) when the block is on. Staff of rank are exempt.
 function imgboard_enforce_darknet_link_block(array $post, $board_uri): void {
 	global $config;
 	if (empty($config['imgboard_block_darknet_links'])) return;
 	if (hasPermission($config['mod']['post_darknet_links'] ?? 10, $board_uri)) return;
 	if (imgboard_post_darknet_links($post)) {
-		error($config['error']['darknet_link'] ?? 'Posting .onion or .i2p links is not allowed here.');
+		error($config['error']['darknet_link'] ?? 'Links to darknets are not allowed here.');
 	}
 }
 
@@ -3256,7 +3264,7 @@ const IMGBOARD_EDITABLE_MESSAGES = [
 	'maxsize'          => 'Uploaded file too big.',
 	'fileext'          => 'Unsupported image format.',
 	'nonexistant'      => 'Thread does not exist.',
-	'darknet_link'     => '.onion / .i2p link posted.',
+	'darknet_link'     => 'Link to a darknet posted.',
 	'tor_blocked'      => 'Access over Tor refused.',
 	'i2p_blocked'      => 'Access over I2P refused.',
 ];

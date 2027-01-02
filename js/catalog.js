@@ -6,9 +6,22 @@ if (active_page == 'catalog') $(function(){
 		localStorage.catalog = JSON.stringify(catalog);
 	}
 
+	// Highest first, with sticky threads on top.
+	function sortGrid(key) {
+		var grid = document.getElementById('Grid');
+		var rows = Array.prototype.map.call(grid.querySelectorAll('.mix'), function(el) {
+			return { el: el, sticky: el.dataset.sticky === 'true' ? 1 : 0, value: key === 'random' ? Math.random() : Number(el.dataset[key]) || 0 };
+		});
+		rows.sort(function(a, b) { return b.sticky - a.sticky || b.value - a.value; });
+		var sorted = document.createDocumentFragment();
+		rows.forEach(function(row) { sorted.append(row.el, ' '); });
+		grid.textContent = '';
+		grid.append(sorted);
+	}
+
 	$("#sort_by").change(function(){
 		var value = this.value;
-		$('#Grid').mixItUp('sort', (value == "random" ? value : "sticky:desc " + value));
+		sortGrid(value.split(':')[0]);
 		catalog.sort_by = value;
 		localStorage.catalog = JSON.stringify(catalog);
 	});
@@ -21,12 +34,6 @@ if (active_page == 'catalog') $(function(){
 		$(".grid-li").addClass("grid-size-"+value);
 		catalog.image_size = value;
 		localStorage.catalog = JSON.stringify(catalog);
-	});
-
-	$('#Grid').mixItUp({
-		animation: {
-			enable: false
-		}
 	});
 
 	if (catalog.sort_by !== undefined) {

@@ -15,7 +15,7 @@ const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798782840;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798857004;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -104,7 +104,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
 			'Set staff capcode colours (Capcode styles), and block IPs, fingerprints, words, links and file hashes from the one <b>Blocks</b> page on the dashboard.',
 			'When a Mod or Janitor reads you a cloak, open <b>?/fp/</b> followed by it: you land on the real fingerprint. Every fingerprint page shows its cloak too.',
-			'Turn the Proof-of-work check and the Tor / I2P block on or off from the dashboard. Each has its own settings page.',
+			'Turn the Proof-of-work check and the darknet block on or off from the dashboard. Each has its own settings page.',
+			'<b>Changed: Darknet block</b> (it was called Tor / I2P block). It now also refuses visitors from the Nym mixnet and keeps a full list of Tor exits, updated every night. GNUnet, Lokinet, Hyphanet and ZeroNet visitors cannot be recognised, but links to those networks are refused in posts when <b>Refuse links to darknets</b> is on in Site settings.',
 			'<b>Automatic flood protection</b> is new: when far too many requests arrive, the site checks every new visitor with the proof-of-work check, closes search and puts everything back when it is over. It is on by default; the switch is on the Proof-of-work page.',
 			'If that is not enough during a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. A Manager has to add the Cloudflare keys once.',
 			'<b>Changed: Server red logs</b> (dashboard, Security &amp; blocks) lists requests that look like an attack, with the address, fingerprints and what they tried. Tick lines and press <b>Banish</b>: the address and the fingerprints seen there are blocked from every page (403). That is not a ban, so the ban list stays clean. Tick <b>Also place a ban</b> only if you want one in the ban list, for example for the Screamer. Read the request first: a trick link can send an innocent visitor there.',

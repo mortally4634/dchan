@@ -19,8 +19,6 @@
 
 
 var update_own = function() {
-  if ($(this).is('.you')) return;
-
   var thread = $(this).parents('[id^="thread_"]').first();
   if (!thread.length) {
     thread = $(this);
@@ -31,9 +29,13 @@ var update_own = function() {
 
   var id = $(this).attr('id').split('_')[1];
 
-  if (posts[board] && posts[board].indexOf(id) !== -1) { // Own post!
+  if (!$(this).is('.you') && posts[board] && posts[board].indexOf(id) !== -1) { // Own post!
     $(this).addClass('you');
-    $(this).find('span.name').first().append(' <span class="own_post">'+_('(You)')+'</span>');
+    // Beside the name, not in it: the name filter reads what is in there.
+    var $name = $(this).find('span.name').first();
+    if ($name.next().is('span.trip')) $name = $name.next();
+    if ($name.parent().is('a.email')) $name = $name.parent();
+    $name.after('<span class="own_post"> '+_('(You)')+'</span>');
   }
 
   // Update references
@@ -46,7 +48,7 @@ var update_own = function() {
       return;
 
     if (posts[board] && posts[board].indexOf(postID) !== -1) {
-      if (!$(this).next().is('small.own_ref')) $(this).after(' <small class="own_ref">'+_('(You)')+'</small>');
+      if (!$(this).next().is('small.own_ref')) $(this).after('<small class="own_ref"> '+_('(You)')+'</small>');
     }
   });
 };
@@ -71,7 +73,7 @@ window.addEventListener('storage', function(e) {
 $(document).on('ajax_after_post', function(e, r) {
   var posts = JSON.parse(localStorage.own_posts || '{}');
   posts[board] = posts[board] || [];
-  posts[board].push(r.id);
+  posts[board].push(String(r.id));
   localStorage.own_posts = JSON.stringify(posts);
 });
 

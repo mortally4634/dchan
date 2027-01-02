@@ -15,6 +15,8 @@
  *  ranges in imgboard_vpn_net (fast indexed predecessor lookup). IPv6 single IPs go
  *  in imgboard_vpn_ip (exact match).
  *
+ *  Also refreshes the darknet exit lists (Tor, Nym): see inc/darknet.php.
+ *
  *  Run from the web root as the web user, e.g.:
  *     docker compose exec -T -u www-data php php tools/update-vpn-lists.php
  *  (A nightly cron already runs this on the live servers.)
@@ -23,6 +25,11 @@
 require 'inc/bootstrap.php';
 
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit("CLI only\n"); }
+
+// The darknet lists (inc/darknet.php) first: they do not depend on the VPN lists below.
+foreach (imgboard_darknet_update() as $network => $count) {
+	echo "darknet:$network: " . ($count ?? 'download failed') . "\n";
+}
 
 // source key => [url, is_cidr]
 $sources_def = [];

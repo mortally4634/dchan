@@ -2090,11 +2090,7 @@ table.modlog tr:hover > td {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rotate,
-  .bounce-container *,
-  .firework,
-  .firework::before,
-  .firework::after {
+  .rotate {
     animation: none !important;
   }
 }

@@ -31,6 +31,7 @@
 	require_once __DIR__ . '/limits.php';
 	require_once __DIR__ . '/server-log.php';
 	require_once __DIR__ . '/blocks.php';
+	require_once __DIR__ . '/darknet.php';
 	require_once __DIR__ . '/thread-opts.php';
 
 	/* ---------------------------------------------------------------
@@ -313,7 +314,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.7.4';
+	$config['imgboard_dchan_version']     = '2.7.5';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -377,7 +378,7 @@
 	imgboard_enforce_ip_block();
 	// Blocked fingerprints (?/Blocks, Admin+): the same 403, by cookie or device.
 	imgboard_enforce_fp_block();
-	// Darknet connection block (Tor / I2P). Off by default; a site turns it on with
+	// Darknet connection block (Tor, I2P, Nym and others). Off by default; a site turns it on with
 	// $config['imgboard_block_tor'] / ['imgboard_block_i2p'] above.
 	imgboard_enforce_access_block();
 	// VPN/proxy panic mode (?/Blocks -> VPN/proxy, Admin+). Off by default; the whole-site

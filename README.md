@@ -197,7 +197,7 @@ new fingerprint details to it yourself (`?/edit-privacy`).
 | Instance settings, permission levels, feature switches | `inc/instance-config.php`, `inc/config.php` |
 | Moderation handlers and defaults | `inc/mod/pending.php`, `inc/mod/steg.php` |
 | Mod templates | `templates/mod/` |
-| Front-end extras | `js/imgboard-*.js`, `js/toast.js`, `js/theme-effects.js` |
+| Front-end extras | `js/imgboard-*.js`, `js/toast.js` |
 | Maintenance and self-checks | `tools/` |
 | Containers (nginx, php-fpm, tor, i2pd) | `docker/`, `compose.yml` |
 
@@ -365,6 +365,16 @@ Admins and up, on the dashboard (`inc/server-log.php`, rules in `docker/nginx/vi
   both, then `merge` on each with the other's export. An entry removed from one site since the last sync is removed from the other.
   A fingerprint is only the same on both sites if their fingerprint scripts draw the same text; bans are not copied.
 
+### Darknet block
+`?/tor-i2p` (Admin+, off by default) refuses visitors from darknets with a 403 on every page except the mod panel (`inc/darknet.php`):
+- **Tor** and **Nym**: every published exit address, refreshed by `tools/update-vpn-lists.php` (run it nightly) or with the button on
+  the page. Tor is also refused by Cloudflare's country `T1`. **I2P**: its default outproxy and the site's own I2P address.
+  **Yggdrasil** and **cjdns**: their address ranges.
+- **GNUnet**, **Lokinet**, **Hyphanet** (Freenet) and **ZeroNet** visitors cannot be recognised: there are no exits to the normal web, or
+  no public list of them. A private I2P outproxy cannot be recognised either.
+- **Refuse links to darknets** in `?/settings` is a separate switch. It refuses posts that link to any of these networks, also through
+  websites that open `.onion` or `.i2p` pages. Staff from Janitor up are exempt (`$config['mod']['post_darknet_links']`).
+
 ### Flood protection
 Works without an outside service (`docker/nginx/guard.sh`, `nginx.conf`, `vichan.conf`):
 - The web container counts requests every 5 seconds. More than `VICHAN_FLOOD_RPS` (100 a second) for
@@ -403,7 +413,8 @@ Each has an icon next to the thread's number and in the catalog (`static/attribu
 - Animated thumbnails: animated GIF, WebP and PNG (APNG) uploads get a thumbnail that plays on its own without being clicked (`inc/lib/animated.php`, toggle `imgboard_animated_thumbs`); still images and video are unaffected.
 - Admins and up can also attach OpenPGP files (`.asc`, `.gpg`, `.pgp`, `.sig`), offered as downloads.
 - URL embeds (YouTube, Vimeo, Dailymotion, Rumble and more), polls, Tegaki and wPaint
-  drawing, MathJax, themed effects, ImgOps link.
+  drawing, MathJax, ImgOps link.
+- Your own posts are marked "(You)", on the name and on links to them; links to the first post of a thread are marked "(OP)".
 - Many optional client scripts: quick reply, inline expanding, hover previews, thread
   watcher, infinite scroll, catalog search, post filtering, favourites and the rest of `js/`.
 - Opt-in Soyjak Party Enhancer (Options > General, off by default; not in the staff mod view):
@@ -454,7 +465,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.7.4 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.7.5 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 
@@ -467,7 +478,13 @@ IP set from:
   License, © 2026 X4B (Mathew Heard); upstream ASN data from IPLocate under CC BY-SA 4.0.
   <https://github.com/X4BNet/lists_vpn>
 
+The darknet block uses the exit lists of the [Tor Project](https://check.torproject.org/torbulkexitlist)
+([Onionoo](https://metrics.torproject.org/onionoo.html)) and the node list of the [Nym API](https://nym.com/docs/apis/nym-api).
+
 Licenses: dchan is under the Apache License 2.0 ([LICENSE.md](LICENSE.md)),
 `SPDX-License-Identifier: Apache-2.0`. Copyright (C) 2026 mortally4634.
 The Tinyboard and vichan code it is built on keeps its own terms
 ([LICENSE.Tinyboard.md](LICENSE.Tinyboard.md)), and those notices must stay.
+Bundled third-party files also keep their own, as named in each file: most scripts in `js/` are MIT, `js/mod/recent-posts.js` is
+WTFPL, MathJax is Apache 2.0, Font Awesome is SIL OFL 1.1 and MIT, and `inc/lib/webm` comes from
+[containerchan](https://github.com/ccd0/containerchan).
