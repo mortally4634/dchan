@@ -335,8 +335,8 @@ div.post.reply.highlighted {
 	background: #D6BAD0;
 }
 
-/* Hover-highlight (js/hover-highlight.js): hovering a post number or a >>N
-   backlink highlights the referenced post. Theme-independent so it reads on
+/* Hover-highlight (js/hover-highlight.js): hovering a >>N link or
+   backlink highlights the referenced reply. Theme-independent so it reads on
    both light and dark themes. */
 .post.hover-highlighted {
 	outline: 2px solid rgba(214, 50, 42, 0.6);

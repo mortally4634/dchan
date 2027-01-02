@@ -1,8 +1,8 @@
 /*
  * hover-highlight.js - example.com
  *
- * Hovering a ">>19" reference inside a post highlights the post it refers to, in
- * place. The post's own number in its header ("No." / "19") does NOT highlight. The click behaviour
+ * Hovering a ">>19" reference inside a post highlights the reply it refers to, in
+ * place. References to the OP highlight nothing. The post's own number in its header ("No." / "19") does NOT highlight. The click behaviour
  * (highlightReply / citeReply) is untouched - this uses its own
  * `hover-highlighted` class, styled in stylesheets/style.css.
  */
@@ -13,26 +13,13 @@
 	var last = null;
 
 	// The referenced post id, from the link's onclick (highlightReply(19),
-	// citeReply(19), or a backlink's highlightReply('19', event)) or, for a
-	// post-number link, the numeric hash in its href.
+	// citeReply(19), or a backlink's highlightReply('19', event)).
 	function resolveId(a) {
 		// the header post number never highlights anything
 		if (a.classList && a.classList.contains('post_no')) return null;
 		var oc = a.getAttribute('onclick') || '';
 		var m = oc.match(/(?:highlightReply|citeReply)\(\s*'?(\d+)'?/);
-		if (m) return m[1];
-		if (a.classList && a.classList.contains('post_no')) {
-			var href = a.getAttribute('href') || '';
-			var hm = href.match(/#q?(\d+)\s*$/);
-			if (hm) return hm[1];
-		}
-		return null;
-	}
-
-	function targetPost(id, a) {
-		return document.getElementById('reply_' + id)
-			|| document.getElementById('op_' + id)
-			|| (a && a.closest ? a.closest('.post') : null); // OP's own number
+		return m ? m[1] : null;
 	}
 
 	function linkFrom(e) {
@@ -44,7 +31,7 @@
 		if (!a) return;
 		var id = resolveId(a);
 		if (!id) return;
-		var post = targetPost(id, a);
+		var post = document.getElementById('reply_' + id);
 		if (!post) return;
 		if (last && last !== post) last.classList.remove(HL);
 		post.classList.add(HL);
