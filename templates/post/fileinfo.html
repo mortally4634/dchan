@@ -6,26 +6,25 @@
 	{% set staff_name = mod and mod|hasPermission(config.mod.view_filename, board.uri) %}
 	{% set show_name = not stripped or staff_name %}
 	{% for file in post.files %}
-		<div class="file{% if post.num_files > 1 %} multifile" style="width:{{ file.thumbwidth + 40 }}px"{% else %}"{% endif %} data-filehash="{{ file.hash|e }}"{% if show_name and not file.pending %} data-filename="{{ file.filename|e }}"{% endif %}>
+		<div class="file{% if post.num_files > 1 %} multifile" style="width:{{ file.thumbwidth + 40 }}px"{% else %}"{% endif %} data-filehash="{{ file.hash|e }}"{% if show_name and not file.pending and (staff_name or file.thumb != 'spoiler') %} data-filename="{{ file.filename|e }}"{% endif %}>
 	{% if file.file == 'deleted' %}
 		<img class="post-image deleted" src="{{ config.root }}{{ config.image_deleted }}" alt="" />
 	{% elseif file.pending %}
 		<p class="fileinfo"><span>File: <em>pending approval</em></span></p>
 		{% include "post/image.html" with {'post':file} %}
 	{% else %}
-		{# For whoever may see the original name both forms are written, and style.css shows one: the stored name as the link
-		   with the original in the (…), or, with "Strip filenames" unticked in [Options], the original as the link.
-		   Spoilered files always use the first form. #}
+		{# Both forms are written and style.css shows one: the stored name as the link, for staff with the original in the (…), or,
+		   with "Strip filenames" unticked in [Options], the original as the link. Spoilered files always use the first form. #}
 		{% set has_name = config.show_filename and show_name and file.filename %}
 		{% set swap = has_name and file.thumb != 'spoiler' %}
 		{% set long_name = has_name and file.filename|length > config.max_filename_display %}
-		<p class="fileinfo"><span>File: {% if swap %}<a class="file-original" href="{{ config.uri_img }}{{ file.file }}"{% if long_name %} title="{{ file.filename|e|bidi_cleanup }}"{% endif %}>{% if long_name %}{{ file.filename|truncate_filename(config.max_filename_display)|e|bidi_cleanup }}{% else %}{{ file.filename|e|bidi_cleanup }}{% endif %}</a>{% endif %}<a{% if swap %} class="file-stored"{% endif %} href="{{ config.uri_img }}{{ file.file }}">{{ file.file }}</a> <a class="file-download" href="{{ config.uri_img }}{{ file.file }}" {% if file.thumb == 'spoiler' or not file.filename or not show_name %}download{% else %}download="{{ file.filename|e|bidi_cleanup }}"{% endif %} title="Download">&#128229;&#xFE0E;</a></span> <span class="unimportant">
+		<p class="fileinfo"><span>File: {% if swap %}<a class="file-original" href="{{ config.uri_img }}{{ file.file }}"{% if long_name %} title="{{ file.filename|e|bidi_cleanup }}"{% endif %}>{% if long_name %}{{ file.filename|truncate_filename(config.max_filename_display)|e|bidi_cleanup }}{% else %}{{ file.filename|e|bidi_cleanup }}{% endif %}</a>{% endif %}<a{% if swap %} class="file-stored"{% endif %} href="{{ config.uri_img }}{{ file.file }}">{{ file.file }}</a> <a class="file-download" href="{{ config.uri_img }}{{ file.file }}" {% if file.thumb == 'spoiler' or not file.filename or not staff_name %}download{% else %}download="{{ file.filename|e|bidi_cleanup }}"{% endif %} title="Download">&#128229;&#xFE0E;</a></span> <span class="unimportant">
 		({% if file.thumb == 'spoiler' %}{% trans %}Spoiler Image{% endtrans %}, {% endif %}
 			{{- file.size|filesize }}
 			{%- if file.width and file.height %}, {{ file.width}}x{{ file.height }}
 				{%- if config.show_ratio %}, {{ ratio(file.width, file.height) }}{% endif %}
 			{%- endif %}
-			{%- if swap or (has_name and staff_name) %}<span class="{{ swap ? 'file-stored' : 'filename-wrap' }}">,
+			{%- if has_name and staff_name %}<span class="{{ swap ? 'file-stored' : 'filename-wrap' }}">,
 				{% if long_name %}
 					<span class="postfilename" title="{{ file.filename|e|bidi_cleanup }}">{{ file.filename|truncate_filename(config.max_filename_display)|e|bidi_cleanup }}</span>
 				{% else %}

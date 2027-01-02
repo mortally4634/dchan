@@ -3019,7 +3019,7 @@ function sjtwMain() {
       full = fullUrl.href;
       const path = fullUrl.pathname;
       const name = file.querySelector('a.filename-download-link[download]')?.getAttribute('download')
-        || player?.get('t') || [...file.querySelectorAll('.fileinfo a')].map(x => x.textContent.trim()).find(t => t && !/player\.php/i.test(t))
+        || player?.get('t') || [...file.querySelectorAll(document.body.classList.contains('original-filenames') ? '.fileinfo a' : '.fileinfo a:not(.file-original)')].map(x => x.textContent.trim()).find(t => t && !/player\.php/i.test(t))
         || decodeURIComponent(path.split('/').pop());
       out.push({ full, thumb: img.currentSrc || img.src, post, no: +post.id.split('_')[1] || 0, name, video: GAL_VIDEO.test(path) });
     });
