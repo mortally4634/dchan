@@ -64,6 +64,9 @@ foreach (listBoards() as $b) {
 }
 // Flag files for blocked visitors, in case nginx looks for a new kind.
 imgboard_ipblock_sync_flags();
+// Darknet block: the same. The exit lists are refreshed every night; here only when there are none yet.
+if (imgboard_anon_block_on() && !array_sum(array_column(imgboard_darknet_meta(), 'count'))) imgboard_darknet_update();
+else imgboard_darknet_flags();
 // Browser-fingerprint store (js/imgboard-fp.js -> fp.php). One row per
 // (stable_hash, cookie_id, ip) sighting; `components` keeps the raw signal
 // values so staff can read the fingerprint un-hashed. Keyed on cookie_id so a
