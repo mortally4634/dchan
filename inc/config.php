@@ -1783,9 +1783,8 @@
 
 	// Staff role capcodes; the colour also applies to the name.
 	$config['custom_capcode']['Mod']     = '<span class="capcode" style="color:purple"> ## %s</span>';
-	$config['custom_capcode']['Admin']   = '<span class="capcode" style="color:red"> ## %s</span>';
 	$config['custom_capcode']['Manager'] = '<span class="capcode" style="color:orange"> ## %s</span>';
-	$config['custom_capcode']['Root']    = '<span class="capcode" style="color:maroon"> ## %s</span>';
+	$config['custom_capcode']['Admin']   = '<span class="capcode" style="color:red"> ## %s</span>';
 
 	// "## Custom" becomes lightgreen, italic and bold:
 	//$config['custom_capcode']['Custom'] ='<span class="capcode" style="color:lightgreen;font-style:italic;font-weight:bold"> ## %s</span>';
@@ -1797,8 +1796,8 @@
 	//	'color:purple' // Change tripcode style; optional
 	//);
 
-	// "## Admin" makes everything red and bold, including the name and tripcode:
-	//$config['custom_capcode']['Admin'] = array(
+	// "## Manager" makes everything red and bold, including the name and tripcode:
+	//$config['custom_capcode']['Manager'] = array(
 	//	'<span class="capcode" style="color:red;font-weight:bold"> ## %s</span>',
 	//	'color:red;font-weight:bold', // Change name style; optional
 	//	'color:red;font-weight:bold' // Change tripcode style; optional
@@ -1826,16 +1825,14 @@
 		5	=> 'Mediator',
 		10	=> 'Janitor',
 		20	=> 'Mod',
-		30	=> 'Admin',
-		// Imgboard: Manager is the single second-in-command, above Admin. It
-		// inherits every Admin permission (linear threshold) plus the Schizo reset,
-		// but not Root ownership. Only one account may hold it at a time.
-		35	=> 'Manager',
-		// Imgboard: Root is the website owner - the single highest account. As
-		// the top group it inherits every permission, owner-only controls (JSID,
-		// and the right to assign Manager/Root) follow this role, and handing Root
-		// to someone else transfers ownership. Only one account may be Root.
-		40	=> 'Root',
+		// Imgboard: Managers run the site from day to day: accounts below them, boards, blocks and the
+		// everyday settings. Any number of accounts may hold the role.
+		30	=> 'Manager',
+		// Imgboard: Admin is the website owner, the single highest account. What could harm the staff,
+		// the visitors or the whole site is theirs alone: secret keys, everyone's private messages, bulk
+		// visitor data, code, resets and appointing Managers. Giving the role to someone else hands over
+		// the site, and the old Admin becomes a Manager.
+		40	=> 'Admin',
 		// 98	=> 'God',
 		99	=> 'Disabled'
 	];
@@ -1851,15 +1848,14 @@
 	$config['mod']['capcode'] = [
 		// JANITOR		=> [ 'Janitor' ],
 		MOD		=> [ 'Mod' ],
-		ADMIN		=> true,
-		MANAGER		=> true,  // Imgboard: Manager may use any capcode (as Admin)
-		ROOT		=> true   // Imgboard: Root may use any capcode
+		MANAGER		=> true,  // any text, except a role above their own
+		ADMIN		=> true
 	];
 
 	// Who gets the Capcode box in the post form; it posts their own role's capcode.
 	$config['mod']['capcode_box'] = MOD;
 	// Who gets the Tripcode box on every board, whatever the board's setting.
-	$config['mod']['tripcode_box'] = ADMIN;
+	$config['mod']['tripcode_box'] = MANAGER;
 
 	// Example: Allow mods to post with "## Moderator" as well
 	// $config['mod']['capcode'][MOD][] = 'Moderator';
@@ -1897,10 +1893,10 @@
 	// See original filenames when $config['strip_filenames'] is on
 	$config['mod']['view_filename'] = JANITOR;
 	// Delete all posts by IP (the "++" in a janitor's B&D++: delete every post by
-	// the banned IP on this board; the cross-board version stays Admin+ below)
+	// the banned IP on this board; the cross-board version stays Manager+ below)
 	$config['mod']['deletebyip'] = JANITOR;
 	// Delete all posts by IP across all boards
-	$config['mod']['deletebyip_global'] = ADMIN;
+	$config['mod']['deletebyip_global'] = MANAGER;
 	// Sticky a thread
 	$config['mod']['sticky'] = MOD;
 	// Cycle a thread
@@ -1917,16 +1913,16 @@
 	// View whether a thread has been bumplocked ("-1" to allow non-mods to see too)
 	$config['mod']['view_bumplock'] = MOD;
 	// Edit posts
-	$config['mod']['editpost'] = ADMIN;
+	$config['mod']['editpost'] = MANAGER;
 	// "Move" a thread (or reply) to another board. Mods and up. Leaves a locked shadow
 	// thread with an automated "Moved to >>>/board/id" post capcoded as the mover's role.
 	$config['mod']['move'] = MOD;
 	// Bypass "field_disable_*" (forced anonymity, etc.)
 	$config['mod']['bypass_field_disable'] = MOD;
 	// Post bypass unoriginal content check on robot-enabled boards
-	$config['mod']['postunoriginal'] = ADMIN;
+	$config['mod']['postunoriginal'] = MANAGER;
 	// Bypass flood check
-	$config['mod']['bypass_filters'] = ADMIN;
+	$config['mod']['bypass_filters'] = MANAGER;
 	$config['mod']['flood'] = &$config['mod']['bypass_filters'];
 	// Raw HTML posting
 	$config['mod']['rawhtml'] = ADMIN;
@@ -1948,7 +1944,7 @@
 	// View the username of the mod who made a ban
 	$config['mod']['view_banstaff'] = MOD;
 	// If the moderator doesn't fit the $config['mod']['view_banstaff''] (previous) permission, show him just
-	// a "?" instead. Otherwise, it will be "Mod" or "Admin".
+	// a "?" instead. Otherwise, it will be "Mod" or "Manager".
 	$config['mod']['view_banquestionmark'] = false;
 	// Show expired bans in the ban list (they are kept in cache until the culprit returns)
 	$config['mod']['view_banexpired'] = true;
@@ -1960,19 +1956,19 @@
 	// Create notes
 	$config['mod']['create_notes'] = $config['mod']['view_notes'];
 	// Remote notes
-	$config['mod']['remove_notes'] = ADMIN;
+	$config['mod']['remove_notes'] = MANAGER;
 	// Create a new board
-	$config['mod']['newboard'] = ADMIN;
+	$config['mod']['newboard'] = MANAGER;
 	// Manage existing boards (change title, etc)
-	$config['mod']['manageboards'] = ADMIN;
+	$config['mod']['manageboards'] = MANAGER;
 	// Delete a board
-	$config['mod']['deleteboard'] = ADMIN;
+	$config['mod']['deleteboard'] = MANAGER;
 	// Imgboard: CattyWipe - wipe a board down to its stickied threads only
-	$config['mod']['cattywipe'] = ADMIN;
+	$config['mod']['cattywipe'] = MANAGER;
 
 	// Imgboard: poll moderation perms.
 	$config['mod']['bypass_poll_choice_limit'] = MOD;
-	$config['mod']['poll_snooping']            = ADMIN;
+	$config['mod']['poll_snooping']            = MANAGER;
 
 	// Imgboard: Mediator moderation-by-proposal perms.
 	//   vote_delete / vote_ban      : who may PROPOSE a deletion / ban (Mediator+).
@@ -1987,9 +1983,9 @@
 
 	// Imgboard: Pass system (inc/mod/pass.php, /pass.php, ?/passes).
 	//   manage_passes : approve/reject applications, revoke/restore/delete passes, lift limits (Mod+).
-	//   admin_passes  : rename the pass and make pass-only boards (Admin+).
+	//   admin_passes  : rename the pass and make pass-only boards (Manager+).
 	$config['mod']['manage_passes'] = MOD;
-	$config['mod']['admin_passes'] = ADMIN;
+	$config['mod']['admin_passes'] = MANAGER;
 	$config['pass'] = [
 		'enabled'               => true,
 		// Name used until an admin renames it on ?/passes.
@@ -2014,19 +2010,19 @@
 	// List/manage users
 	$config['mod']['manageusers'] = MOD;
 	// Promote/demote users
-	$config['mod']['promoteusers'] = ADMIN;
+	$config['mod']['promoteusers'] = MANAGER;
 	// Edit any users' login information
-	$config['mod']['editusers'] = ADMIN;
+	$config['mod']['editusers'] = MANAGER;
 	// Change user's own password
 	$config['mod']['change_password'] = JANITOR;
 	// Delete a user
-	$config['mod']['deleteusers'] = ADMIN;
+	$config['mod']['deleteusers'] = MANAGER;
 	// Create a user
-	$config['mod']['createusers'] = ADMIN;
+	$config['mod']['createusers'] = MANAGER;
 	// View the moderation log
-	$config['mod']['modlog'] = ADMIN;
+	$config['mod']['modlog'] = MANAGER;
 	// View IP addresses of other mods in ?/log
-	$config['mod']['show_ip_modlog'] = ADMIN;
+	$config['mod']['show_ip_modlog'] = MANAGER;
 	// View relevant moderation log entries on IP address pages (ie. ban history, etc.) Warning: Can be
 	// pretty resource intensive if your mod logs are huge.
 	$config['mod']['modlog_ip'] = MOD;
@@ -2035,7 +2031,7 @@
 	// Read any PM, sent to or from anybody
 	$config['mod']['master_pm'] = ADMIN;
 	// Rebuild everything
-	$config['mod']['rebuild'] = ADMIN;
+	$config['mod']['rebuild'] = MANAGER;
 	// Search through posts, IP address notes and bans
 	$config['mod']['search'] = JANITOR;
 	// Allow searching posts (can be used with board configuration file to disallow searching through a
@@ -2046,15 +2042,15 @@
 	// Post to the moderator noticeboard
 	$config['mod']['noticeboard_post'] = MOD;
 	// Delete entries from the noticeboard
-	$config['mod']['noticeboard_delete'] = ADMIN;
+	$config['mod']['noticeboard_delete'] = MANAGER;
 	// Public ban messages; attached to posts
 	$config['mod']['public_ban'] = MOD;
 	// Manage and install themes for homepage
 	$config['mod']['themes'] = ADMIN;
 	// Post news entries
-	$config['mod']['news'] = ADMIN;
+	$config['mod']['news'] = MANAGER;
 	// Delete news entries
-	$config['mod']['news_delete'] = ADMIN;
+	$config['mod']['news_delete'] = MANAGER;
 	// Execute un-filtered SQL queries on the database (?/debug/sql)
 	$config['mod']['debug_sql'] = DISABLED;
 	// Edit the current configuration (via web interface)
@@ -2069,7 +2065,7 @@
 	$config['mod']['edit_pages'] = MOD;
 	$config['pages_max'] = 10;
 	// Show sensitive info, such as passwords
-	$config['mod']['show_sensitive'] = ADMIN;
+	$config['mod']['show_sensitive'] = MANAGER;
 
 	// Config editor permissions
 	$config['mod']['config'] = array();
@@ -2093,14 +2089,14 @@
 		'global_message',
 	);
 
-	// Example: Disallow ADMIN from editing (and viewing) $config['db']['password'].
-	// $config['mod']['config'][ADMIN] = array(
+	// Example: Disallow MANAGER from editing (and viewing) $config['db']['password'].
+	// $config['mod']['config'][MANAGER] = array(
 	// 	'db>password',
 	// );
 
-	// Example: Allow ADMIN to edit anything other than $config['db']
+	// Example: Allow MANAGER to edit anything other than $config['db']
 	// (and $config['mod']['config'][DISABLED]).
-	// $config['mod']['config'][ADMIN] = array(
+	// $config['mod']['config'][MANAGER] = array(
 	// 	'db',
 	// );
 

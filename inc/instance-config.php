@@ -68,13 +68,13 @@
 
 	// Tiered identifier visibility in the mod post view (templates/post/ip.html)
 	// and the ?/fp/ detail page. Linear permission model (type >= level):
-	//   fp_raw      (Admin, 30)    - real fingerprints, cookie and device ids, and the full signal
+	//   fp_raw      (Manager, 30)  - real fingerprints, cookie and device ids, and the full signal
 	//                                breakdown. Everyone below gets a cloak: a second hash, marked
 	//   show_ip     (Mod, 20)      - real IP + fp tag + ALT flag (set in config.php);
 	//                                ?/fp/ adds addresses, cookies and sightings
 	//   fp_hashed   (Janitor, 10)  - hashed IP + fp tag; ?/fp/ shows posts only
 	//   fp_ip_token (Mediator, 5)  - only a super-hashed IP token, nothing else
-	$config['mod']['fp_raw']      = 30; // Admin
+	$config['mod']['fp_raw']      = 30; // Manager
 	$config['mod']['fp_staff']    = 20; // Mod: staff accounts seen on a fingerprint
 	$config['mod']['fp_hashed']   = 10; // Janitor
 	$config['mod']['fp_ip_token'] = 5;  // Mediator
@@ -84,8 +84,8 @@
 	// fingerprint. false = never match by device.
 	$config['imgboard_fp_ban_device'] = true;
 	// Bulk visitor fingerprint data (the ?/fingerprints list + .zip export of
-	// every visitor's fingerprint .txt). Manager+ only - one tier above Admin.
-	$config['mod']['fp_data']     = 35; // Manager
+	// every visitor's fingerprint .txt). Admin only.
+	$config['mod']['fp_data']     = 40; // Admin
 
 	/* ---------------------------------------------------------------
 	 * CSAM-spam guard
@@ -113,13 +113,13 @@
 	$config['mod']['ban']               = 10; // JANITOR - [B]
 	$config['mod']['bandelete']         = 10; // JANITOR - [B&D]
 
-	// Managers and up: a single page (?/pms) listing every private message to or from
+	// Admin only: a single page (?/pms) listing every private message to or from
 	// anyone. Bodies are decrypted only for this authorised rank; lower ranks and regular
 	// users never see others' PMs (and new PMs are encrypted at rest). Reading an
-	// individual PM by id stays governed by $config['mod']['master_pm'] (Admin).
-	$config['mod']['view_all_pms']      = 35; // MANAGER
+	// individual PM by id stays governed by $config['mod']['master_pm'] (also Admin).
+	$config['mod']['view_all_pms']      = 40; // ADMIN
 
-	// Root only: each of these lets its holder run code on the server or script in other staff
+	// Admin only: each of these lets its holder run code on the server or script in other staff
 	// members' browsers, so lowering one hands that rank control of the whole site.
 	$config['mod']['edit_config'] = 40; // config editor
 	$config['mod']['themes']      = 40; // themes write files with chosen names
@@ -197,12 +197,12 @@
 	$config['pending']['thumb_width']       = 140;  // displayed size (image is 420x150, same 2.8:1 ratio)
 	$config['pending']['thumb_height']      = 50;   // (keep its 2.8:1 ratio, no stretch)
 
-	// Permission levels (Janitor = 10, Mod = 20, Admin = 30).
-	$config['mod']['approve_files']     = 20;  // approve pending files   (Mods + Admins)
-	$config['mod']['approve_links']     = 20;  // approve pending links   (Mods + Admins)
-	$config['mod']['edit_blocklists']   = 20;  // add/approve/delete      (Mods + Admins)
+	// Permission levels (Janitor = 10, Mod = 20, Manager = 30).
+	$config['mod']['approve_files']     = 20;  // approve pending files   (Mods + Managers)
+	$config['mod']['approve_links']     = 20;  // approve pending links   (Mods + Managers)
+	$config['mod']['edit_blocklists']   = 20;  // add/approve/delete      (Mods + Managers)
 	$config['mod']['suggest_blocklists'] = 10; // suggest entries         (Janitors)
-	$config['mod']['edit_vpn_block']    = 30;  // VPN/proxy panic mode    (Admins + up)
+	$config['mod']['edit_vpn_block']    = 30;  // VPN/proxy panic mode    (Managers + up)
 
 	// Custom moderator pages (dispatched by mod.php without editing core).
 	$config['mod']['custom_pages']['/pending']                        = 'pending_files';
@@ -218,26 +218,26 @@
 	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,40})/remove_note/(\d+)'] = 'secure imgboard_fp_note_remove';
 	$config['mod']['custom_pages']['/fp/([0-9a-f]{8,40})/remove_trust/(\d+)'] = 'secure imgboard_fp_trust_remove';
 
-	// Easy site settings: plain values only, nothing that could run code (that stays Root).
-	$config['mod']['site_settings'] = 35; // MANAGER
+	// Easy site settings: plain values only, nothing that could run code (that stays Admin).
+	$config['mod']['site_settings'] = 30; // MANAGER
 	$config['mod']['custom_pages']['/settings']                            = 'secure_POST site_settings';
 
 	// Cloudflare attack mode switch. The keys are set at ?/apis.
-	$config['mod']['attack_mode'] = 30; // ADMIN
+	$config['mod']['attack_mode'] = 30; // MANAGER
 	$config['mod']['custom_pages']['/attack-mode']                         = 'secure_POST attack_mode';
 
 	// The web server's red (attacks) and yellow (errors) log lines, with real addresses.
-	$config['mod']['server_logs'] = 30; // ADMIN
+	$config['mod']['server_logs'] = 30; // MANAGER
 	$config['mod']['custom_pages']['/server-(red|yellow)-logs']            = 'secure_POST server_log';
 	$config['mod']['custom_pages']['/server-(red|yellow)-logs/(\d+)']      = 'server_log';
 
 	// User fingerprint data: every visitor (posters + lurkers) with their
 	// fingerprint/hwid/cookie/IP, plus a .zip of per-visitor .txt files. The
-	// zip route is registered before the list so it is matched first. Manager+.
+	// zip route is registered before the list so it is matched first. Admin only.
 	$config['mod']['custom_pages']['/fingerprints/zip']                    = 'imgboard_fp_zip';
 	$config['mod']['custom_pages']['/fingerprints/zip-staff']              = 'imgboard_fp_zip_staff';
 	$config['mod']['custom_pages']['/fingerprints']                        = 'secure_POST imgboard_fp_list';
-	// DTEG intelligence overview (population, biggest alt clusters, mass-shared signatures). Admin.
+	// DTEG intelligence overview (population, biggest alt clusters, mass-shared signatures). Manager.
 	$config['mod']['custom_pages']['/fp-intel']                            = 'imgboard_fp_intel';
 	// Suspected ban evasion and raids. Needs show_ip and view_banlist on all boards.
 	$config['mod']['custom_pages']['/fp-alerts']                           = 'secure_POST fp_alerts';
@@ -246,15 +246,14 @@
 	$config['mod']['custom_pages']['/viewas/(off|user|\d+)']                    = 'imgboard_viewas';
 
 	// Post Pending approval (PPA): hold non-staff posts for approval when on.
-	//   ppa_toggle  (Admin/Root) - turn the system on/off
+	//   ppa_toggle  (Manager+) - turn the system on/off
 	//   ppa_approve (Mediator+)  - view the queue, approve/reject held posts (all boards the
 	//                              account is assigned; Mediator accounts should have boards '*')
 	$config['mod']['ppa_toggle']  = 30;
 	$config['mod']['ppa_approve'] = 5;
 
-	// Schizo (nuclear site reset): Manager (35) and Root (40). JSID and Root/
-	// Manager role assignment stay owner-only (Root, 40), enforced in code.
-	$config['mod']['schizo'] = 35;
+	// Schizo (nuclear site reset): Admin (40) only, like JSID and appointing Managers.
+	$config['mod']['schizo'] = 40;
 	$config['mod']['custom_pages']['/ppa']                 = 'ppa';
 	$config['mod']['custom_pages']['/ppa/toggle/(\%b)']   = 'secure ppa_toggle';
 	$config['mod']['custom_pages']['/ppa/approve/(\d+)']   = 'secure ppa_approve';
@@ -314,7 +313,7 @@
 	// version here as a fallback; the footer prefers config.version when present.
 	$config['imgboard_vichan_version']    = '5.2.3';
 
-	$config['imgboard_dchan_version']     = '2.7.6';
+	$config['imgboard_dchan_version']     = '2.7.7';
 
 	// Country flags: use the individual PNG files in static/flags/ (all present)
 	// rather than the condensed CSS sprite, so flags render without extra setup.
@@ -357,10 +356,10 @@
 	// Load the handlers for the pages above.
 	require_once __DIR__ . '/mod/pending.php';
 
-	// Site-wide staff capcode styles set at ?/capcode-styles (Admin+).
+	// Site-wide staff capcode styles set at ?/capcode-styles (Manager+).
 	imgboard_apply_capcode_styles();
 
-	// Predefined ban reasons + curated visitor messages set at ?/reasons (Admin+).
+	// Predefined ban reasons + curated visitor messages set at ?/reasons (Manager+).
 	// DB values win over the config defaults; runs every loadConfig, after config.php
 	// has populated $config['error'] and pending.php is loaded above.
 	if (function_exists('imgboard_apply_ban_reasons'))    imgboard_apply_ban_reasons();
@@ -373,15 +372,15 @@
 	imgboard_apply_stored_settings();
 	imgboard_apply_board_overrides();
 
-	// Dashboard IP blocker (?/ip-block, Admin+): blocked (suspicious / noted-malicious) IPs
+	// Dashboard IP blocker (?/ip-block, Manager+): blocked (suspicious / noted-malicious) IPs
 	// get a 403 here.
 	imgboard_enforce_ip_block();
-	// Blocked fingerprints (?/Blocks, Admin+): the same 403, by cookie or device.
+	// Blocked fingerprints (?/Blocks, Manager+): the same 403, by cookie or device.
 	imgboard_enforce_fp_block();
 	// Darknet connection block (Tor, I2P, Nym and others). Off by default; a site turns it on with
 	// $config['imgboard_block_tor'] / ['imgboard_block_i2p'] above.
 	imgboard_enforce_access_block();
-	// VPN/proxy panic mode (?/Blocks -> VPN/proxy, Admin+). Off by default; the whole-site
+	// VPN/proxy panic mode (?/Blocks -> VPN/proxy, Manager+). Off by default; the whole-site
 	// switch 403s known VPN/proxy IPs here, like the darknet block above.
 	if (function_exists('imgboard_enforce_vpn_block')) imgboard_enforce_vpn_block();
 	// Addresses on StopForumSpam or AbuseIPDB (?/apis, Manager+). Off by default.

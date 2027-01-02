@@ -154,18 +154,20 @@ if ($q && !$q->fetch()) {
 	echo "created /test/ staff board\n";
 }
 
+// Before the pages are built, as it changes the capcodes on posts.
+if (imgboard_migrate_roles()) echo "roles: Root is now Admin, the old Admins are Managers\n";
+
 $new_password = secure_admin_account();
 if ($new_password !== null) {
-	echo "owner account: username root, password $new_password (shown once - change it after logging in)\n";
+	echo "owner account: username admin, password $new_password (shown once - change it after logging in)\n";
 }
 
-// Imgboard: make sure the site has a Root owner. Seed Owner as Root only
-// when NO account is Root yet, so a Root handover to another account survives
-// future deploys (Root is a single, transferable ownership role).
+// Imgboard: make sure the site has an owner. Only when NO account is Admin yet, so handing the
+// role to another account survives future deploys.
 $has_root = query("SELECT 1 FROM ``mods`` WHERE `type` = 40 LIMIT 1");
 if ($has_root && !$has_root->fetch()) {
 	query("UPDATE ``mods`` SET `type` = 40 WHERE `username` = 'admin'") or error(db_error());
-	echo "seeded Root owner (admin)\n";
+	echo "made admin the owner\n";
 }
 
 // Moderation log: add the surrogate id column + normalise old approve labels.

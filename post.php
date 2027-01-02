@@ -682,7 +682,7 @@ if (isset($_POST['delete'])) {
 		}
 
 		// example.com killswitch: while the site is down, only staff may post
-		// (JSID: only the owner, Root). Public posting is blocked.
+		// (JSID: only the owner, Admin). Public posting is blocked.
 		if (function_exists('imgboard_killswitch_mode') && ($ks_mode = imgboard_killswitch_mode()) !== 'none') {
 			check_login($context, false);
 			$ks_ok = $mod && ($ks_mode !== 'jsid' || (int)($mod['real_type'] ?? $mod['type'] ?? 0) === 40);
@@ -839,7 +839,7 @@ if (isset($_POST['delete'])) {
 			$post['locked'] = $post['op'] && isset($_POST['lock']);
 			$post['raw'] = isset($_POST['raw']);
 
-			if ($mod['type'] >= ADMIN)
+			if ($mod['type'] >= MANAGER)
 				$config['allowed_ext_files'] = array_merge($config['allowed_ext_files'], $config['allowed_ext_files_admin']);
 
 			if ($post['sticky'] && !hasPermission($config['mod']['sticky'], $board['uri']))
@@ -1044,8 +1044,8 @@ if (isset($_POST['delete'])) {
 	$raw_name = ($name_allowed && is_string($_POST['name'] ?? null)) ? trim($_POST['name']) : '';
 
 	// Staff capcode: "## <text>" at the end of the name. A defined custom capcode enforces its
-	// own role/member restrictions on everyone (Admins included); an undefined name is an ad-hoc
-	// capcode for Admin+, and lower ranks otherwise post their own role capcode. The text is
+	// own role/member restrictions on everyone (Managers included); an undefined name is an ad-hoc
+	// capcode for Manager+, and lower ranks otherwise post their own role capcode. The text is
 	// escaped and length-capped since it renders to everyone.
 	if ($mod && $raw_name !== '' && hasPermission($config['mod']['capcode_box'], $board['uri'])
 			&& preg_match('/^(.*?)\s*##\s+(.+)$/u', $raw_name, $m)) {
@@ -1057,8 +1057,8 @@ if (isset($_POST['delete'])) {
 			// on everyone, so it can't be used by typing it as free text.
 			if ($type < $def['minrank'] || !imgboard_capcode_members_ok($def['members'], $mod))
 				error('You are not allowed to use the ## ' . htmlspecialchars($want, ENT_QUOTES, 'UTF-8') . ' capcode.');
-			$post['capcode'] = mb_substr(htmlspecialchars($want, ENT_QUOTES, 'UTF-8'), 0, 50);
-		} elseif ($type >= IMGBOARD_ROLE_RANKS['Admin']) {
+			$post['capcode'] = mb_substr(htmlspecialchars($def['name'], ENT_QUOTES, 'UTF-8'), 0, 50);
+		} elseif ($type >= IMGBOARD_ROLE_RANKS['Manager']) {
 			if ($want !== '')
 				$post['capcode'] = mb_substr(htmlspecialchars($want, ENT_QUOTES, 'UTF-8'), 0, 50);
 		} elseif (($role_cap = imgboard_role_capcode($type)) !== null) {
@@ -1569,7 +1569,7 @@ if (isset($_POST['delete'])) {
 		error('Your IP address has been reported for abuse too often to post here.');
 	}
 
-	// Imgboard: VPN/proxy posting block (?/Blocks -> VPN/proxy, Admin+). Off by default;
+	// Imgboard: VPN/proxy posting block (?/Blocks -> VPN/proxy, Manager+). Off by default;
 	// refuses posts from known VPN/proxy IPs when the "block posting" switch is on. Staff
 	// posts (empty check) are exempt.
 	if (empty($post['mod']) && function_exists('imgboard_vpn_block_posting_on')

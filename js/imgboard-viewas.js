@@ -12,7 +12,7 @@
 	try {
 		var m = document.cookie.match(/(?:^|;\s*)imgboard_viewas=(\d+|user)/);
 		if (!m) { return; }
-		var names = { '5': 'Mediator', '10': 'Janitor', '20': 'Mod', '30': 'Admin' };
+		var names = { '5': 'Mediator', '10': 'Janitor', '20': 'Mod', '30': 'Manager' };
 		var role = m[1] === 'user' ? 'a regular user' : (names[m[1]] || ('level ' + m[1]));
 
 		var bar = document.createElement('div');

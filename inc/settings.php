@@ -74,7 +74,7 @@ function imgboard_setting_delete(string $name): void {
 }
 
 // ?name[]=x arrives as an array, which code expecting text crashes on. Only these fields are ever
-// lists. The Root-only config and theme editors and the installer have their own.
+// lists. The Admin-only config and theme editors and the installer have their own.
 function imgboard_refuse_array_input(): void {
 	static $done = false;
 	if ($done || PHP_SAPI === 'cli' || defined('IMGBOARD_INSTALLER')) return;

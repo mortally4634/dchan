@@ -443,7 +443,7 @@ function imgboard_pass_soften_filters(): void {
 }
 
 /* ----------------------------------------------------------------------- *
- *  Admin page: ?/passes
+ *  Manager page: ?/passes
  * ----------------------------------------------------------------------- */
 
 function mod_passes(Context $ctx) {

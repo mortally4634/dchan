@@ -20,12 +20,12 @@ chk(imgboard_cookie_issued('') === 0 && imgboard_cookie_issued('garbage') === 0,
 
 // account hierarchy
 $u = fn($id, $type) => ['id' => $id, 'type' => $type];
-chk(!imgboard_can_manage_user($u(2, 30), $u(1, 40)), 'admin cannot manage Root');
+chk(!imgboard_can_manage_user($u(2, 30), $u(1, 40)), 'a Manager cannot manage the Admin');
 chk(!imgboard_can_manage_user($u(2, 30), $u(3, 30)), 'admin cannot manage another admin');
-chk(!imgboard_can_manage_user($u(2, 30), $u(3, 35)), 'admin cannot manage a manager');
+chk(!imgboard_can_manage_user($u(2, 30), $u(3, 30)), 'a Manager cannot manage another Manager');
 chk(imgboard_can_manage_user($u(2, 30), $u(2, 30)), 'self is allowed');
 chk(imgboard_can_manage_user($u(2, 30), $u(4, 20)), 'lower rank is allowed');
-chk(imgboard_can_manage_user($u(1, '40'), $u(5, '40')), 'Root manages everyone');
+chk(imgboard_can_manage_user($u(1, '40'), $u(5, '40')), 'Admin manages everyone');
 
 // log redaction
 chk(imgboard_redact_ips('User at 203.0.113.9 deleted #4') === 'User at xxxx deleted #4', 'ipv4');

@@ -3,7 +3,7 @@
 /*
  *  Surveys and community polls
  *  ---------------------------
- *  Admins make them on ?/surveys, read all the answers there and share each one by its own link,
+ *  Managers make them on ?/surveys, read all the answers there and share each one by its own link,
  *  /survey.php?s=<code>. Nothing lists them for visitors. A poll is a survey with one question.
  *
  *  One answer per person: per connection (an IPv6 visitor is a whole /64) and per browser cookie,
@@ -16,7 +16,7 @@ defined('TINYBOARD') or exit;
 
 global $config;
 
-$config['mod']['manage_surveys'] = 30; // Admins only
+$config['mod']['manage_surveys'] = 30; // Managers only
 $config['mod']['custom_pages']['/surveys']            = 'secure_POST surveys';
 $config['mod']['custom_pages']['/surveys/(new|\d+)']  = 'survey_edit';
 

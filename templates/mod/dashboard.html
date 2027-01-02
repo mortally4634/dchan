@@ -262,7 +262,7 @@
 			<li><a href="?/settings">Site settings</a> <span class="unimportant">(name, posting rules, limits, files)</span></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.edit_config) %}
-			<li><a href="?/config">Advanced configuration</a> <span class="unimportant">(every option; Root only)</span></li>
+			<li><a href="?/config">Advanced configuration</a> <span class="unimportant">(every option; Admin only)</span></li>
 		{% endif %}
 		{% if mod|hasPermission(config.mod.rebuild) %}
 			<li><a href="?/rebuild">{% trans 'Rebuild' %}</a></li>

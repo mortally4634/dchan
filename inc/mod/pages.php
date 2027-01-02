@@ -95,7 +95,8 @@ function mod_login(Context $ctx, $redirect = false) {
 		} else {
 			// Brute-force throttle: count this attempt BEFORE checking the password.
 			$known = is_string($_COOKIE['imgboard_known'] ?? null)
-				&& hash_equals(imgboard_known_device($username), $_COOKIE['imgboard_known']);
+				&& (hash_equals(imgboard_known_device($username), $_COOKIE['imgboard_known'])
+					|| (($former = imgboard_former_name($username)) !== '' && hash_equals(imgboard_known_device($former), $_COOKIE['imgboard_known'])));
 			$login_keys = imgboard_login_keys((string)($_SERVER['REMOTE_ADDR'] ?? ''), $username, $known);
 			foreach ($login_keys as $key => $max) {
 				// stop at the first refusal, so a locked address cannot go on to lock the username
@@ -215,7 +216,7 @@ function mod_dashboard(Context $ctx) {
 	$query = query('SELECT COUNT(*) FROM ``ban_appeals`` WHERE `denied` != 1') or error(db_error($query));
 	$args['appeals'] = $query->fetchColumn();
 
-	if ($mod['type'] >= ADMIN && $config['check_updates']) {
+	if ($mod['type'] >= MANAGER && $config['check_updates']) {
 		if (!$config['version'])
 			error(_('Could not find current version! (Check .installed)'));
 
@@ -849,7 +850,7 @@ function mod_log(Context $ctx, $page_no = 1) {
 	$query->execute() or error(db_error($query));
 	$count = $query->fetchColumn();
 
-	// Root-only inline curation (edit / delete / add / wipe), folded into this page.
+	// Admin-only inline curation (edit / delete / add / wipe), folded into this page.
 	$can_edit_log = hasPermission($config['mod']['edit_modlog']);
 	mod_page(_('Moderation log'), $config['file_mod_log'], [
 		'logs' => $logs,
@@ -1740,7 +1741,7 @@ function mod_move(Context $ctx, $originBoard, $postID) {
 				'subject' => '',
 				'email' => '',
 				'name' => (!$config['mod']['shadow_name'] ? $config['anonymous'] : $config['mod']['shadow_name']),
-				// Capcode the "Moved to" notice as the role of whoever moved it (Mod/Admin/…),
+				// Capcode the "Moved to" notice as the role of whoever moved it (Mod/Manager/…),
 				// falling back to the configured shadow capcode.
 				'capcode' => (isset($mod['type'], $config['mod']['groups'][$mod['type']]) ? $config['mod']['groups'][$mod['type']] : $config['mod']['shadow_capcode']),
 				'trip' => '',
@@ -2202,7 +2203,7 @@ function mod_deletebyip(Context $ctx, $boardName, $post, $global = false) {
 	header('Location: ?/' . sprintf($config['board_path'], $boardName) . $config['file_index'], true, $config['redirect_http']);
 }
 
-// Staff may manage accounts ranked below their own, and themselves. Root manages everyone.
+// Staff may manage accounts ranked below their own, and themselves. Admin manages everyone.
 function imgboard_can_manage_user(array $actor, array $target): bool {
 	$rank = (int)($actor['real_type'] ?? $actor['type']);
 	return $rank === 40 || (int)$actor['id'] === (int)$target['id'] || (int)$target['type'] < $rank;
@@ -2383,9 +2384,9 @@ function mod_user_new(Context $ctx) {
 		if (!isset($config['mod']['groups'][$type]) || $type == DISABLED)
 			error(sprintf($config['error']['invalidfield'], 'type'));
 
-		// Imgboard: only the owner (Root, 40) may create a Manager (35) or Root (40).
-		if ($type >= 35 && (int)($mod['real_type'] ?? $mod['type'] ?? 0) !== 40)
-			error('Only Root may assign the Manager or Root role.');
+		// Imgboard: only the owner (Admin, 40) may create a Manager (30) or hand over the Admin role.
+		if ($type >= 30 && (int)($mod['real_type'] ?? $mod['type'] ?? 0) !== 40)
+			error('Only the Admin can appoint a Manager or hand over the Admin role.');
 
 		if (function_exists('imgboard_require_strong_password'))
 			imgboard_require_strong_password($_POST['password']);
@@ -2424,7 +2425,7 @@ function mod_user_new(Context $ctx) {
 
 		$userID = $pdo->lastInsertId();
 
-		// Root and Manager are single-holder: demote any other holder to Admin.
+		// There is only one Admin: whoever had the role becomes a Manager.
 		if (function_exists('imgboard_enforce_singleton_role'))
 			imgboard_enforce_singleton_role($type, (int)$userID);
 
@@ -2487,7 +2488,8 @@ function mod_end_sessions(Context $ctx) {
 		error($config['error']['noaccess']);
 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		imgboard_confirm_password();
-		$query = query('SELECT `id` FROM ``mods`` WHERE `id` != ' . (int)$mod['id']) or error(db_error());
+		// A Manager does not log out the Admin.
+		$query = query('SELECT `id` FROM ``mods`` WHERE `id` != ' . (int)$mod['id'] . ' AND `type` <= ' . (int)($mod['real_type'] ?? $mod['type'])) or error(db_error());
 		foreach ($query->fetchAll(PDO::FETCH_COLUMN) as $id) imgboard_setting_set('logout_' . $id, (string)time());
 		modLog('Logged out all other staff');
 	}
@@ -2530,16 +2532,16 @@ function mod_user_promote(Context $ctx, $uid, $action) {
 	if ($new_group === false || $new_group == DISABLED)
 		error(_('Impossible to promote/demote user.'));
 
-	// Imgboard: only the owner (Root, 40) may assign Manager (35) or Root (40).
-	if ($new_group >= 35 && (int)($actor['real_type'] ?? $actor['type'] ?? 0) !== 40)
-		error('Only Root may assign the Manager or Root role.');
+	// Imgboard: only the owner (Admin, 40) may appoint a Manager (30) or hand over the Admin role.
+	if ($new_group >= 30 && (int)($actor['real_type'] ?? $actor['type'] ?? 0) !== 40)
+		error('Only the Admin can appoint a Manager or hand over the Admin role.');
 
 	$query = prepare("UPDATE ``mods`` SET `type` = :group_value WHERE `id` = :id");
 	$query->bindValue(':id', $uid);
 	$query->bindValue(':group_value', $new_group);
 	$query->execute() or error(db_error($query));
 
-	// Root and Manager are single-holder: demote any other holder to Admin.
+	// There is only one Admin: whoever had the role becomes a Manager.
 	if (function_exists('imgboard_enforce_singleton_role'))
 		imgboard_enforce_singleton_role($new_group, (int)$uid);
 
@@ -3236,7 +3238,7 @@ function mod_view_deleted(Context $ctx, $page_no = 1) {
 	);
 }
 
-// Managers and up: every private message, to or from anyone. Bodies are decrypted only
+// Admin only: every private message, to or from anyone. Bodies are decrypted only
 // here (an authorised rank); lower ranks never reach this page. Opening a single message
 // still goes through ?/PM/<id>, governed by master_pm.
 function mod_view_all_pms(Context $ctx, $page_no = 1) {

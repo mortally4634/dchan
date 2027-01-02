@@ -1,6 +1,6 @@
 {% if can_edit_log %}
 <fieldset class="modlog-edit-tools" style="margin-bottom:12px;">
-	<legend>{% trans 'Curate log' %} <span class="unimportant">(Root)</span></legend>
+	<legend>{% trans 'Curate log' %} <span class="unimportant">(Admin)</span></legend>
 	<form method="post" action="?/modlog-edit" style="margin-bottom:6px;">
 		<input type="hidden" name="token" value="{{ edit_token }}">
 		<input type="hidden" name="add" value="1">

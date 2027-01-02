@@ -79,13 +79,13 @@ function test_password(string $password, string $salt, string $test): array {
 	return [ $version, password_verify($test, $password) ]; // also reads version 1
 }
 
-// First run: creates the owner account `root` with a random password. Also replaces the old
+// First run: creates the owner account `admin` with a random password. Also replaces the old
 // stock "password" on sites seeded before. Returns the new password, or null if nothing changed.
 function secure_admin_account(): ?string {
 	$query = query("SELECT COUNT(*) FROM ``mods``") or error(db_error());
 	$empty = !$query->fetchColumn();
 	if (!$empty) {
-		$query = query("SELECT `id`, `password`, `version` FROM ``mods`` WHERE `username` = 'root'") or error(db_error());
+		$query = query("SELECT `id`, `password`, `version` FROM ``mods`` WHERE `username` IN ('admin', 'root') ORDER BY `username` LIMIT 1") or error(db_error());
 		$admin = $query->fetch(PDO::FETCH_ASSOC);
 		if (!$admin || !test_password($admin['password'], $admin['version'], 'password')[1]) {
 			return null;
@@ -95,7 +95,7 @@ function secure_admin_account(): ?string {
 	$password = bin2hex(random_bytes(12));
 	list($version, $hash) = crypt_password($password);
 	if ($empty) {
-		$query = prepare("INSERT INTO ``mods`` (`username`, `password`, `version`, `type`, `boards`) VALUES ('root', :password, :version, 40, '*')");
+		$query = prepare("INSERT INTO ``mods`` (`username`, `password`, `version`, `type`, `boards`) VALUES ('admin', :password, :version, 40, '*')");
 	} else {
 		$query = prepare("UPDATE ``mods`` SET `password` = :password, `version` = :version WHERE `id` = :id");
 		$query->bindValue(':id', $admin['id'], PDO::PARAM_INT);
@@ -181,7 +181,7 @@ function login(string $username, string $password) {
 				}
 			}
 
-			// example.com JSID: while JSID is active only the owner (Root, 40) may log in.
+			// example.com JSID: while JSID is active only the owner (Admin, 40) may log in.
 			if ((int)$user['type'] !== 40
 					&& function_exists('imgboard_killswitch_mode') && imgboard_killswitch_mode() === 'jsid') {
 				return false;
@@ -409,7 +409,7 @@ function check_login(Context $ctx, bool $prompt = false): void {
 			}
 		}
 
-		// example.com JSID: while JSID is active only the owner (Root, 40) may be logged in.
+		// example.com JSID: while JSID is active only the owner (Admin, 40) may be logged in.
 		if ((int)($mod['real_type'] ?? $mod['type']) !== 40
 				&& function_exists('imgboard_killswitch_mode') && imgboard_killswitch_mode() === 'jsid') {
 			$mod = false;

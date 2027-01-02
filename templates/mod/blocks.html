@@ -86,7 +86,7 @@
 
 	{% if can_vpn %}
 	<fieldset id="vpn">
-		<legend>VPN / proxy blocking <span class="unimportant">(Admin+, off by default)</span></legend>
+		<legend>VPN / proxy blocking <span class="unimportant">(Manager+, off by default)</span></legend>
 		{% include 'mod/vpn_block.html' with { 'vpn': vpn } %}
 	</fieldset>
 	{% endif %}

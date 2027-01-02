@@ -1,7 +1,7 @@
 <div style="max-width:700px;margin:0 auto">
 	<p>Attack mode tells Cloudflare to check every visitor before they reach the site. Use it when the site is being flooded. Real visitors wait a few seconds once, and anything that is not a browser is kept out.</p>
 	{% if not ready %}
-		<p><strong>Not set up.</strong> {% if can_configure %}Add the zone ID and token under <a href="?/apis#cloudflare">APIs &amp; integrations</a>.{% else %}A Manager has to add the Cloudflare keys first.{% endif %}</p>
+		<p><strong>Not set up.</strong> {% if can_configure %}Add the zone ID and token under <a href="?/apis#cloudflare">APIs &amp; integrations</a>.{% else %}The Admin has to add the Cloudflare keys first.{% endif %}</p>
 	{% elseif level is null %}
 		<p><strong>Cloudflare did not answer.</strong> The keys may be wrong, or Cloudflare may be down.</p>
 	{% else %}

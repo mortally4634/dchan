@@ -46,6 +46,13 @@ ln -nfs \
 # Static files accessible from the webserver must be copied.
 cp -ur /code/static /var/www/
 cp -ur /code/stylesheets /var/www/
+# cp never deletes: remove what earlier versions copied. A server's checkout may still hold these files.
+while read -r file; do
+    [ -z "$file" ] || rm -f "/var/www/$file"
+done < /code/docker/php/removed-files.txt
+for dir in stylesheets/solunar static/froot static/america; do
+    rmdir "/var/www/$dir" 2>/dev/null || true
+done
 
 # Ensure correct permissions are set, since this might be bind mount.
 chown www-data /var/www

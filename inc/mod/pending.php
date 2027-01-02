@@ -13,8 +13,8 @@
  *    /blocked-(words|links)/delete/(\d+)  -> blocklist_delete  (CSRF-secured)
  *
  *  Permissions (from instance-config):
- *    approve_files / approve_links : Mods + Admins (MOD, 20)
- *    edit_blocklists               : Mods + Admins (MOD, 20) - add/approve/delete
+ *    approve_files / approve_links : Mods + Managers (MOD, 20)
+ *    edit_blocklists               : Mods + Managers (MOD, 20) - add/approve/delete
  *    suggest_blocklists            : Janitors (JANITOR, 10) - suggest only
  */
 
@@ -66,9 +66,9 @@ $config['twig_auto_reload'] = true;
 // also grants them to Janitors (10) - an unavoidable consequence of the model.
 $config['mod']['approve_files']      = 5;   // MPA - Mediator + up
 $config['mod']['approve_links']      = 5;   // LPA - Mediator + up
-// Mediators may read the noticeboard (posting stays Mod+, deleting Admin+).
+// Mediators may read the noticeboard (posting stays Mod+, deleting Manager+).
 $config['mod']['noticeboard']        = 5;
-$config['mod']['edit_blocklists']    = 20;  // Mods + Admins
+$config['mod']['edit_blocklists']    = 20;  // Mods + Managers
 $config['mod']['suggest_blocklists'] = 10;  // Janitors
 
 $config['mod']['custom_pages']['/pending']                             = 'pending_all';
@@ -89,7 +89,7 @@ $config['mod']['custom_pages']['/fp-bans']                             = 'fp_ban
 $config['mod']['custom_pages']['/fp-bans/delete/(\d+)']                = 'secure fp_ban_delete';
 $config['mod']['custom_pages']['/fp-precise']                          = 'secure_POST fp_precise';
 $config['mod']['custom_pages']['/upgrade-db']                         = 'upgrade_db';
-$config['mod']['upgrade_db'] = 30;  // Admins only
+$config['mod']['upgrade_db'] = 30;  // Managers only
 
 // Imgboard: Mediator moderation-by-proposal.
 //   Mediators PROPOSE a post deletion / ban (GET = form, POST = file request);
@@ -106,8 +106,8 @@ $config['mod']['custom_pages']['/mod-requests/deny/(\d+)']    = 'secure modreq_d
 // (Thread URLs /board/thread/… and the live auto-update JS are set in
 //  inc/config.php, which re-runs on every loadConfig - see the note there.)
 
-// Admin-editable site pages (rules / news), edited from the homepage/pages.
-$config['mod']['edit_pages_content'] = 30;  // Admins only
+// Manager-editable site pages (rules / news), edited from the homepage/pages.
+$config['mod']['edit_pages_content'] = 30;  // Managers only
 // Steganography check: read-only, Mediator and up (inc/mod/steg.php).
 $config['mod']['steg'] = 5;
 $config['mod']['custom_pages']['/steg/(\%b)/([0-9A-Za-z][0-9A-Za-z._-]*)'] = 'steg';
@@ -128,50 +128,50 @@ $config['mod']['custom_pages']['/rules'] = 'view_rules';
 $config['mod']['custom_pages']['/news']  = 'view_news';
 
 // Per-board name settings (default anon name + whether the name field shows).
-$config['mod']['edit_board_names'] = 30;  // Admins only
+$config['mod']['edit_board_names'] = 30;  // Managers only
 $config['mod']['custom_pages']['/boards'] = 'secure_POST boards';
 $config['mod']['custom_pages']['/nameroll']     = 'secure_POST nameroll';  // same permission as board names
 
 // Site killswitch: JSID (permanent, Owner only) and Maintenance (temporary, any
 // admin). GET renders the control screen; POST (CSRF-checked) toggles it.
-$config['mod']['killswitch_temp'] = 30;  // Maintenance: any Admin
+$config['mod']['killswitch_temp'] = 30;  // Maintenance: any Manager
 $config['mod']['custom_pages']['/jsid']        = 'secure_POST jsid';
 $config['mod']['custom_pages']['/maintenance'] = 'secure_POST temp_jsid';
 
-// Proof-of-work check + Tor/I2P block: Turnstile-style settings pages (Admin+), shown as
+// Proof-of-work check + Tor/I2P block: Turnstile-style settings pages (Manager+), shown as
 // their own dashboard links next to Cloudflare Turnstile. Both default off.
-$config['mod']['pow_check'] = 30;  // Admins only
+$config['mod']['pow_check'] = 30;  // Managers only
 $config['mod']['custom_pages']['/pow-check'] = 'secure_POST pow_settings';
-$config['mod']['edit_protection'] = 30;  // Admins only
+$config['mod']['edit_protection'] = 30;  // Managers only
 $config['mod']['custom_pages']['/tor-i2p'] = 'secure_POST anon_settings';
 
-// Root-editable moderation log (edit / delete / add entries, and wipe it whole).
+// Admin-editable moderation log (edit / delete / add entries, and wipe it whole).
 // Surfaced inline on the ?/log page itself; this POST route does the work.
-$config['mod']['edit_modlog'] = 40;  // Root only
+$config['mod']['edit_modlog'] = 40;  // Admin only
 $config['mod']['custom_pages']['/modlog-edit'] = 'secure_POST modlog_edit';
 
-// Admin-editable staff capcode styles (colour / pattern per role capcode).
-$config['mod']['edit_capcodes'] = 30;  // Admins only
+// Manager-editable staff capcode styles (colour / pattern per role capcode).
+$config['mod']['edit_capcodes'] = 30;  // Managers only
 $config['mod']['custom_pages']['/capcode-styles'] = 'secure_POST capcode_styles';
 
-// Admin-editable IP blocker: listed IPs/CIDRs get a 403 on every page but the mod panel.
-$config['mod']['edit_ipblock'] = 30;  // Admins only
+// Manager-editable IP blocker: listed IPs/CIDRs get a 403 on every page but the mod panel.
+$config['mod']['edit_ipblock'] = 30;  // Managers only
 $config['mod']['custom_pages']['/ip-block'] = 'secure_POST ip_block';
 $config['mod']['custom_pages']['/fp-block'] = 'secure_POST fp_block';
 
-// Cloudflare Turnstile: Manager (35) and Root (40) turn it on and paste their keys from the
+// Cloudflare Turnstile: the Admin (40) turns it on and pastes the keys from the
 // dashboard (?/turnstile) - no code change. Stored keys override the env defaults.
-$config['mod']['edit_turnstile'] = 35;  // Manager + Root
+$config['mod']['edit_turnstile'] = 40;  // Admin only
 $config['mod']['custom_pages']['/turnstile'] = 'secure_POST turnstile';
 
-// APIs & integrations dashboard (?/apis): one place for Manager/Root to configure the
+// APIs & integrations dashboard (?/apis): one place for the Admin to configure the
 // external services this board uses - Cloudflare Turnstile (captcha), StopForumSpam and
 // proxycheck.io (VPN/proxy). Toggles + keys live in imgboard_settings and override the env
 // defaults at load; no code change. Shares the Turnstile permission level.
-$config['mod']['edit_apis'] = 35;  // Manager + Root
+$config['mod']['edit_apis'] = 40;  // Admin only: it holds secret keys
 $config['mod']['custom_pages']['/apis'] = 'secure_POST apis';
 
-// Predefined ban reasons + curated visitor-facing messages, Admin-editable from
+// Predefined ban reasons + curated visitor-facing messages, Manager-editable from
 // ?/reasons (gated on edit_pages_content, the same permission as edit-rules/news).
 $config['mod']['custom_pages']['/reasons'] = 'secure_POST reasons';
 
@@ -182,7 +182,7 @@ $config['mod']['custom_pages']['/role-guide'] = 'secure_POST roleguide';
 // Drag-to-reorder top bar editor (reorder/hide nav links + boards). The
 // dashboard link lives in the Administration section (mod/dashboard.html),
 // gated by edit_topbar so it only shows for roles that may use it.
-$config['mod']['edit_topbar'] = 30;  // Admins only
+$config['mod']['edit_topbar'] = 30;  // Managers only
 $config['mod']['custom_pages']['/topbar'] = 'secure_POST topbar_edit';
 
 // Overboard in mod mode: ?/o renders the ukko overboard with per-post moderation
@@ -197,7 +197,7 @@ $config['mod']['custom_pages']['/o'] = 'overboard';
 $config['mod']['custom_pages']['/schizo'] = 'secure_POST schizo';
 
 // CattyWipe: per-board wipe. Deletes every thread on a board except stickied
-// ones (keeping sticky OPs and their replies). Admin only. GET renders a
+// ones (keeping sticky OPs and their replies). Manager only. GET renders a
 // confirm screen; POST (CSRF-checked) performs the wipe.
 $config['mod']['custom_pages']['/(\%b)/cattywipe'] = 'secure_POST cattywipe';
 
@@ -662,7 +662,7 @@ function imgboard_delete_posts_by_ip(string $ip, bool $global, string $boardName
  *
  *  The top bar (createBoardlist) is rendered from an ordered catalog of
  *  "items": nav links (home/rules/news/bans/overboard), group-break
- *  separators, each public board, and any future boards. Admins reorder and
+ *  separators, each public board, and any future boards. Managers reorder and
  *  hide items on the ?/topbar page; the order + hidden set persist in
  *  imgboard_settings and are honoured on every page build.
  * ----------------------------------------------------------------------- */
@@ -1648,7 +1648,7 @@ HTML;
 const IMGBOARD_DEFAULT_NEWS = '<p>No news to show.</p>';
 
 // Footer pages. These are the starting texts; the owner edits them from the page itself
-// ([ Edit this page ], Admin+). They describe what the site actually does today - update
+// ([ Edit this page ], Manager+). They describe what the site actually does today - update
 // them if the site changes (what is collected, who it is shared with).
 // NOTE: this is protective boilerplate, NOT legal advice. Before you launch, set a real
 // [jurisdiction] in the Governing law clause, replace example.com, and have a lawyer review
@@ -1968,7 +1968,7 @@ function imgboard_visible_boards($mod): array {
  *  public pages (see docker/nginx/vichan.conf + killswitch.php). mod.php and
  *  post.php stay reachable so staff keep operating through the mod panel.
  *    - jsid : permanent-style shutdown, only Owner can toggle or operate.
- *    - temp : temporary shutdown, any Admin can toggle; any staff can operate.
+ *    - temp : temporary shutdown, any Manager can toggle; any staff can operate.
  * ----------------------------------------------------------------------- */
 
 // Path to the flag file nginx checks. The web root is this process's cwd
@@ -2160,7 +2160,7 @@ function imgboard_killswitch_page(string $kind, $token) {
 
 function mod_jsid(Context $ctx) {
 	global $mod, $config;
-	// JSID is the owner's alone: only Root (the single top role, 40).
+	// JSID is the owner's alone: only Admin (the single top role, 40).
 	if (!$mod || (int)($mod['real_type'] ?? $mod['type'] ?? 0) !== 40) {
 		error($config['error']['noaccess']);
 	}
@@ -2197,11 +2197,10 @@ function mod_temp_jsid(Context $ctx) {
  *  confirmation screen; POST (CSRF-checked, and gated again on the typed
  *  phrase) performs the reset. There is no undo.
  * ----------------------------------------------------------------------- */
-// Imgboard: Root (40) and Manager (35) are single-holder roles. When one is
-// granted to an account, demote every OTHER holder of that role to Admin (30),
-// so only one person is ever Root (the owner) or Manager (second in command).
+// Imgboard: there is only one Admin (40), the owner. When an account gets the role, the one that
+// had it becomes a Manager (30).
 function imgboard_enforce_singleton_role(int $type, int $keep_id): void {
-	if ($type !== 35 && $type !== 40) {
+	if ($type !== 40) {
 		return;
 	}
 	$q = prepare("UPDATE ``mods`` SET `type` = 30 WHERE `type` = :t AND `id` <> :keep");
@@ -2245,7 +2244,7 @@ function imgboard_schizo_reset($cache): void {
 	}
 	$cache->delete('all_boards');
 
-	// 2. Fire all mods: delete every account except the site owner (Root, 40) and
+	// 2. Fire all mods: delete every account except the site owner (Admin, 40) and
 	//    whoever ran the reset. Any boards left in a kept account's list that
 	//    point at a now-deleted board are harmless.
 	$acting = (int)($GLOBALS['mod']['id'] ?? 0);
@@ -2286,8 +2285,8 @@ function imgboard_schizo_reset($cache): void {
 function mod_schizo(Context $ctx) {
 	global $mod, $config;
 
-	// Schizo is open to Manager (35) and Root (40) - see $config['mod']['schizo'].
-	if (!$mod || !hasPermission($config['mod']['schizo'] ?? 35)) {
+	// Schizo is the Admin's (40) - see $config['mod']['schizo'].
+	if (!$mod || !hasPermission($config['mod']['schizo'] ?? 40)) {
 		error($config['error']['noaccess']);
 	}
 
@@ -2333,7 +2332,7 @@ function imgboard_cattywipe($board): void {
 function mod_cattywipe(Context $ctx, $board) {
 	global $mod, $config;
 
-	// Admin only (see $config['mod']['cattywipe'] in inc/config.php).
+	// Manager only (see $config['mod']['cattywipe'] in inc/config.php).
 	if (!hasPermission($config['mod']['cattywipe'], $board)) {
 		error($config['error']['noaccess']);
 	}
@@ -2385,7 +2384,7 @@ function mod_modlog_edit(Context $ctx) {
 
 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		if (isset($_POST['wipe'])) {
-			// Root-only: clear the whole moderation log.
+			// Admin-only: clear the whole moderation log.
 			query("DELETE FROM ``modlogs``") or error(db_error());
 			// Curating the log is itself not logged, so wiping it leaves no trace.
 		} elseif (isset($_POST['delete_id'])) {
@@ -2424,9 +2423,9 @@ function mod_modlog_edit(Context $ctx) {
 }
 
 // The staff role capcodes whose style is configurable at ?/capcode-styles.
-const IMGBOARD_STYLEABLE_CAPCODES = ['Mod', 'Admin', 'Manager', 'Root'];
+const IMGBOARD_STYLEABLE_CAPCODES = ['Mod', 'Manager', 'Admin'];
 
-// Site-wide capcode styles set at ?/capcode-styles (Admin+). Each stored CSS string
+// Site-wide capcode styles set at ?/capcode-styles (Manager+). Each stored CSS string
 // overrides that role capcode's entry in $config['custom_capcode']; the colour in it
 // also tints the poster's name (see capcode() in inc/display.php). Runs on every
 // loadConfig, like imgboard_apply_board_overrides().
@@ -2492,7 +2491,7 @@ function imgboard_apply_capcode_styles(): void {
 				$config['custom_capcode'][$name] = imgboard_capcode_value($style);
 			}
 		}
-		// Admin-defined custom capcodes ("## <name>"), styled/expanded the same way.
+		// Manager-defined custom capcodes ("## <name>"), styled/expanded the same way.
 		foreach (imgboard_capcode_custom_list() as $cc) {
 			$config['custom_capcode'][$cc['name']] = imgboard_capcode_value($cc['style']);
 		}
@@ -2501,9 +2500,9 @@ function imgboard_apply_capcode_styles(): void {
 	}
 }
 
-// Admin-defined custom capcodes, stored one "Name | css | min-role | members" per line in
+// Manager-defined custom capcodes, stored one "Name | css | min-role | members" per line in
 // the capcode_custom setting. min-role (a role name) and members (comma-separated usernames)
-// gate who may post the capcode; blank min-role means Admin+, blank members means anyone who
+// gate who may post the capcode; blank min-role means Manager+, blank members means anyone who
 // meets the role. Parsed into [['name'=>,'style'=>,'minrole'=>,'members'=>], ...].
 function imgboard_capcode_custom_list(): array {
 	try {
@@ -2547,7 +2546,7 @@ function imgboard_capcode_members_ok(string $members, array $mod): bool {
 	return false;
 }
 
-// Member lock for a built-in role capcode (Mod/Admin/Manager/Root), set on ?/capcode-styles.
+// Member lock for a built-in role capcode (Mod/Manager/Admin), set on ?/capcode-styles.
 function imgboard_capcode_builtin_members(string $name): string {
 	try {
 		return imgboard_setting_get('capcode_members_' . $name, '');
@@ -2556,21 +2555,23 @@ function imgboard_capcode_builtin_members(string $name): string {
 	}
 }
 
-// Resolve a requested capcode name to ['minrank'=>int, 'members'=>string], or null if it is
-// not a defined capcode. Covers admin-defined custom capcodes and the four built-in role
+// Resolve a requested capcode name to ['name'=>string, 'minrank'=>int, 'members'=>string], or null if it is
+// not a defined capcode. Covers admin-defined custom capcodes and the three built-in role
 // capcodes; the restriction is then checked against the poster in post.php.
 function imgboard_capcode_resolve(string $name): ?array {
 	// A custom capcode (admins may deliberately shadow a built-in name).
 	if (($cc = imgboard_capcode_lookup($name)) !== null) {
 		$min = $cc['minrole'] ?? '';
 		$minrank = ($min !== '' && isset(IMGBOARD_ROLE_RANKS[$min]))
-			? IMGBOARD_ROLE_RANKS[$min] : IMGBOARD_ROLE_RANKS['Admin'];
-		return ['minrank' => $minrank, 'members' => $cc['members'] ?? ''];
+			? IMGBOARD_ROLE_RANKS[$min] : IMGBOARD_ROLE_RANKS['Manager'];
+		return ['name' => $cc['name'], 'minrank' => $minrank, 'members' => $cc['members'] ?? ''];
 	}
 	// A built-in role capcode: min rank is the role's own rank, plus any member lock.
-	$rank = array_search($name, IMGBOARD_ROLE_CAPCODES, true);
-	if ($rank !== false) {
-		return ['minrank' => (int) $rank, 'members' => imgboard_capcode_builtin_members($name)];
+	// Any spelling counts, or "## admin" would pass as free text. "Root" is what the Admin was called before.
+	if (strcasecmp($name, 'Root') === 0) $name = 'Admin';
+	foreach (IMGBOARD_ROLE_CAPCODES as $rank => $cap) {
+		if (strcasecmp($cap, $name) === 0)
+			return ['name' => $cap, 'minrank' => $rank, 'members' => imgboard_capcode_builtin_members($cap)];
 	}
 	return null;
 }
@@ -2584,7 +2585,7 @@ function mod_capcode_styles(Context $ctx) {
 	$clean_css = fn($v) => mb_substr(trim(preg_replace('/[<>"\\\\]+/', '', (string) $v)), 0, 200);
 	// Clean a members list (comma-separated usernames).
 	$clean_members = fn($v) => mb_substr(trim(preg_replace('/[<>"\'|\\\\]+/', '', (string) $v)), 0, 200);
-	// Normalise a role name to a known role, else '' (= Admin+ default for custom capcodes).
+	// Normalise a role name to a known role, else '' (= Manager+ default for custom capcodes).
 	$norm_role = function ($v) {
 		foreach (array_keys(IMGBOARD_ROLE_RANKS) as $r) {
 			if (strcasecmp($r, (string) $v) === 0) return $r;
@@ -2644,10 +2645,10 @@ function mod_capcode_styles(Context $ctx) {
 }
 
 /* ----------------------------------------------------------------------- *
- *  Dashboard IP blocker (?/ip-block, Admin+)
+ *  Dashboard IP blocker (?/ip-block, Manager+)
  *
  *  A list of IPs / CIDR ranges that get a bare 403 on every page except the
- *  mod panel (so an Admin who blocks their own IP can still undo it). Enforced
+ *  mod panel (so a Manager who blocks their own IP can still undo it). Enforced
  *  in PHP from inc/instance-config.php on every request.
  * ----------------------------------------------------------------------- */
 
@@ -2817,7 +2818,7 @@ function imgboard_enforce_darknet_link_block(array $post, $board_uri): void {
 }
 
 /* ----------------------------------------------------------------------- *
- *  VPN / proxy blocking ("panic mode", on the ?/Blocks page, Admin+)
+ *  VPN / proxy blocking ("panic mode", on the ?/Blocks page, Manager+)
  *
  *  OFF by default. Two independent runtime switches, stored in imgboard_settings:
  *    vpn_block_posting - VPN/proxy IPs may read but cannot post (enforced in post.php)
@@ -3101,7 +3102,7 @@ function mod_turnstile(Context $ctx) {
 }
 
 /* -----------------------------------------------------------------------
- *  APIs & integrations (?/apis)  - Manager/Root (config.mod.edit_apis)
+ *  APIs & integrations (?/apis)  - Admin (config.mod.edit_apis)
  *
  *  One dashboard for every external service this board talks to: Cloudflare
  *  Turnstile (captcha), StopForumSpam and proxycheck.io (VPN/proxy). Toggles and
@@ -3238,14 +3239,14 @@ function mod_apis(Context $ctx) {
 /* -----------------------------------------------------------------------
  *  Reasons & messages (?/reasons)
  *
- *  Admin-editable predefined ban reasons (they prefill the ban form) and a
+ *  Manager-editable predefined ban reasons (they prefill the ban form) and a
  *  curated set of visitor-facing rejection/notice messages. Both are stored in
  *  imgboard_settings (no migration) and applied onto $config at load, exactly
  *  like Turnstile keys and capcode styles. Replaces the config-only, disabled
  *  $config['premade_ban_reasons'].
  * ----------------------------------------------------------------------- */
 
-// $config['error'] keys an Admin may reword here, in display order: key => label.
+// $config['error'] keys a Manager may reword here, in display order: key => label.
 // Deliberately limited to TOKEN-FREE defaults (no %s / %d / %name% / HTML), so a
 // stored override can never break a sprintf/printf consumer (the save rejects any
 // '%'). The word/link-block rejection is intentionally absent: it rides the shared
@@ -3479,7 +3480,7 @@ function imgboard_board_options_save(string $uri, array $post): void {
 		}
 	}
 
-	// Pass-only posting (admin_passes, Admin+).
+	// Pass-only posting (admin_passes, Manager+).
 	if (isset($post['opt_pass_only_present']) && function_exists('imgboard_pass_board_set')
 			&& hasPermission($config['mod']['admin_passes'] ?? 30)) {
 		$want = isset($post['opt_pass_only']);
@@ -5046,7 +5047,7 @@ function imgboard_cloaked_ip($ip): string {
 	return IMGBOARD_CLOAK_MARK . imgboard_fp_superip($ip);
 }
 
-// For the staff log, which only Admins and up can read.
+// For the staff log, which only Managers and up can read.
 function imgboard_fp_log_link(string $key): string {
 	return '<a href="?/fp/' . $key . '">' . substr(imgboard_fp_sha256($key), 0, 16) . '</a>';
 }
@@ -5285,7 +5286,7 @@ function imgboard_fp_staff(string $key): array {
  *
  *  Works entirely over the existing encrypted `components` column -> no schema
  *  change, no ALTER. Bounded for cost: one (latest) row per device, over a recent
- *  window; Admin-gated by the caller (needs raw signal access anyway).
+ *  window; Manager-gated by the caller (needs raw signal access anyway).
  * ----------------------------------------------------------------------- */
 
 // Relative weight of each precise group. Strong, physically-rooted signals
@@ -5851,7 +5852,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	$can_raw = hasPermission($config['mod']['fp_raw']);
 	$format = $_GET['format'] ?? '';
 
-	// Admin-only: the stored history with every payload and header, as JSON.
+	// Manager-only: the stored history with every payload and header, as JSON.
 	if ($format === 'json') {
 		if (!$can_raw)
 			error($config['error']['noaccess']);
@@ -6058,7 +6059,7 @@ function mod_imgboard_fp_view(Context $ctx, $hash) {
 	}
 
 	// Near-pinpoint: other devices whose precise identity vector closely matches this
-	// one (same user across cookies/IPs/a spoofed signal). Admin-gated (raw signals).
+	// one (same user across cookies/IPs/a spoofed signal). Manager-gated (raw signals).
 	$near_matches = []; $rarity = []; $uniqueness = null; $cluster = null; $same_machine = [];
 	if ($can_raw && isset($components['precise']['v']) && is_array($components['precise']['v'])) {
 		$vector = $components['precise']['v'];
@@ -6212,7 +6213,7 @@ function mod_home(Context $ctx) {
 }
 
 /* ----------------------------------------------------------------------- *
- *  User fingerprint data (?/fingerprints)  - Manager+ (config.mod.fp_data)
+ *  User fingerprint data (?/fingerprints)  - Admin (config.mod.fp_data)
  *
  *  Every visitor the fingerprint store has seen: posters AND lurkers, since
  *  DTEG (js/dteg/) records a sighting on page load. The list shows one row per
@@ -6400,7 +6401,7 @@ function imgboard_fp_report_text(string $hash, bool $can_raw, string $role_name,
 			foreach ($grp['items'] as $it) { $L[] = sprintf('  %-18s: %s', ($it['key'] !== '' ? $it['key'] : '(value)'), $it['value']); }
 		}
 	} else {
-		$L[] = ''; $L[] = 'Raw device signals: Admin-only (not included in this report).';
+		$L[] = ''; $L[] = 'Raw device signals: Manager-only (not included in this report).';
 	}
 	$L[] = $sep;
 	return implode("\n", $L) . "\n";
@@ -6540,7 +6541,7 @@ function mod_imgboard_fp_list(Context $ctx) {
 }
 
 /* ----------------------------------------------------------------------- *
- *  DTEG intelligence overview (?/fp-intel) -- Admin (fp_raw).
+ *  DTEG intelligence overview (?/fp-intel) -- Manager (fp_raw).
  *
  *  A read-only, index-backed bird's-eye view: how many devices are tracked, which
  *  are the most-linked (biggest alt clusters), and which hardware signatures are

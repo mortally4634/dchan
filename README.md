@@ -49,18 +49,18 @@ docker compose up -d --build
 ```
 
 `install.sql` seeds the schema on first boot. No account is seeded. Run this to create
-the `root` owner account, build the static pages and create the two staff-only boards
+the `admin` owner account, build the static pages and create the two staff-only boards
 (`/j/` and `/test/`):
 
 ```bash
 docker compose exec -T -u www-data -w /var/www php php tools/imgboard-rebuild.php
 ```
 
-**The first run prints the `root` password once.** Save it, log in at
+**The first run prints the `admin` password once.** Save it, log in at
 `http://127.0.0.1:9080/mod.php`, then change it.
 
 This is idempotent, so re-run it after any code change. It creates `/j/` (staff board,
-Staff IDs on) and `/test/` (staff scratch board) if they don't exist, seeds the Root owner,
+Staff IDs on) and `/test/` (staff scratch board) if they don't exist, seeds the owner (Admin),
 and rebuilds every board and thread. Both boards are gated to logged-in staff at the web
 server (`staffcheck.php` + the `j|test` rule in `docker/nginx/vichan.conf`) and hidden from
 the public board list and overboard; the staff-board list is `$config['imgboard_staff_boards']`
@@ -132,10 +132,10 @@ Run `docker compose up -d --build` (the new image adds `exiftool`), `docker comp
 then `tools/imgboard-rebuild.php`. Expect:
 
 - Staff are logged out once. Sessions now last 30 days, and logging out ends them all.
-- If `root` still used the stock password, the rebuild replaces it and prints the new one.
+- If `admin` (or `root`, its name before 2.7.7) still used the stock password, the rebuild replaces it and prints the new one.
 - Sites that never set their own salts get new ones: poster IDs, secure tripcodes and
   device IDs change, and older posts can no longer be deleted with their password.
-- The config editor, themes and raw HTML are now Root only.
+- The config editor, themes and raw HTML are now Admin only.
 
 ## Upgrading to 1.2.2
 
@@ -162,7 +162,7 @@ new fingerprint details to it yourself (`?/edit-privacy`).
    (in Docker, under `local-instances/<INSTANCE>/www/inc/`). Back that file up with the
    database. To manage salts yourself, set them in `inc/secrets.php` (never commit it).
 3. `docker compose up -d --build` (see `compose.yml`, `docker/`), then run
-   `tools/imgboard-rebuild.php` as shown above and save the printed `root` password.
+   `tools/imgboard-rebuild.php` as shown above and save the printed `admin` password.
    Put your domain in `$config['domain']` (`inc/instance-config.php`): canonical links, link
    previews, the sitemap and the Atom feed are built from it. Also set
    `VICHAN_ANUBIS_DOMAINS` in `.env`.
@@ -170,13 +170,13 @@ new fingerprint details to it yourself (`?/edit-privacy`).
    (the banner endpoint returns 404 until one exists).
 5. Create a `meta` board: the Schizo reset (below) keeps it and wipes everything else.
    Use a different URI by editing `inc/mod/pending.php` and `templates/mod/schizo.html`.
-6. Edit rules, news, ToS and privacy from the site itself (Admin+). The defaults (rules, ToS, privacy, Report Abuse, footer)
+6. Edit rules, news, ToS and privacy from the site itself (Manager+). The defaults (rules, ToS, privacy, Report Abuse, footer)
    carry the placeholder contact email `contact@example.com` (with TODO comments marking each spot); put your own contact info in
    every one of them (`inc/mod/pending.php`, `templates/footer.html`, `SECURITY.md`).
    The home page is `templates/imgboard_home.html`.
 7. Set the optional keys you want (Turnstile site/secret, `VICHAN_PROXYCHECK_KEY`); features
    with no key simply stay off. The installer (`install.php`) also has an **APIs & integrations**
-   section for these, and Manager/Root can set them any time from **?/apis** on the mod dashboard
+   section for these, and the Admin can set them any time from **?/apis** on the mod dashboard
    (stored in the DB, takes effect live, overrides the env defaults — no code change). Captcha
    choices there: **Cloudflare Turnstile** (new threads only) or **Google reCAPTCHA / hCaptcha**
    (every post) — pick one and paste its keys.
@@ -204,7 +204,13 @@ new fingerprint details to it yourself (`?/edit-privacy`).
 ## Features
 
 ### Staff ranks
-Linear levels: Mediator 5 < Janitor 10 < Mod 20 < Admin 30 < Manager 35 < Root 40.
+Linear levels: Mediator 5 < Janitor 10 < Mod 20 < Manager 30 < Admin 40.
+
+- **Admin** is the owner; there is one. Theirs alone: the config editor, themes and raw HTML, the keys at `?/apis`, everyone's private
+  messages, the bulk visitor data, curating the moderation log, JSID, Schizo, and appointing Managers.
+- **Managers** run everything else, including `?/settings`, boards, blocks and the accounts below them.
+- Before 2.7.7 the owner was called Root, with Admin (30) and Manager (35) below. The first rebuild converts accounts and posts.
+
 A permission is a minimum level, so lowering one also grants it to every higher rank.
 New sensitive features should pick an explicit level in `inc/instance-config.php`.
 
@@ -225,14 +231,14 @@ New sensitive features should pick an explicit level in `inc/instance-config.php
 - **Mediator proposals**: Mediators propose a deletion or ban, Janitors+ approve or deny.
 
 ### Pass
-A poster account, separate from staff accounts. Admins rename it on `?/passes` (default "Pass").
+A poster account, separate from staff accounts. Managers rename it on `?/passes` (default "Pass").
 - People apply at `/pass.php?apply` with a username, password, reason and optional email.
   Mod+ approve or reject on `?/passes`, and can revoke a pass (with a reason the holder sees
   when they try to log in, and they are logged out at once), restore it, or delete the record.
 - Logged in at `/pass.php`, a holder's files skip Media Pending Approval (links still go
   through LPA), every flood wait is cut to a quarter, and the captcha/Turnstile is skipped.
   Tor/I2P posts are still held and still need the captcha.
-- **Pass-only boards**: tick "Pass only" on the new/edit board form (Admin+). Anyone can read
+- **Pass-only boards**: tick "Pass only" on the new/edit board form (Manager+). Anyone can read
   the board; only pass holders and staff can post on it. Posts there show the poster's pass number
   (`Anonymous#32`).
 - The top bar links to `/pass.php`; move or hide the link on `?/topbar`.
@@ -240,24 +246,24 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 - The default privacy text covers pass data. If you have edited your privacy page, add it yourself
   (`?/edit-privacy`).
 - Settings: `$config['pass']` in `inc/config.php` (multiplier, captcha, PPA, session length,
-  application and login limits); permissions `$config['mod']['manage_passes']` (Mod) and `admin_passes` (Admin).
+  application and login limits); permissions `$config['mod']['manage_passes']` (Mod) and `admin_passes` (Manager).
 
 ### Surveys and polls
-- Admins make them on `?/surveys` (dashboard, Content): up to 15 questions, each answered by picking one
+- Managers make them on `?/surveys` (dashboard, Content): up to 15 questions, each answered by picking one
   choice, picking several, or writing. A poll is a survey with one question. Optional last day.
 - Every survey has its own link, `/survey.php?s=<code>`, copied from `?/surveys`. The code cannot be guessed and nothing lists the
   surveys for visitors. The page works without JavaScript. One answer per connection and per browser.
-- `?/surveys` shows every survey with all its answers on one page. Only Admins and up see results; visitors never do.
-- Permission: `$config['mod']['manage_surveys']` (Admin). If you have edited your privacy page, mention that
+- `?/surveys` shows every survey with all its answers on one page. Only Managers and up see results; visitors never do.
+- Permission: `$config['mod']['manage_surveys']` (Manager). If you have edited your privacy page, mention that
   the address is stored with an answer (`?/edit-privacy`).
 
 ### Moderation and visibility
 - Tiered identifier visibility: Mediators see only a super-hashed IP token, Janitors a
-  hashed IP, Mods the IP, Admins the full fingerprint breakdown. Staff from Janitor up get one
+  hashed IP, Mods the IP, Managers the full fingerprint breakdown. Staff from Janitor up get one
   hash per poster; clicking it lists that fingerprint's posts (plus bans, addresses and reports for Mods).
 - DTEG browser fingerprinting (`js/dteg/`: device and headless checks, traces of extensions, input-cadence timing without keystroke content, all passive — no permission-prompting probes) with a trust score, an append-only history of every report and its request headers (also recorded for each post, with or without JavaScript), a per-visitor list and bulk export
-  (Manager+ only), plus VPN/proxy detection (proxycheck.io) beside the IP.
-- **Near-match devices** (`?/fp/<hash>`, Admin): the DTEG "precise" identity vector (one sub-hash
+  (Admin only), plus VPN/proxy detection (proxycheck.io) beside the IP.
+- **Near-match devices** (`?/fp/<hash>`, Manager): the DTEG "precise" identity vector (one sub-hash
   per signal group) is scored against every other recorded device, so staff can near-pinpoint the
   same user across different cookies/IPs — even when a single signal is spoofed — for alt and
   ban-evasion hunting. "Shares ID" marks a match that also shares an IP or cookie (confirmed).
@@ -293,7 +299,7 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 - Creating, changing or deleting a staff account asks for your own password again.
 
 - **Two-step login** (`?/two-step`, every rank): a code from an authenticator app on top of the password, with eight backup
-  codes. Each code works once. An Admin can turn it off for someone who lost their phone, on that person's account page.
+  codes. Each code works once. A Manager can turn it off for someone who lost their phone, on that person's account page.
   `?/settings` can require it for all staff, and Manage users shows who has it.
 - **Editing a ban** changes only what is filled in. The ban keeps its appeals, linked devices and saved picture. It can be
   widened to the network around the address, and a **staff note** on a ban is never shown to the public.
@@ -303,7 +309,7 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
   when each address, browser or setting first turned up. Privacy browsers are labelled, not penalised.
 - **Device alerts** (`?/fp-alerts`, Mod+): warns staff about posters who closely match a banned device
   and about raids (many new visitors at once; the limit is set on the page).
-- **Same computer, other browser** (`?/fp/<hash>`, Admin): links two browsers on one computer when system, screen,
+- **Same computer, other browser** (`?/fp/<hash>`, Manager): links two browsers on one computer when system, screen,
   processor count, clock and graphics maker agree *and* they share a network. Staff are alerted when a poster looks like
   a banned visitor who switched browsers. It is a hint and never blocks anyone.
 - **Exact browser** (`?/fp/<hash>`, Mod and up): names the browser itself, not the name it gives. LibreWolf, Tor Browser,
@@ -324,19 +330,19 @@ A poster account, separate from staff accounts. Admins rename it on `?/passes` (
 ### Site settings
 `?/settings` (Manager+) covers everyday options: site name, announcement, posting rules, files, flood
 limits, threads and protection. Each has a safe range and can be put back to its default. Saving there
-and at `?/apis` needs the account's password again. Anything that could run code stays Root only. The
+and at `?/apis` needs the account's password again. Anything that could run code stays Admin only. The
 list of settings is `imgboard_site_settings()` in `inc/settings.php`; add plain values only.
 
 ### Emergency controls
-- **Attack mode** (`?/attack-mode`, Admin+): turns Cloudflare's attack mode on and off, or on by itself
+- **Attack mode** (`?/attack-mode`, Manager+): turns Cloudflare's attack mode on and off, or on by itself
   during a raid. Needs a zone ID and an API token at `?/apis`.
-- **JSID** (permanent, Root only) and **Maintenance** (temporary, any admin) killswitch with
+- **JSID** (permanent, Admin only) and **Maintenance** (temporary, any Manager) killswitch with
   a down-since timer.
 - **Schizo**: nuclear reset that deletes every board except `meta`, wipes it down to its
-  stickied and locked threads, and fires all mods. Manager and Root only.
+  stickied and locked threads, and fires all mods. Admin only.
 
 ### Proof of work
-Admins can turn on an [Anubis](https://github.com/TecharoHQ/anubis) proof-of-work check from
+Managers can turn on an [Anubis](https://github.com/TecharoHQ/anubis) proof-of-work check from
 the dashboard when scrapers or bots are hammering the site. It is off by default, lets
 verified search engines through, never applies to the Tor / I2P mirrors, and lets requests
 through if the Anubis container is down. Archival crawlers that don't run JavaScript (the
@@ -350,7 +356,7 @@ until the host you are on is listed in `VICHAN_ANUBIS_DOMAINS`. If the check eve
 out, `docker compose exec php rm /var/www/anubis-on.flag` turns it off.
 
 ### Server red and yellow logs
-Admins and up, on the dashboard (`inc/server-log.php`, rules in `docker/nginx/vichan.conf`):
+Managers and up, on the dashboard (`inc/server-log.php`, rules in `docker/nginx/vichan.conf`):
 - **Server red logs** (`?/server-red-logs`): requests that look like an attack, with address, fingerprints, browser and what was
   tried. Kept 90 days. Tick lines to banish who sent them: a 403 on every page for the address, the fingerprints seen there and,
   if you want, the whole network. That is not a ban and does not show in the ban list; a normal, Screamer or Blacklist ban can be
@@ -366,7 +372,7 @@ Admins and up, on the dashboard (`inc/server-log.php`, rules in `docker/nginx/vi
   A fingerprint is only the same on both sites if their fingerprint scripts draw the same text; bans are not copied.
 
 ### Darknet block
-`?/tor-i2p` (Admin+, off by default) refuses visitors from darknets with a 403 on every page except the mod panel (`inc/darknet.php`):
+`?/tor-i2p` (Manager+, off by default) refuses visitors from darknets with a 403 on every page except the mod panel (`inc/darknet.php`):
 - **Tor** and **Nym**: every published exit address, refreshed by `tools/update-vpn-lists.php` (run it nightly) or with the button on
   the page. Tor is also refused by Cloudflare's country `T1`. **I2P**: its default outproxy and the site's own I2P address.
   **Yggdrasil** and **cjdns**: their address ranges.
@@ -379,7 +385,7 @@ Admins and up, on the dashboard (`inc/server-log.php`, rules in `docker/nginx/vi
 Works without an outside service (`docker/nginx/guard.sh`, `nginx.conf`, `vichan.conf`):
 - The web container counts requests every 5 seconds. More than `VICHAN_FLOOD_RPS` (100 a second) for
   15 seconds is a flood: new visitors get the proof-of-work check, search closes, staff get an alert,
-  and everything goes back to normal after ten calm minutes. It needs `VICHAN_ANUBIS_DOMAINS`. Admins
+  and everything goes back to normal after ten calm minutes. It needs `VICHAN_ANUBIS_DOMAINS`. Managers
   can switch it off at `?/pow-check`.
 - Staff pages have their own PHP workers, so the mod panel stays usable while the site is busy.
 - Each visitor has limits on page requests, files, search and requests at the same time. Someone over
@@ -411,7 +417,7 @@ Each has an icon next to the thread's number and in the catalog (`static/attribu
   optional Cloudflare Turnstile / reCAPTCHA / hCaptcha. Country flags from Cloudflare's header.
 - Extra upload types: WebM (with audio) and JPEG XL, AVIF, HEIC/HEIF, TIFF, ICO, PSD, MP4, all validated by ffmpeg or ImageMagick and thumbnailed. Ctrl+Enter submits the post form and quick reply.
 - Animated thumbnails: animated GIF, WebP and PNG (APNG) uploads get a thumbnail that plays on its own without being clicked (`inc/lib/animated.php`, toggle `imgboard_animated_thumbs`); still images and video are unaffected.
-- Admins and up can also attach OpenPGP files (`.asc`, `.gpg`, `.pgp`, `.sig`), offered as downloads.
+- Managers and up can also attach OpenPGP files (`.asc`, `.gpg`, `.pgp`, `.sig`), offered as downloads.
 - URL embeds (YouTube, Vimeo, Dailymotion, Rumble and more), polls, Tegaki and wPaint
   drawing, MathJax, ImgOps link.
 - Your own posts are marked "(You)", on the name and on links to them; links to the first post of a thread are marked "(OP)".
@@ -450,7 +456,7 @@ Each has an icon next to the thread's number and in the catalog (`static/attribu
 5. Template autoescaping is **off**: add `|e` to every value a visitor can influence,
    including file contents and URLs. Use `|raw` only deliberately.
 6. Every automatic defence (filter, ban, rate limit, hash ban) needs a staff screen and an undo.
-7. Bulk-data access (fingerprints, IPs) is Manager+.
+7. Bulk-data access (fingerprints, IPs) is Admin only.
 8. Run the checks in `tools/selfcheck-*` before a release. `selfcheck-text.php` finds typos.
 
 ## Not included
@@ -465,7 +471,7 @@ Built on the work of:
 - **Tinyboard** 0.9.6 — Copyright © 2010-2014 Tinyboard Development Group.
   <https://github.com/savetheinternet/Tinyboard>
 - **vichan** — Copyright © 2012-2025 vichan-devel. <https://github.com/vichan-devel/vichan>
-- **dchan** 2.7.6 — this fork. <https://github.com/mortally4634/dchan>
+- **dchan** 2.7.7 — this fork. <https://github.com/mortally4634/dchan>
 
 Data sources:
 

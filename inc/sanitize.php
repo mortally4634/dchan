@@ -1,6 +1,6 @@
 <?php
 /*
- *  HTML that staff below Root may write (rules, news, messages, log lines). Only listed tags
+ *  HTML that staff below Admin may write (rules, news, messages, log lines). Only listed tags
  *  and attributes survive, so a browser cannot read anything as code that this did not.
  */
 

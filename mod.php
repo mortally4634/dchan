@@ -86,7 +86,7 @@ $pages = [
 	'/new_PM/([^/]+)'			=> 'secure_POST new_pm',	// create a new pm
 	'/PM/(\d+)(/reply)?'			=> 'secure_POST pm',			// read a pm
 	'/inbox'				=> 'secure_POST inbox',		// pm inbox (bulk actions POST a token)
-	'/pms'					=> 'view_all_pms',		// Managers+: every PM, to or from anyone
+	'/pms'					=> 'view_all_pms',		// Admin: every PM, to or from anyone
 	'/pms/(\d+)'				=> 'view_all_pms',		// paginated
 
 	'/log'					=> 'log',			// modlog

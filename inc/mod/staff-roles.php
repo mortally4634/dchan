@@ -7,15 +7,15 @@
 defined('TINYBOARD') or exit;
 
 const IMGBOARD_ROLE_RANKS = [
-	'Mediator' => 5, 'Janitor' => 10, 'Mod' => 20, 'Admin' => 30, 'Manager' => 35, 'Root' => 40,
+	'Mediator' => 5, 'Janitor' => 10, 'Mod' => 20, 'Manager' => 30, 'Admin' => 40,
 ];
 
-const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Admin', 35 => 'Manager', 40 => 'Root'];
+const IMGBOARD_ROLE_CAPCODES = [20 => 'Mod', 30 => 'Manager', 40 => 'Admin'];
 
 // Bump to the current unix epoch whenever a moderation feature changes what a role
 // guide should say. Delivery re-sends every staff member their guide when it changes,
 // and the guide heading shows this as "(role) Role Guide, Updated (epoch)".
-const IMGBOARD_ROLE_GUIDE_VERSION = 1798857004;
+const IMGBOARD_ROLE_GUIDE_VERSION = 1798858359;
 
 // The capcode a role posts with (via "## Role" in the name field), or null if it gets none.
 function imgboard_role_capcode(int $type): ?string {
@@ -35,10 +35,10 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 
 	$out = "<p><strong>$role Role Guide, Updated " . IMGBOARD_ROLE_GUIDE_VERSION . "</strong></p>";
 
-	if ($type <= 30) {
+	if ($type < 40) {
 		$anon = $type < 20
-			? [ 'Your role has no capcode. Never say or hint on public boards that you are staff unless a Manager or Root tells you to.' ]
-			: [ 'Post as an ordinary user: leave your capcode off unless a Manager or Root tells you to.',
+			? [ 'Your role has no capcode. Never say or hint on public boards that you are staff unless a Manager or the Admin tells you to.' ]
+			: [ 'Post as an ordinary user: leave your capcode off unless ' . ($type < 30 ? 'a Manager or ' : '') . 'the Admin tells you to.',
 				"When told to, put \"## $role\" at the end of the Name field (\"## $role\" on its own, or \"name ## $role\"). It posts ## $role." ];
 		$title = 'Stay anonymous';
 	} else {
@@ -69,7 +69,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Keep notes on posters, run the file steganography check and read the noticeboard.' ],
 		10 => [ 'Delete posts and files, spoiler images, and ban &mdash; up to <b>Ban &amp; Delete all posts by this IP on the board</b> (B&amp;D++). The cross-board version stays with Mods and up.',
 			'Next to a post you only see the address and the FP hash, each as far as your role allows. Everything else is on the IP and device pages.',
-			'You see posters <b>cloaked</b>. A tiny <b>cloak</b> in front of an address or fingerprint means it is a hash that stands for the real value. The same visitor always gets the same cloak, so you can still compare posts, open their page and ban them. Mods see real addresses and cloaked fingerprints; Admins and up see everything.',
+			'You see posters <b>cloaked</b>. A tiny <b>cloak</b> in front of an address or fingerprint means it is a hash that stands for the real value. The same visitor always gets the same cloak, so you can still compare posts, open their page and ban them. Mods see real addresses and cloaked fingerprints; Managers and up see everything.',
 			'<b>New: tick several posts</b> in a thread or on a board page and a bar appears. It deletes them, deletes or spoilers their files, bans everyone who made them, or deletes every reply those people made in the thread.',
 			'<b>New: Ban reporter</b> in the report queue, for people who send false reports. It also removes everything else they reported.',
 			'Your ban form is the short one: IP/subnet, reason, length, boards, <b>Also block</b> and <b>Show this post in the ban list</b>. The Screamer / Blacklist ban types, the public attached message and the fingerprint .txt are Mod-and-up options.',
@@ -83,7 +83,7 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'<b>New: [Loop]</b> on a thread. A looped thread is never deleted for being old and people can keep replying to it. It is not the same as <b>[Cycle]</b>, which deletes the oldest replies when a thread is full.',
 			'<b>New icons</b> next to a thread\'s number, also in the catalog: sticky, locked, looped, cyclical, restricted, images only and desktop only. Bumplocked threads still show an icon to staff only.',
 			'<b>New: words in the email field.</b> Besides <b>sage</b>, visitors can type <b>supersage</b> to push a thread from page 1 to page 2, and <b>anonymous</b> to hide their name and poster ID. You still see their address and fingerprint.',
-			'<b>New: options for whoever starts a thread</b>, on boards where an Admin allows them. <b>Restricted</b>: banned and new visitors cannot read the thread. <b>Images only</b>: every reply needs an image. <b>Desktop only</b>: phones and tablets cannot read it. You can always read every thread, so keep an eye on restricted ones: visitors who cannot open them cannot report them.',
+			'<b>New: options for whoever starts a thread</b>, on boards where a Manager allows them. <b>Restricted</b>: banned and new visitors cannot read the thread. <b>Images only</b>: every reply needs an image. <b>Desktop only</b>: phones and tablets cannot read it. You can always read every thread, so keep an eye on restricted ones: visitors who cannot open them cannot report them.',
 			'A post caught by the word or link blocklist is now quietly refused: the poster only sees the ordinary "Flood detected" message, is never banned and is never told a filter fired. A copy is kept in the deleted-posts archive (?/deleted) so you can see what was posted, with a moderation-log entry linking to it &mdash; a blocked link is stripped from that copy first (it may point at illegal content), while blocked words are kept as written. Repeats of the same blocked post are deduped so they cannot flood the archive.',
 			'<b>Move</b> a thread to another board (the [Move] control on the post): it leaves a locked "Moved to &gt;&gt;&gt;/board/id" shadow in the original, capcoded as your role. A single reply can be moved into another thread as well. Files and links still waiting for approval keep waiting after a move.',
 			'<b>Editing a ban</b> now changes only what you fill in. Leave the reason or length empty to keep it as it is, and write <b>permanent</b> for a ban without an end. Before, an empty length made the ban permanent.',
@@ -98,7 +98,8 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'What happens to a near match is set on the <b>Blocks</b> page: <b>Warn</b> (the default) or <b>Enforce</b>, which also bans the match. Devices that many people share are never matched this way.',
 			'An IP page lists every fingerprint seen there again, including visitors known only by a cookie. A browser that staff have used is marked (staff).',
 			'Post on the noticeboard.' ],
-		30 => [ 'Create and manage accounts ranked below you, and create and manage boards. Creating, changing or deleting an account asks for your own password. If someone loses their phone and their backup codes, tick <b>Turn off</b> beside Two-step login on their account page, once you are sure it is really them.',
+		30 => [ '<b>Changed: your role is called Manager.</b> It joins what used to be Admin and Manager, so there can be more than one of you. You now also change <b>Site settings</b>. Private messages between other staff, the service keys, the bulk export of visitor data and the Schizo reset are for the Admin only.',
+			'Create and manage accounts ranked below you (only the Admin appoints Managers), and create and manage boards. Creating, changing or deleting an account asks for your own password. If someone loses their phone and their backup codes, tick <b>Turn off</b> beside Two-step login on their account page, once you are sure it is really them.',
 			'<b>New on the Boards page:</b> choose per board which options people may turn on when they start a thread: Poster IDs, Country flags, Restricted, Images only and Desktop only. All are off until you tick them.',
 			'Edit posts (including the name field), the rules, news and site pages; turn post holding on or off per board.',
 			'Edit the predefined <b>ban reasons</b> and the visitor-facing <b>messages</b> from <b>Ban reasons &amp; messages</b> (in Content, beside Edit rules): preset reasons fill the ban form, and the refusal messages a visitor sees are editable without a code change. The blocked word / link refusal stays on the generic "Flood detected" message on purpose &mdash; keep it generic.',
@@ -107,26 +108,26 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 			'Turn the Proof-of-work check and the darknet block on or off from the dashboard. Each has its own settings page.',
 			'<b>Changed: Darknet block</b> (it was called Tor / I2P block). It now also refuses visitors from the Nym mixnet and keeps a full list of Tor exits, updated every night. GNUnet, Lokinet, Hyphanet and ZeroNet visitors cannot be recognised, but links to those networks are refused in posts when <b>Refuse links to darknets</b> is on in Site settings.',
 			'<b>Automatic flood protection</b> is new: when far too many requests arrive, the site checks every new visitor with the proof-of-work check, closes search and puts everything back when it is over. It is on by default; the switch is on the Proof-of-work page.',
-			'If that is not enough during a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. A Manager has to add the Cloudflare keys once.',
+			'If that is not enough during a flood, turn on <b>Attack mode</b> from the dashboard. Cloudflare then checks every visitor first. Turn it off when the flood is over, or let the timer do it. The Admin has to add the Cloudflare keys once.',
 			'<b>Changed: Server red logs</b> (dashboard, Security &amp; blocks) lists requests that look like an attack, with the address, fingerprints and what they tried. Tick lines and press <b>Banish</b>: the address and the fingerprints seen there are blocked from every page (403). That is not a ban, so the ban list stays clean. Tick <b>Also place a ban</b> only if you want one in the ban list, for example for the Screamer. Read the request first: a trick link can send an innocent visitor there.',
 			'<b>New: Blocked fingerprints</b> on the <b>Blocks</b> page. A fingerprint or cookie on that list gets a 403 on every page, from any address. You can add one there or from its fingerprint page, and unblock it again. Identical phones share a fingerprint, so look at who has it before you block it.',
-			'<b>New: Surveys &amp; polls</b> (dashboard, Content). Make a survey with up to 15 questions (pick one, pick several, or a written answer), or a poll with one. Each one has its own link: press <b>Copy link</b> and share it. Nothing on the site lists them, so only people with the link can answer, once each. You read all the answers on one page, and only Admins and up can see them. Questions cannot be changed once somebody has answered.',
+			'<b>New: Surveys &amp; polls</b> (dashboard, Content). Make a survey with up to 15 questions (pick one, pick several, or a written answer), or a poll with one. Each one has its own link: press <b>Copy link</b> and share it. Nothing on the site lists them, so only people with the link can answer, once each. You read all the answers on one page, and only Managers and up can see them. Questions cannot be changed once somebody has answered.',
 			'<b>New: Server yellow logs</b> (dashboard, Logs &amp; data) lists errors and refused requests. Look here when someone says a page is broken.',
 			'Turn <b>VPN / proxy blocking</b> on or off from the <b>Blocks</b> page (its own "panic mode" section, off by default): two switches &mdash; block VPN/proxy users from posting, refuse them the whole site, or both. The blocklist now covers commercial VPNs plus datacenter / hosting ranges (where most open proxies live), so it is a blunt instrument &mdash; enabling it can also catch cloud/CDN traffic. A nightly cron keeps the list current via <code>tools/update-vpn-lists.php</code>.',
-			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Maintenance).' ],
-		35 => [ 'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you, and staff below you only ever see their own inbox.',
-			'Open and export visitor fingerprint data.',
+			'Read the moderation log, rebuild the site, wipe a board (CattyWipe) and close the site temporarily (Maintenance).',
 			'Change how the site works from <b>Site settings</b>: its name, announcement, posting rules, file limits and flood limits. Every change asks for your password and is written to the log, and each setting can be put back to its default.',
 			'<b>New in Site settings:</b> popular threads on the homepage, an age after which threads are no longer bumped, protection of busy or old threads from deletion by their poster, and <b>Staff must use two-step login</b>.',
 			'<b>Also in Site settings:</b> how many new threads a board may get in an hour, when a busy board starts holding posts for approval, and whether posts say that staff edited them. All off by default.',
 			'<b>New slider in Site settings:</b> <b>Proof-of-work difficulty</b>, from 1 to 6. If new visitors wait too long at the check, move it down one step; if scrapers get through, move it up. Everyone has to pass the check once more after a change.',
 			'<b>New in Site settings:</b> how long a new visitor has to wait before they can read a restricted thread. The default is 24 hours.',
-			'If a staff login may have been stolen, use <b>Log out all other staff</b> on the Manage users page.',
+			'If a staff login may have been stolen, use <b>Log out all other staff</b> on the Manage users page.' ],
+		40 => [ 'You own the site. <b>Changed:</b> your role was called Root. These are yours alone: JSID, the config editor, themes, raw HTML, the keys on <b>APIs &amp; integrations</b>, everyone\'s private messages, the full visitor fingerprint data and the Schizo reset.',
+			'Only you can appoint Managers. There is one Admin: if you promote a Manager, they become the Admin and you become a Manager, so the site asks first.',
+			'Read every private message, to or from anyone, on the <b>All private messages</b> page (?/pms). PM bodies are encrypted at rest; this page decrypts them for you. Everyone else only ever sees their own inbox.',
+			'Open and export visitor fingerprint data.',
 			'Configure every external service from one page &mdash; <b>APIs &amp; integrations</b> on the dashboard: captcha (the built-in no-JS dchan captcha, in Puzzle or Classic-text style, plus Cloudflare Turnstile for new threads, or Google reCAPTCHA / hCaptcha for every post), StopForumSpam (flag known-spammer IPs, dock their trust, optionally auto-reject) proxycheck.io (flag VPN / proxy IPs, with an optional key), AbuseIPDB (how often an address was reported), Cloudflare attack mode and a check for leaked staff passwords. Saving asks for your password and takes effect at once.',
 			'<b>New on APIs &amp; integrations:</b> visitors whose address is on StopForumSpam or AbuseIPDB can be blocked from every page (403) or get the Screamer. Both are off until you choose. Pick a high score for the Screamer, because these lists also catch innocent people who share an address. Someone caught by mistake goes on the <b>Never block</b> list there.',
-			'Schizo reset wipes the site and cannot be undone: only on the instruction of Root.' ],
-		40 => [ 'You own the site: JSID, the config editor, themes and raw HTML are yours alone.',
-			'Only you assign the Manager and Root roles.',
+			'The Schizo reset wipes the site and cannot be undone.',
 			'Curate the moderation log inline on the <b>?/log</b> page: edit, add or delete any entry, or wipe the whole log. Curating the log is not itself logged.',
 			'You report illegal content to the authorities.' ],
 	];
@@ -190,11 +191,11 @@ function imgboard_role_guide(int $type, array $rules): ?string {
 		$pending = 'Leave it pending (it is hidden from the public) and ban the poster without deleting. Report it (NCMEC CyberTipline), then Reject + hashban.';
 		$public = 'If it is already public, take it down at once with ban and delete, note the board, post number and time, and report it.';
 	} elseif ($mediator) {
-		$pending = 'Do not Reject it: that deletes the evidence, and a pending file is hidden from the public. Propose a ban and tell a Manager or Root at once, on /j/ (text only) or directly.';
+		$pending = 'Do not Reject it: that deletes the evidence, and a pending file is hidden from the public. Propose a ban and tell a Manager or the Admin at once, on /j/ (text only) or directly.';
 		$public = 'If it is already public, propose deletion and a ban and alert any Janitor or higher immediately.';
 	} else {
-		$pending = 'Do not Reject it: that deletes the evidence, and a pending file is hidden from the public. Ban the poster without deleting and tell a Manager or Root at once.';
-		$public = 'If it is already public, take it down at once with ban and delete, note the board, post number and time, and tell Root.';
+		$pending = 'Do not Reject it: that deletes the evidence, and a pending file is hidden from the public. Ban the poster without deleting and tell ' . ($type < 30 ? 'a Manager or ' : '') . 'the Admin at once.';
+		$public = 'If it is already public, take it down at once with ban and delete, note the board, post number and time, and tell the Admin.';
 	}
 	$out .= $section('Child abuse or other illegal material', $list([
 		'This covers child abuse material and other illegal media of real people or animals. Do not open, download or share it.',
@@ -273,4 +274,79 @@ function imgboard_next_staff_name(string $role, array $names, int $last): array 
 		if (preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/i', $name, $m)) $last = max($last, (int)$m[1]);
 	}
 	return [ $prefix . ($last + 1), $last + 1 ];
+}
+
+// Once, on the first rebuild after 2027-01-01: Root became Admin, and the old Admin (30) and Manager
+// (35) became one role, Manager. Carries over what is stored under the old names.
+function imgboard_migrate_roles(): bool {
+	if (imgboard_setting_get('roles_version') === '2') return false;
+
+	$tables = ['deleted_posts'];
+	foreach (listBoards() as $b) $tables[] = 'posts_' . $b['uri'];
+	foreach ($tables as $table) {
+		// One statement, so that a post is never changed twice.
+		query("UPDATE ``$table`` SET `capcode` = IF(`capcode` = 'Root', 'Admin', 'Manager') WHERE `capcode` IN ('Root', 'Admin')") or error(db_error());
+	}
+
+	$get = fn(string $name) => (string)imgboard_setting_get($name, '');
+	// The owner keeps their capcode's look.
+	if ($get('capcode_style_Root') !== '') imgboard_setting_set('capcode_style_Admin', $get('capcode_style_Root'));
+	// Lists of who may use a capcode. An empty list means everyone with the role.
+	$both = [$get('capcode_members_Admin'), $get('capcode_members_Manager')];
+	imgboard_setting_set('capcode_members_Manager', in_array('', $both, true) ? '' : implode(', ', $both));
+	imgboard_setting_set('capcode_members_Admin', $get('capcode_members_Root'));
+	$lines = [];
+	foreach (imgboard_capcode_custom_list() as $cc) {
+		$role = ['Root' => 'Admin', 'Admin' => 'Manager'][$cc['minrole']] ?? $cc['minrole'];
+		$lines[] = implode(' | ', [$cc['name'], $cc['style'], $role, $cc['members']]);
+	}
+	if ($lines) imgboard_setting_set('capcode_custom', implode("\n", $lines));
+
+	// Kept so that it can be undone: these accounts were the old, higher Manager.
+	$old = query('SELECT `id` FROM ``mods`` WHERE `type` = 35') or error(db_error());
+	imgboard_setting_set('roles_old_managers', implode(',', $old->fetchAll(PDO::FETCH_COLUMN)));
+	query('UPDATE ``mods`` SET `type` = 30 WHERE `type` = 35') or error(db_error());
+	imgboard_setting_set('roles_version', '2');
+	return true;
+}
+
+// The name an account had before imgboard_rename_account(). A browser that logged in under it
+// still counts as known, so strangers guessing at the new name cannot lock its owner out.
+function imgboard_former_name(string $username): string {
+	return (string)imgboard_setting_get('former_name_' . strtolower($username), '');
+}
+
+// Give an account another name, once. The password and two-step login stay; its sessions end.
+// Returns what happened, or null when there is nothing to do.
+function imgboard_rename_account(string $old, string $new): ?string {
+	if (imgboard_former_name($new) !== '') return null;
+	$find = function (string $name) {
+		$q = prepare('SELECT `id` FROM ``mods`` WHERE `username` = :name');
+		$q->bindValue(':name', $name);
+		$q->execute() or error(db_error($q));
+		return $q->fetchColumn();
+	};
+	if (!$id = $find($old)) return null;
+	if ($find($new)) return "account $old not renamed: there already is an account called $new";
+
+	$run = function (string $sql, array $values) {
+		$q = prepare($sql);
+		foreach ($values as $name => $value) $q->bindValue($name, $value);
+		$q->execute() or error(db_error($q));
+	};
+	// Lists of who may use a capcode.
+	$swap = fn(string $list) => implode(', ', array_map(fn($m) => strcasecmp($m, $old) === 0 ? $new : $m, array_filter(array_map('trim', explode(',', $list)), 'strlen')));
+	foreach (IMGBOARD_STYLEABLE_CAPCODES as $cap) {
+		$list = (string)imgboard_setting_get('capcode_members_' . $cap, '');
+		if ($list !== '') imgboard_setting_set('capcode_members_' . $cap, $swap($list));
+	}
+	$lines = array_map(fn($cc) => implode(' | ', [$cc['name'], $cc['style'], $cc['minrole'], $swap($cc['members'])]), imgboard_capcode_custom_list());
+	if ($lines) imgboard_setting_set('capcode_custom', implode("\n", $lines));
+
+	$run('UPDATE ``news`` SET `name` = :new WHERE `name` = :old', [':new' => $new, ':old' => $old]);
+	imgboard_login_clear(imgboard_login_user_key($new));
+	// Last, so that an interrupted run starts again.
+	$run('UPDATE ``mods`` SET `username` = :new WHERE `id` = :id', [':new' => $new, ':id' => $id]);
+	imgboard_setting_set('former_name_' . strtolower($new), $old);
+	return "account $old is now called $new";
 }

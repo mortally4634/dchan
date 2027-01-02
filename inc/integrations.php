@@ -305,7 +305,7 @@ function mod_attack_mode($ctx) {
 	global $config, $mod;
 	if (!hasPermission($config['mod']['attack_mode'], '*')) error($config['error']['noaccess']);
 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-		if (!imgboard_cf_ready()) error('Cloudflare is not set up yet. A Manager can add it under APIs & integrations.');
+		if (!imgboard_cf_ready()) error('Cloudflare is not set up yet. The Admin can add it under APIs & integrations.');
 		$on = ($_POST['attack'] ?? '') === 'on';
 		$ok = $on ? imgboard_attack_mode_on(!empty($_POST['hours']) ? max(1, min(48, (int)$_POST['hours'])) * 3600 : 0) : imgboard_attack_mode_off();
 		if (!$ok) error('Cloudflare did not accept the change. Check the zone ID and the token under APIs & integrations.');

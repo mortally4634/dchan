@@ -30,7 +30,7 @@
 		<p>
 			Add your own named capcodes. A staffer uses one by ending their name with
 			<code>## Name</code>. <strong>Min role</strong> is the lowest role that may post it
-			(blank = Admin and above); <strong>members</strong> locks it to specific usernames
+			(blank = Manager and above); <strong>members</strong> locks it to specific usernames
 			(blank = anyone who meets the role). Use the <strong>&times;</strong> button (or clear the
 			name) to delete a capcode.
 		</p>
@@ -43,7 +43,7 @@
 					<td><input type="text" name="custom_style[]" value="{{ c.style|e('html_attr') }}" size="24" maxlength="200" placeholder="color:gold or rainbow"></td>
 					<td>
 						<select name="custom_minrole[]">
-							<option value="">Admin (default)</option>
+							<option value="">Manager (default)</option>
 							{% for r in roles %}<option value="{{ r }}"{% if c.minrole == r %} selected{% endif %}>{{ r }}</option>{% endfor %}
 						</select>
 					</td>
@@ -57,7 +57,7 @@
 					<td><input type="text" name="custom_style[]" value="" size="24" maxlength="200" placeholder="color:gold or rainbow"></td>
 					<td>
 						<select name="custom_minrole[]">
-							<option value="">Admin (default)</option>
+							<option value="">Manager (default)</option>
 							{% for r in roles %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
 						</select>
 					</td>
@@ -78,7 +78,7 @@
 			<td><input type="text" name="custom_style[]" value="" size="24" maxlength="200" placeholder="color:gold or rainbow"></td>
 			<td>
 				<select name="custom_minrole[]">
-					<option value="">Admin (default)</option>
+					<option value="">Manager (default)</option>
 					{% for r in roles %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
 				</select>
 			</td>
