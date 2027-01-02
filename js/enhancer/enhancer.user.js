@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Soyjak Party Enhancer
 // @namespace    https://soyjak.st/
-// @version      0.9.0
+// @version      0.9.2
 // @icon         https://www.google.com/s2/favicons?domain=soyjak.st&sz=64
-// @description  Thread watcher with live new-reply alerts, (You) markers, mass reply and saved drafts, plus site filters on the catalog (file hash, subject, comment) and quote/formatting helpers.
+// @description  Thread watcher with live new-reply alerts, (You) markers, mass reply/mass quote and saved drafts, plus site filters on the catalog (file hash, subject, comment) and quote/formatting helpers.
 // @author       Doot
 // @homepageURL  https://greasyfork.org/en/scripts/612049-soyjak-party-enhancer
 // @match        https://soyjak.st/*
@@ -216,8 +216,13 @@ function sjtwMain() {
     };
   }
   function ownPosts(board) {
-    const lists = [readJSON('own_posts', {})[board], readJSON(OWN, {})[board]];
-    return new Set(lists.filter(Array.isArray).flat().map(Number));
+    const nos = src => {
+      const v = readJSON(src, {})[board];
+      if (Array.isArray(v)) return v;
+      if (v && typeof v === 'object') return Object.keys(v);
+      return [];
+    };
+    return new Set([...nos('own_posts'), ...nos(OWN)].map(Number).filter(Number.isInteger));
   }
   function recordOwn(board, no) {
     const all = readJSON(OWN, {});
@@ -344,15 +349,23 @@ function sjtwMain() {
     siteHidden = data?.postFilter || {};
   }
   const catalogOps = {};
+  const catalogOpsLoading = new Set(), catalogOpsOff = {};
   function loadCatalogOps(board) {
-    if (board in catalogOps) return;
-    catalogOps[board] = null;
-    fetch(`${location.origin}/${board}/catalog.json`, { credentials: 'same-origin' }).then(r => r.json()).then(pages => {
-      const m = {};
-      for (const p of pages) for (const t of p.threads || []) m[t.no] = t;
-      catalogOps[board] = m;
-      applyCatalogFilter();
-    }).catch(() => {  });
+    if (board in catalogOps || catalogOpsLoading.has(board) || Date.now() < (catalogOpsOff[board] || 0)) return;
+    catalogOpsLoading.add(board);
+    fetch(`${location.origin}/${board}/catalog.json`, { credentials: 'same-origin', cache: 'no-store' })
+      .then(r => {
+        if (!r.ok || new URL(r.url, location.href).origin !== location.origin) throw new Error('bad catalog response');
+        return r.json();
+      })
+      .then(pages => {
+        const m = {};
+        for (const p of pages) for (const t of p.threads || []) m[t.no] = t;
+        catalogOps[board] = m;
+        applyCatalogFilter();
+      })
+      .catch(() => { catalogOpsOff[board] = Date.now() + 5 * 60_000; })
+      .finally(() => { catalogOpsLoading.delete(board); });
   }
   function opFieldValues(op, field) {
     if (field === 'filename') return op.filename ? [op.filename + (op.ext || ''), op.filename] : [];
@@ -376,7 +389,7 @@ function sjtwMain() {
     f.setAttribute('aria-hidden', 'true');
     f.setAttribute('sandbox', 'allow-same-origin');
     f.style.cssText = 'display:none';
-    f.src = location.origin + path;
+    setSrc(f, location.origin + path);
     document.body.append(f);
     try {
       const got = await new Promise((resolve, reject) => {
@@ -484,7 +497,7 @@ function sjtwMain() {
       const op = catalogOps[info.board]?.[info.no];
       const hashes = S.catalogSiteFilters ? hashesOf(info, siteOpTests, c) : null;
       const hide = !!ownHidden[info.board]?.[info.no] || (S.catalogSiteFilters && (!!siteHidden[info.board]?.[info.no]
-        || siteFilterTests.some(t => t(c.textContent.replace(/\s+/g, ' ')))
+        || siteFilterTests.some(t => t(c.textContent.replace(/\s+/g, ' ').slice(0, 20000)))
         || (op && opMatches(op, siteOpTests))
         || (hashes && siteOpTests.some(t => (t.field === 'hash' && hashes.hash.some(t.test))
           || (t.field === 'filename' && hashes.name.some(t.test))))));
@@ -831,7 +844,10 @@ function sjtwMain() {
           if (doc.querySelector('div.post.op') && (doc.querySelector('footer') || doc.readyState === 'complete')) {
             return finish(resolve, parseThread(doc));
           }
-          if (!scripts && doc.readyState === 'complete') return finish(resolve, loadPage(url, true));
+          if (!scripts && doc.readyState === 'complete') {
+            if (INTEGRITY.state.mode === 'blocked') return finish(reject, Object.assign(new Error('this thread needs integrity.js, which is off'), { blocked: url }));
+            return finish(resolve, loadPage(url, true));
+          }
         }
         if (waited > LOAD_MS) {
           const why = doc ? `thread page did not load (${doc.title || 'no title'})` : 'thread page cannot be framed';
@@ -840,7 +856,7 @@ function sjtwMain() {
       };
       const timer = setInterval(tick, 200);
       f.addEventListener('load', tick);
-      f.src = url;
+      setSrc(f, url);
       document.body.append(f);
     });
   }
@@ -1533,7 +1549,7 @@ function sjtwMain() {
         </fieldset>
         <fieldset><legend>Posting</legend>
           <label><input type="checkbox" name="stripMeta"> Strip metadata from attached images</label>
-          <div class="sjtw-hint">JPEG, PNG and WebP files lose their EXIF (camera, GPS location, dates), XMP, IPTC and text data the moment you add them, by the file picker, drag and drop or paste. The picture itself is not re-compressed. A JPEG keeps only which way up it goes, so phone photos don't turn sideways.</div>
+          <div class="sjtw-hint">JPEG, PNG, WebP and GIF files lose their EXIF (camera, GPS location, dates), XMP, IPTC, comments and text data the moment you add them, by the file picker, drag and drop or paste. The picture itself is not re-compressed and animation is kept. A JPEG keeps only which way up it goes, so phone photos don't turn sideways. HEIC/AVIF (some phone photos) and other formats are left untouched — convert them to JPEG first if you need them scrubbed.</div>
           <label><input type="checkbox" name="integrityOn"> Let integrity.js run</label>
           <div class="sjtw-hint">integrity.js is the site's fingerprinting/datamining check (canvas, hardware, extensions, WebRTC, key and mouse logging). <b>On</b> (the default) lets it run normally &mdash; the site's behaviour, and the only way posting works, since the site checks its fingerprint to let you post. <b>Off</b> blocks it completely for browsing &mdash; most private, but <b>you can't post</b> (the post is refused, "Integrity payload missing"/"check failed"); use the &quot;reload with it on&quot; link by the Post button to switch it on for a single page when you need to post. Changing this takes effect from the next page you open.</div>
           <label><input type="checkbox" name="cooldownSend"> Send after the cooldown</label>
@@ -1558,7 +1574,7 @@ function sjtwMain() {
         </fieldset>
         <fieldset><legend>Mass Reply</legend>
           <label><input type="checkbox" name="massReply"> Enable mass reply</label>
-          <div class="sjtw-hint">Click [Mass Reply] on the thread's first post to quote every post in the thread (not your own) in the reply box. Click a poster ID to get a Mass Reply button for just that ID's posts. Shift-click [Mass Reply] to pick posts by hand instead (Shift-click the boxes for a range). In that mode the bar at the bottom can also tick every post by the same poster ID, every reply to the ticked posts, or invert the selection. Reply then quotes them all.</div>
+          <div class="sjtw-hint">Click [Mass Reply] on the thread's first post to put a backlink (&gt;&gt;no) to every post in the thread &mdash; the OP included, your own posts excluded &mdash; in the reply box. [Mass Quote], right next to it, instead quotes every post's full text as greentext (the OP included, your own excluded). Click a poster ID to get a Mass Reply button for just that ID's posts. Shift-click [Mass Reply] or [Mass Quote] to pick posts by hand instead (Shift-click the boxes for a range). In that mode the bar at the bottom can also tick every post by the same poster ID, every reply to the ticked posts, or invert the selection; Reply backlinks them all and Quote text quotes their text.</div>
           <label class="num">Quote format
             <select name="massReplyStyle">
               <option value="lines">One per line</option>
@@ -1708,7 +1724,11 @@ function sjtwMain() {
         getBigNear: num('getBigNear', 1, 1000000),
         massReplyStyle: f.massReplyStyle.value === 'inline' ? 'inline' : 'lines',
       };
-      for (const [k, v] of Object.entries(DEFAULTS)) if (typeof v === 'boolean') next[k] = f[k].checked;
+      for (const [k, v] of Object.entries(DEFAULTS)) {
+        if (typeof v !== 'boolean') continue;
+        const el = f[k];
+        if (el && 'checked' in el) next[k] = el.checked;
+      }
       if (next.notify && 'Notification' in window && Notification.permission !== 'granted') {
         const perm = await Notification.requestPermission();
         if (perm !== 'granted') {
@@ -1890,7 +1910,7 @@ function sjtwMain() {
     applyTheme();
     return bar;
   }
-  let massMode = false, massLink = null;
+  let massMode = false, massLink = null, massQuoteLink = null, massLinks = null;
   function setMassMode(on) {
     massMode = on;
     if (!on) picks().forEach(c => { c.checked = false; });
@@ -1903,6 +1923,11 @@ function sjtwMain() {
       const label = massMode ? '[Mass Reply ✓]' : '[Mass Reply]';
       if (massLink.textContent !== label) massLink.textContent = label;
       massLink.classList.toggle('sjtw-on', massMode);
+    }
+    if (massQuoteLink) {
+      const label = massMode ? '[Mass Quote ✓]' : '[Mass Quote]';
+      if (massQuoteLink.textContent !== label) massQuoteLink.textContent = label;
+      massQuoteLink.classList.toggle('sjtw-on', massMode);
     }
     const n = picks().filter(c => c.checked).length;
     bar.hidden = !massMode;
@@ -2421,11 +2446,13 @@ function sjtwMain() {
   }
   function addPickers() {
     if (!S.massReply || !here) {
-      document.querySelectorAll('.sjtw-pick, .sjtw-pick-link').forEach(c => c.remove());
+      document.querySelectorAll('.sjtw-pick, .sjtw-pick-link, .sjtw-pick-links').forEach(c => c.remove());
       document.getElementById('sjtw-mass')?.remove();
       document.body.classList.remove('sjtw-massmode');
       massMode = false;
       massLink = null;
+      massQuoteLink = null;
+      massLinks = null;
       return;
     }
     document.querySelectorAll('div.thread div.post.op, div.thread div.post.reply').forEach(p => {
@@ -2433,7 +2460,7 @@ function sjtwMain() {
       if (!intro || !no) return;
       const isOp = p.classList.contains('op');
       if (intro.querySelector('.sjtw-pick')) {
-        if (isOp && massLink?.isConnected) placePickLink(intro, massLink);
+        if (isOp && massLinks?.isConnected) placePickLink(intro, massLinks);
         return;
       }
       const c = document.createElement('input');
@@ -2446,9 +2473,19 @@ function sjtwMain() {
         massLink = document.createElement('a');
         massLink.className = 'sjtw-pick-link';
         massLink.href = 'javascript:void(0)';
+        massLink.dataset.mode = 'reply';
         massLink.textContent = '[Mass Reply]';
-        massLink.title = 'Quote every post in this thread (Shift-click to pick posts by hand)';
-        placePickLink(intro, massLink);
+        massLink.title = 'Quote every post in this thread, including the OP (Shift-click to pick posts by hand)';
+        massQuoteLink = document.createElement('a');
+        massQuoteLink.className = 'sjtw-pick-link';
+        massQuoteLink.href = 'javascript:void(0)';
+        massQuoteLink.dataset.mode = 'quote';
+        massQuoteLink.textContent = '[Mass Quote]';
+        massQuoteLink.title = "Quote every post's text in this thread, including the OP (Shift-click to pick posts by hand)";
+        massLinks = document.createElement('span');
+        massLinks.className = 'sjtw-pick-links';
+        massLinks.append(massLink, ' ', massQuoteLink);
+        placePickLink(intro, massLinks);
       }
     });
     syncBar();
@@ -2477,18 +2514,31 @@ function sjtwMain() {
   }
   const postsOf = test => [...document.querySelectorAll('div.thread div.post.op, div.thread div.post.reply')]
     .filter(test).map(p => +p.id.split('_')[1]).filter(Boolean);
-  function quoteAll(nos) {
-    const own = ownPosts(here.board);
-    nos = [...new Set(nos)].filter(n => !own.has(n)).sort((a, b) => a - b);
+  const opNo = () => { const op = document.querySelector('div.thread div.post.op'); return op ? +op.id.split('_')[1] : 0; };
+  function pickNos(nos, force = []) {
+    const own = ownPosts(here.board), keep = new Set(force);
+    return [...new Set(nos)].filter(n => keep.has(n) || !own.has(n)).sort((a, b) => a - b);
+  }
+  function quoteAll(nos, force = []) {
+    nos = pickNos(nos, force);
     if (!nos.length || !replyBox()) return 0;
     insertReply(S.massReplyStyle === 'inline'
       ? `${nos.map(n => `>>${n}`).join(' ')}\n`
       : nos.map(n => `>>${n}\n`).join(''));
     return nos.length;
   }
-  function flashMassLink(n) {
-    if (!massLink) return;
-    massLink.textContent = n ? `[Mass Reply: ${n} quoted]` : '[Mass Reply: nothing to quote]';
+  function quoteAllText(nos, force = []) {
+    nos = pickNos(nos, force);
+    if (!nos.length || !replyBox()) return 0;
+    insertReply(nos.map(n => {
+      const post = document.getElementById(`reply_${n}`) || document.getElementById(`op_${n}`);
+      return post ? quoteBlock(post, '>', false) : `>>${n}\n`;
+    }).join(''));
+    return nos.length;
+  }
+  function flashLink(link, n, noun) {
+    if (!link) return;
+    link.textContent = n ? `[${noun}: ${n} quoted]` : `[${noun}: nothing to quote]`;
     setTimeout(syncBar, 2000);
   }
   const hideIdMenu = () => document.getElementById('sjtw-idmenu')?.remove();
@@ -2518,10 +2568,14 @@ function sjtwMain() {
     if (!e.target.closest?.('#sjtw-idmenu')) hideIdMenu();
     const idEl = e.target.closest?.('.poster_id');
     if (idEl && here && S.massReply) showIdMenu(idEl);
-    if (e.target.closest?.('.sjtw-pick-link')) {
+    const pickLink = e.target.closest?.('.sjtw-pick-link');
+    if (pickLink) {
       e.preventDefault();
       if (e.shiftKey) return setMassMode(!massMode);
-      return flashMassLink(quoteAll(postsOf(() => true)));
+      const op = opNo(), force = op ? [op] : [];
+      if (pickLink.dataset.mode === 'quote')
+        return flashLink(massQuoteLink, quoteAllText(postsOf(() => true), force), 'Mass Quote');
+      return flashLink(massLink, quoteAll(postsOf(() => true), force), 'Mass Reply');
     }
     const c = e.target;
     if (!c.matches?.('.sjtw-pick') || !c.closest('div.thread')) return;
@@ -2765,7 +2819,7 @@ function sjtwMain() {
     }
     if (html !== getHtml) { getBox.innerHTML = html; getHtml = html; }
   }
-  const STRIP_TYPE = /^image\/(jpeg|png|webp)$/;
+  const STRIP_TYPE = /^image\/(jpeg|png|webp|gif)$/;
   const bytesStr = (b, at, n) => String.fromCharCode(...b.subarray(at, at + n));
   function joinBytes(parts) {
     const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -2860,11 +2914,65 @@ function sjtwMain() {
     const body = joinBytes(parts), n = body.length + 4;
     return joinBytes([new Uint8Array([0x52, 0x49, 0x46, 0x46, n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24, 0x57, 0x45, 0x42, 0x50]), body]);
   }
+  function stripGif(b) {
+    const sig = bytesStr(b, 0, 6);
+    if (sig !== 'GIF87a' && sig !== 'GIF89a') return null;
+    if (b.length < 13) return null;
+    const packed = b[10];
+    let i = 13;
+    if (packed & 0x80) i += 3 * (1 << ((packed & 7) + 1));
+    if (i > b.length) return null;
+    const parts = [b.subarray(0, i)];
+    const skipSub = from => {
+      let j = from;
+      while (j < b.length) {
+        const len = b[j];
+        if (len === 0) return j + 1;
+        j += 1 + len;
+      }
+      return -1;
+    };
+    let changed = false, ended = false;
+    while (i < b.length) {
+      const sep = b[i];
+      if (sep === 0x3B) { parts.push(b.subarray(i, i + 1)); i += 1; ended = true; break; }
+      if (sep === 0x2C) {
+        if (i + 11 > b.length) return null;
+        const ip = b[i + 9];
+        let j = i + 10;
+        if (ip & 0x80) j += 3 * (1 << ((ip & 7) + 1));
+        if (j + 1 > b.length) return null;
+        const end = skipSub(j + 1);
+        if (end < 0) return null;
+        parts.push(b.subarray(i, end));
+        i = end;
+        continue;
+      }
+      if (sep === 0x21) {
+        if (i + 3 > b.length) return null;
+        const label = b[i + 1];
+        const end = skipSub(i + 2);
+        if (end < 0) return null;
+        const drop = label === 0xFE
+          || (label === 0xFF && b[i + 2] === 11 && bytesStr(b, i + 3, 11) === 'XMP DataXMP');
+        if (drop) changed = true; else parts.push(b.subarray(i, end));
+        i = end;
+        continue;
+      }
+      return null;
+    }
+    if (!ended) return null;
+    if (i < b.length) changed = true;
+    return changed ? joinBytes(parts) : null;
+  }
   async function stripFile(file) {
     if (!STRIP_TYPE.test(file.type)) return file;
     try {
       const b = new Uint8Array(await file.arrayBuffer());
-      const out = file.type === 'image/jpeg' ? stripJpeg(b) : file.type === 'image/png' ? stripPng(b) : stripWebp(b);
+      const out = file.type === 'image/jpeg' ? stripJpeg(b)
+        : file.type === 'image/png' ? stripPng(b)
+        : file.type === 'image/gif' ? stripGif(b)
+        : stripWebp(b);
       return out ? new File([out], file.name, { type: file.type, lastModified: Date.now() }) : file;
     } catch (err) {
       console.warn('[enhancer] could not strip metadata from', file.name, err);
@@ -3001,6 +3109,7 @@ function sjtwMain() {
     el.src = url;
   }
   const GAL_VIDEO = /\.(webm|mp4|m4v|mov)$/i;
+  const safeDecode = s => { try { return decodeURIComponent(s); } catch { return s; } };
   function galleryItems() {
     const out = [], seen = new Set();
     document.querySelectorAll('div.post .files a[href] > img, div.post a[href*="/src/"] > img').forEach(img => {
@@ -3019,8 +3128,8 @@ function sjtwMain() {
       full = fullUrl.href;
       const path = fullUrl.pathname;
       const name = file.querySelector('a.filename-download-link[download]')?.getAttribute('download')
-        || player?.get('t') || [...file.querySelectorAll(document.body.classList.contains('original-filenames') ? '.fileinfo a' : '.fileinfo a:not(.file-original)')].map(x => x.textContent.trim()).find(t => t && !/player\.php/i.test(t))
-        || decodeURIComponent(path.split('/').pop());
+        || player?.get('t') || [...file.querySelectorAll('.fileinfo a')].map(x => x.textContent.trim()).find(t => t && !/player\.php/i.test(t))
+        || safeDecode(path.split('/').pop());
       out.push({ full, thumb: img.currentSrc || img.src, post, no: +post.id.split('_')[1] || 0, name, video: GAL_VIDEO.test(path) });
     });
     return out;
@@ -3293,7 +3402,7 @@ function sjtwMain() {
     childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'disabled'],
   });
   let moTimer;
-  const OURS = '#sjtw, #sjtw-frame, #sjtw-mass, .sjtw-modal, .sjtw-toggle, .sjtw-pick, .sjtw-pick-link, .sjtw-quotes, .sjtw-cq, .sjtw-fw, .sjtw-menu, .sjtw-guide, #sjtw-idmenu, .sjtw-probe, .sjtw-cbtn, #sjtw-cmenu, #sjtw-hidbar, #sjtw-get, .sjtw-integ, #sjtw-gallery, .sjtw-gal-link';
+  const OURS = '#sjtw, #sjtw-frame, #sjtw-mass, .sjtw-modal, .sjtw-toggle, .sjtw-pick, .sjtw-pick-link, .sjtw-pick-links, .sjtw-quotes, .sjtw-cq, .sjtw-fw, .sjtw-menu, .sjtw-guide, #sjtw-idmenu, .sjtw-probe, .sjtw-cbtn, #sjtw-cmenu, #sjtw-hidbar, #sjtw-get, .sjtw-integ, #sjtw-gallery, .sjtw-gal-link';
   const isOurs = n => n.nodeType === 1 && (n.matches(OURS) || n.closest(OURS));
   new MutationObserver(records => {
     if (records.every(r => isOurs(r.target) || [...r.addedNodes, ...r.removedNodes].every(isOurs))) return;
