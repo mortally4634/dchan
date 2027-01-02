@@ -1405,9 +1405,14 @@ div.mix {
 /* Imgboard: user Options behaviours driven by a <body> class.
    All client-side and reversible; server render is unaffected. */
 
-/* General: Strip filenames - hide the poster-supplied original filename. */
-.strip-filenames .filename-wrap {
+/* General: Strip filenames (on by default) - the stored name is the link and the original moves into the (…). */
+.file-original,
+.original-filenames .file-stored {
   display: none;
+}
+
+.original-filenames .file-original {
+  display: inline;
 }
 
 /* General: Scale expanded images to screen height. */
